@@ -35,7 +35,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     lang,
     dir: lang === "ur" ? "rtl" : "ltr",
     t: lang === "ur" ? ur : en,
-    l: (v) => v[lang] || v.en,
+    l: (v) => v[lang] || v.en || v.ur,
     setLang: (next) => {
       setLangState(next);
       try { localStorage.setItem(LANG_STORAGE_KEY, next); } catch { /* ignore */ }

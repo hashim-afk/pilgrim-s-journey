@@ -39,6 +39,14 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 /** Accept a saved section only if it has the right overall shape; otherwise keep the default. */
 function accept<K extends ContentKey>(key: K, value: unknown): SiteContent[K] {
   const fallback = defaultContent[key];
+  if (key === "packages" && isArray(value)) {
+    // Drop blank feature lines (e.g. an empty last line left in the admin textbox).
+    return value.map((p) =>
+      isObject(p) && isArray(p["features"])
+        ? { ...p, features: p["features"].filter((f) => isObject(f) && (String(f["en"] ?? "").trim() || String(f["ur"] ?? "").trim())) }
+        : p,
+    ) as SiteContent[K];
+  }
   if (key === "packages" || key === "departures" || key === "gallery") {
     return (isArray(value) ? value : fallback) as SiteContent[K];
   }
