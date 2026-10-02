@@ -71,7 +71,7 @@ export function CostEstimator() {
         ) : (
           <p className="mt-6 text-lg leading-8">{e.noRates}</p>
         )}
-        <Button asChild variant="gold" size="lg" className="mt-auto w-full pt-0"><a className="mt-8" href={whatsappLink(message)} target="_blank" rel="noreferrer"><MessageCircle /> {e.send}</a></Button>
+        <div className="mt-auto pt-8"><Button asChild variant="gold" size="lg" className="w-full"><a href={whatsappLink(message)} target="_blank" rel="noreferrer"><MessageCircle /> {e.send}</a></Button></div>
       </div>
     </div>
   );

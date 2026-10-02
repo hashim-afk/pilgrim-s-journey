@@ -7,6 +7,7 @@ import { ArrowLeft, Info, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { business } from "@/lib/site-data";
+import { shareImageMeta } from "@/lib/seo";
 import { useI18n } from "@/i18n/context";
 
 export function GuideLayout({ title, intro, toc, children }: { title: string; intro: string; toc: { id: string; title: string }[]; children: ReactNode }) {
@@ -68,6 +69,7 @@ export function guideHead(opts: { path: string; title: string; description: stri
       { property: "og:type", content: "article" },
       { property: "og:url", content: opts.path },
       { name: "twitter:card", content: "summary_large_image" },
+      ...shareImageMeta(),
     ],
     links: [{ rel: "canonical", href: opts.path }],
     scripts: [{
