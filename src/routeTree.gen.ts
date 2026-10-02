@@ -14,6 +14,10 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as PackagesRouteImport } from './routes/packages'
+import { Route as GuidesIndexRouteImport } from './routes/guides.index'
+import { Route as GuidesUmrahPackingListRouteImport } from './routes/guides.umrah-packing-list'
+import { Route as GuidesUmrahStepByStepRouteImport } from './routes/guides.umrah-step-by-step'
+import { Route as GuidesUmrahWithElderlyParentsRouteImport } from './routes/guides.umrah-with-elderly-parents'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +44,27 @@ const PackagesRoute = PackagesRouteImport.update({
   path: '/packages',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuidesIndexRoute = GuidesIndexRouteImport.update({
+  id: '/guides/',
+  path: '/guides/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuidesUmrahPackingListRoute = GuidesUmrahPackingListRouteImport.update({
+  id: '/guides/umrah-packing-list',
+  path: '/guides/umrah-packing-list',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuidesUmrahStepByStepRoute = GuidesUmrahStepByStepRouteImport.update({
+  id: '/guides/umrah-step-by-step',
+  path: '/guides/umrah-step-by-step',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuidesUmrahWithElderlyParentsRoute =
+  GuidesUmrahWithElderlyParentsRouteImport.update({
+    id: '/guides/umrah-with-elderly-parents',
+    path: '/guides/umrah-with-elderly-parents',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +72,10 @@ export interface FileRoutesByFullPath {
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
+  '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
+  '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
+  '/guides/': typeof GuidesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +83,10 @@ export interface FileRoutesByTo {
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
+  '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
+  '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
+  '/guides': typeof GuidesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +95,45 @@ export interface FileRoutesById {
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
+  '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
+  '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
+  '/guides/': typeof GuidesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/about' | '/contact' | '/gallery' | '/packages'
+  fullPaths:
+    | '/'
+    | '/about'
+    | '/contact'
+    | '/gallery'
+    | '/packages'
+    | '/guides/umrah-packing-list'
+    | '/guides/umrah-step-by-step'
+    | '/guides/umrah-with-elderly-parents'
+    | '/guides/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about' | '/contact' | '/gallery' | '/packages'
-  id: '__root__' | '/' | '/about' | '/contact' | '/gallery' | '/packages'
+  to:
+    | '/'
+    | '/about'
+    | '/contact'
+    | '/gallery'
+    | '/packages'
+    | '/guides/umrah-packing-list'
+    | '/guides/umrah-step-by-step'
+    | '/guides/umrah-with-elderly-parents'
+    | '/guides'
+  id:
+    | '__root__'
+    | '/'
+    | '/about'
+    | '/contact'
+    | '/gallery'
+    | '/packages'
+    | '/guides/umrah-packing-list'
+    | '/guides/umrah-step-by-step'
+    | '/guides/umrah-with-elderly-parents'
+    | '/guides/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +142,10 @@ export interface RootRouteChildren {
   ContactRoute: typeof ContactRoute
   GalleryRoute: typeof GalleryRoute
   PackagesRoute: typeof PackagesRoute
+  GuidesUmrahPackingListRoute: typeof GuidesUmrahPackingListRoute
+  GuidesUmrahStepByStepRoute: typeof GuidesUmrahStepByStepRoute
+  GuidesUmrahWithElderlyParentsRoute: typeof GuidesUmrahWithElderlyParentsRoute
+  GuidesIndexRoute: typeof GuidesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,6 +185,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PackagesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guides/': {
+      id: '/guides/'
+      path: '/guides'
+      fullPath: '/guides/'
+      preLoaderRoute: typeof GuidesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/umrah-packing-list': {
+      id: '/guides/umrah-packing-list'
+      path: '/guides/umrah-packing-list'
+      fullPath: '/guides/umrah-packing-list'
+      preLoaderRoute: typeof GuidesUmrahPackingListRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/umrah-step-by-step': {
+      id: '/guides/umrah-step-by-step'
+      path: '/guides/umrah-step-by-step'
+      fullPath: '/guides/umrah-step-by-step'
+      preLoaderRoute: typeof GuidesUmrahStepByStepRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/umrah-with-elderly-parents': {
+      id: '/guides/umrah-with-elderly-parents'
+      path: '/guides/umrah-with-elderly-parents'
+      fullPath: '/guides/umrah-with-elderly-parents'
+      preLoaderRoute: typeof GuidesUmrahWithElderlyParentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -125,6 +222,10 @@ const rootRouteChildren: RootRouteChildren = {
   ContactRoute: ContactRoute,
   GalleryRoute: GalleryRoute,
   PackagesRoute: PackagesRoute,
+  GuidesUmrahPackingListRoute: GuidesUmrahPackingListRoute,
+  GuidesUmrahStepByStepRoute: GuidesUmrahStepByStepRoute,
+  GuidesUmrahWithElderlyParentsRoute: GuidesUmrahWithElderlyParentsRoute,
+  GuidesIndexRoute: GuidesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

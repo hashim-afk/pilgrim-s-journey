@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SiteShell } from "@/components/site-shell";
+import { LanguageProvider, langBootScript } from "@/i18n/context";
 import { business } from "@/lib/site-data";
 import { Button } from "@/components/ui/button";
 
@@ -80,11 +81,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.png", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&family=Noto+Nastaliq+Urdu&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" },
     ],
-    scripts: [{ type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", "@type": ["TravelAgency", "LocalBusiness"], name: business.name, telephone: business.phone, email: business.email, address: { "@type": "PostalAddress", streetAddress: business.office, addressLocality: "Rawalpindi", addressCountry: "PK" } }) }],
+    scripts: [{ children: langBootScript }, { type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", "@type": ["TravelAgency", "LocalBusiness"], name: business.name, telephone: business.phone, email: business.email, address: { "@type": "PostalAddress", streetAddress: business.office.en, addressLocality: "Rawalpindi", addressCountry: "PK" } }) }],
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -94,7 +96,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" dir="ltr" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -111,7 +113,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SiteShell><Outlet /></SiteShell>
+      <LanguageProvider><SiteShell><Outlet /></SiteShell></LanguageProvider>
     </QueryClientProvider>
   );
 }

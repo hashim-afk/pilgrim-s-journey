@@ -5,7 +5,7 @@ import { Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GuideLayout, guideHead } from "@/components/guide-layout";
 import { en } from "@/i18n/en";
-import { fmt, Ltr, useI18n } from "@/i18n/context";
+import { fmt, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/guides/umrah-packing-list")({
   head: () => guideHead({ path: "/guides/umrah-packing-list", title: en.guides.items.packing.title, description: en.guides.items.packing.description }),
@@ -29,7 +29,7 @@ function Page() {
   return (
     <GuideLayout title={g.title} intro={g.intro} toc={g.sections}>
       <div className="sticky top-20 z-10 -mx-1 mb-6 flex items-center justify-between gap-3 rounded-md border border-border bg-card/95 px-4 py-2 backdrop-blur">
-        <span className="text-sm font-semibold">{fmt(g.title === "" ? "" : t.guides.packedProgress, { done: "\u2066" + done + "\u2069", total: "\u2066" + total + "\u2069" })}</span>
+        <span className="text-sm font-semibold">{fmt(t.guides.packedProgress, { done: "\u2066" + done + "\u2069", total: "\u2066" + total + "\u2069" })}</span>
         <Button variant="ghost" size="sm" onClick={reset} className="min-h-11"><RotateCcw className="h-4 w-4" /> {t.guides.reset}</Button>
       </div>
       {g.sections.map((s) => (
@@ -56,4 +56,3 @@ function Page() {
   );
 }
 
-void Ltr;
