@@ -14,6 +14,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as PackagesRouteImport } from './routes/packages'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as GuidesIndexRouteImport } from './routes/guides.index'
 import { Route as GuidesUmrahPackingListRouteImport } from './routes/guides.umrah-packing-list'
 import { Route as GuidesUmrahStepByStepRouteImport } from './routes/guides.umrah-step-by-step'
@@ -44,6 +45,11 @@ const PackagesRoute = PackagesRouteImport.update({
   path: '/packages',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GuidesIndexRoute = GuidesIndexRouteImport.update({
   id: '/guides/',
   path: '/guides/',
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
@@ -83,6 +90,7 @@ export interface FileRoutesByTo {
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
@@ -95,6 +103,7 @@ export interface FileRoutesById {
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
@@ -108,6 +117,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/gallery'
     | '/packages'
+    | '/sitemap.xml'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
@@ -119,6 +129,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/gallery'
     | '/packages'
+    | '/sitemap.xml'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
@@ -130,6 +141,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/gallery'
     | '/packages'
+    | '/sitemap.xml'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
@@ -142,6 +154,7 @@ export interface RootRouteChildren {
   ContactRoute: typeof ContactRoute
   GalleryRoute: typeof GalleryRoute
   PackagesRoute: typeof PackagesRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   GuidesUmrahPackingListRoute: typeof GuidesUmrahPackingListRoute
   GuidesUmrahStepByStepRoute: typeof GuidesUmrahStepByStepRoute
   GuidesUmrahWithElderlyParentsRoute: typeof GuidesUmrahWithElderlyParentsRoute
@@ -185,6 +198,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PackagesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/guides/': {
       id: '/guides/'
       path: '/guides'
@@ -222,6 +242,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContactRoute: ContactRoute,
   GalleryRoute: GalleryRoute,
   PackagesRoute: PackagesRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   GuidesUmrahPackingListRoute: GuidesUmrahPackingListRoute,
   GuidesUmrahStepByStepRoute: GuidesUmrahStepByStepRoute,
   GuidesUmrahWithElderlyParentsRoute: GuidesUmrahWithElderlyParentsRoute,
