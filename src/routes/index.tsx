@@ -1,24 +1,57 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight, BadgeCheck, CalendarDays, Check, CircleHelp, Hotel, MessageCircle, Plane, Route as RouteIcon, ShieldCheck, Users, FileCheck2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { CtaBand } from "@/components/site-shell";
+import { business, packages, packageWhatsApp } from "@/lib/site-data";
+import hero from "@/assets/haram-hero.jpg";
+import group from "@/assets/group-departure.jpg";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({ meta: [
+    { title: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat Travel & Tours" },
+    { name: "description", content: "Licensed Umrah and Hajj travel agency in Rawalpindi. Visa, flights, hotels near the Haram, transport and guided ziyarat. Enquire about group departures." },
+    { property: "og:title", content: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat" },
+    { property: "og:description", content: "Plan your Umrah with a licensed Rawalpindi agency. Flights, hotels, visa and group travel arranged from start to finish." },
+    { property: "og:type", content: "website" }, { property: "og:url", content: "/" }, { name: "twitter:card", content: "summary_large_image" },
+  ], links: [{ rel: "canonical", href: "/" }] }), component: Home,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+const serviceItems = [
+  { icon: FileCheck2, title: "Visa processing", text: "Umrah visa and insurance, handled with care from the first document to approval." },
+  { icon: Plane, title: "Flights", text: "Return flights booked with trusted airlines to suit your dates and budget." },
+  { icon: Hotel, title: "Hotels near the Haram", text: "Stay in Makkah and Madinah with a hotel option that fits your needs." },
+  { icon: RouteIcon, title: "Transport & ziyarat", text: "Group transfers between cities and guided visits to sacred places." },
+];
+const faqs = [
+  { q: "How long does the Umrah visa take?", a: "Processing time can vary with the season and current requirements. Send us your travel dates and documents early, and we’ll advise you on the latest timeline." },
+  { q: "Can we pay in instalments?", a: "Payment arrangements depend on the package and departure date. Ask us when requesting your quote and we’ll explain the available options clearly." },
+  { q: "What documents are needed?", a: "Typically, a passport valid for at least six months, two white-background passport photos and a CNIC copy. Vaccination proof may be needed under current rules." },
+  { q: "Can elderly parents travel with the group?", a: "Yes. Tell us about their mobility and support needs so we can discuss suitable hotel distance, travel pace and assistance before booking." },
+  { q: "Do you arrange Hajj?", a: "We provide Hajj registration guidance. Places are allocated each year under the government scheme, so please contact us early for current information." },
+];
+
+function Home() {
+  return <>
+    <section className="relative isolate flex min-h-[660px] items-center overflow-hidden text-primary-foreground md:min-h-[690px]">
+      <img src={hero} alt="Pilgrims gathering around the Kaaba at Masjid al-Haram at golden hour" width={1920} height={1088} fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-[58%_center]" />
+      <div className="hero-shade absolute inset-0 -z-10" />
+      <div className="page-container py-20"><div className="max-w-2xl">
+        <p className="font-urdu text-xl leading-loose text-accent" lang="ur" dir="rtl">عمرہ اور حج کی بکنگ جاری ہے</p>
+        <div className="mt-5 h-px w-12 bg-accent" />
+        <h1 className="mt-7 font-display text-4xl leading-[1.16] sm:text-5xl md:text-[4.4rem]">Umrah and Hajj from Rawalpindi, arranged from start to finish</h1>
+        <p className="mt-6 max-w-xl text-base leading-8 text-primary-foreground/90 md:text-lg">Visa, flights, hotels near the Haram and ziyarat, with group departures through the year.</p>
+        <div className="mt-9 flex flex-wrap gap-3"><Button asChild variant="gold" size="lg"><Link to="/packages">See packages <ArrowRight /></Link></Button><Button asChild variant="heroOutline" size="lg"><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /> WhatsApp {business.whatsapp[0]}</a></Button></div>
+        <p className="mt-9 inline-flex items-center gap-2 text-sm font-semibold text-primary-foreground/90"><BadgeCheck className="h-5 w-5 text-accent" /> Govt. Licence {business.licence}</p>
+      </div></div>
+    </section>
+    <section className="border-b border-border bg-card"><div className="page-container grid gap-5 py-6 text-sm md:grid-cols-3 md:gap-8"><div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 shrink-0 text-accent" /><span><strong className="block text-primary">Government licensed</strong><span className="text-muted-foreground">Licence {business.licence}</span></span></div><div className="flex items-center gap-3"><Plane className="h-6 w-6 shrink-0 text-accent" /><span><strong className="block text-primary">Airlines we book</strong><span className="text-muted-foreground">{business.airlines.join(" · ")}</span></span></div><div className="flex items-center gap-3"><CalendarDays className="h-6 w-6 shrink-0 text-accent" /><span><strong className="block text-primary">Depart when it suits you</strong><span className="text-muted-foreground">Group departures all year</span></span></div></div></section>
+    <section className="section-space"><div className="page-container"><div className="max-w-2xl"><p className="eyebrow text-secondary">Thoughtfully arranged</p><h2 className="mt-3 font-display text-3xl md:text-5xl">Every part of your journey, taken care of.</h2><p className="mt-4 leading-7 text-muted-foreground">From your first enquiry to your return home, we help put the important details in place.</p></div><div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{serviceItems.map(({ icon: Icon, title, text }) => <div key={title} className="card-surface p-6"><span className="inline-flex h-12 w-12 items-center justify-center rounded-md bg-secondary/10 text-secondary"><Icon className="h-6 w-6" /></span><h3 className="mt-6 font-display text-xl">{title}</h3><p className="mt-3 text-sm leading-7 text-muted-foreground">{text}</p></div>)}</div></div></section>
+    <section className="section-space bg-muted"><div className="page-container"><p className="eyebrow text-secondary">A clear way forward</p><h2 className="mt-3 font-display text-3xl md:text-5xl">How booking works</h2><div className="mt-10 grid gap-8 md:grid-cols-4">{[{ title: "Tell us your dates", text: "Share your preferred month and how many people are travelling." }, { title: "Choose a package", text: "We’ll explain the hotel, flights and transfers in your quote." }, { title: "Submit documents", text: "Send your passport, photos and CNIC copy for processing." }, { title: "Travel with the group", text: "Your journey begins with support along the way." }].map((step, i) => <div key={step.title} className="border-t border-border pt-5"><span className="font-display text-3xl text-accent">0{i + 1}</span><h3 className="mt-4 font-display text-xl">{step.title}</h3><p className="mt-3 text-sm leading-7 text-muted-foreground">{step.text}</p></div>)}</div></div></section>
+    <section className="section-space"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow text-secondary">Find your way to Makkah</p><h2 className="mt-3 font-display text-3xl md:text-5xl">Umrah packages</h2></div><Link to="/packages" className="inline-flex items-center gap-2 font-bold text-primary hover:text-secondary">Explore all packages <ArrowRight className="h-4 w-4" /></Link></div><div className="mt-9 grid gap-5 md:grid-cols-3">{packages.map((item) => <div key={item.name} className={`card-surface flex flex-col p-7 ${"featured" in item ? "border-accent" : ""}`}><div className="min-h-7">{"badge" in item && <span className="rounded-sm bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">{item.badge}</span>}</div><p className="mt-5 text-xs font-bold uppercase tracking-[0.14em] text-secondary">{item.duration}</p><h3 className="mt-2 font-display text-2xl">{item.name}</h3><p className="mt-3 text-sm text-muted-foreground">{item.price}</p><ul className="mt-6 flex-1 space-y-3 border-t border-border pt-6">{item.features.slice(0, 3).map((feature) => <li key={feature} className="flex gap-2 text-sm leading-6"><Check className="mt-1 h-4 w-4 shrink-0 text-success" />{feature}</li>)}</ul><Button asChild variant={"featured" in item ? "gold" : "outline"} className="mt-8"><a href={packageWhatsApp(item.name)} target="_blank" rel="noreferrer">Enquire on WhatsApp <ArrowRight /></a></Button></div>)}</div></div></section>
+    <section className="bg-primary text-primary-foreground"><div className="grid lg:grid-cols-2"><div className="min-h-[340px] lg:min-h-[540px]"><img src={group} alt="Pilgrims with luggage travelling together at an airport" width={1600} height={1008} loading="lazy" className="h-full w-full object-cover" /></div><div className="flex items-center px-5 py-14 md:px-12 lg:px-16"><div className="max-w-xl"><p className="eyebrow text-accent">Journey together</p><h2 className="mt-3 font-display text-3xl md:text-5xl">Group departures throughout the year</h2><p className="mt-5 leading-8 text-primary-foreground/75">Some journeys are best shared. Ask us about upcoming dates, especially during these popular seasons.</p><div className="mt-8 grid gap-4 sm:grid-cols-2">{[{ a: "Ramadan", b: "Last ten nights fill first" }, { a: "Shawwal", b: "Straight after Eid ul-Fitr" }, { a: "Winter holidays", b: "December–January" }, { a: "12 Rabi ul-Awwal", b: "In Madinah" }].map((s) => <div key={s.a} className="border-l-2 border-accent pl-4"><strong className="block">{s.a}</strong><span className="text-sm text-primary-foreground/70">{s.b}</span></div>)}</div></div></div></div></section>
+    <section className="section-space"><div className="page-container"><p className="eyebrow text-secondary">Words from travellers</p><h2 className="mt-3 font-display text-3xl md:text-5xl">Pilgrim experiences</h2><p className="mt-3 text-sm text-muted-foreground">Sample text — to be replaced with real customer reviews.</p><div className="mt-9 grid gap-5 md:grid-cols-3">{["The team made every step feel straightforward, from our paperwork to the journey itself.", "We appreciated having someone to ask whenever we had questions about our family’s trip.", "A thoughtful, well-organised experience that gave us more time to focus on worship."].map((quote, i) => <div key={i} className="card-surface p-7"><span className="text-2xl text-accent">“</span><p className="mt-3 font-display text-lg leading-8">{quote}”</p><p className="mt-6 text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">Sample review · Replace with real testimonial</p></div>)}</div></div></section>
+    <section className="section-space bg-muted"><div className="page-container grid gap-10 lg:grid-cols-[.75fr_1.25fr]"><div><p className="eyebrow text-secondary">Before you go</p><h2 className="mt-3 font-display text-3xl md:text-5xl">Frequently asked questions</h2><CircleHelp className="mt-7 h-10 w-10 text-accent" /></div><Accordion type="single" collapsible className="border-t border-border">{faqs.map((faq, i) => <AccordionItem key={faq.q} value={`faq-${i}`}><AccordionTrigger className="text-left font-semibold">{faq.q}</AccordionTrigger><AccordionContent className="text-sm leading-7 text-muted-foreground">{faq.a}</AccordionContent></AccordionItem>)}</Accordion></div></section>
+    <CtaBand />
+  </>;
 }
