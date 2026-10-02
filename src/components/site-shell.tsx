@@ -22,7 +22,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-50 border-b border-border/70 bg-background/95 backdrop-blur">
         <div className="page-container flex h-20 items-center justify-between gap-4">
           <Link to="/" className="flex min-w-0 items-center gap-3" onClick={() => setOpen(false)}>
-            <img src={logo} alt="Karwan-e-Hasnat logo" width={1024} height={1024} className="h-14 w-14 shrink-0 object-contain" />
+            <img src={logo} alt="Karwan-e-Hasnat logo" width={384} height={384} className="h-14 w-14 shrink-0 object-contain" />
             <span className="min-w-0 leading-tight">
               <strong className="block truncate font-display text-lg text-primary">Karwan-e-Hasnat</strong>
               <span className="block text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Travel & Tours</span>
@@ -55,7 +55,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <footer className="bg-primary text-primary-foreground">
         <div className="page-container grid gap-10 py-14 md:grid-cols-[1.25fr_1fr_1fr]">
           <div>
-            <div className="flex items-center gap-3"><img src={logo} alt="" width={1024} height={1024} loading="lazy" className="h-16 w-16 rounded-full bg-card object-contain" /><div><p className="font-display text-xl">Karwan-e-Hasnat</p><p className="text-sm text-primary-foreground/70">Travel & Tours</p></div></div>
+            <div className="flex items-center gap-3"><span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-background"><img src={logo} alt="" width={384} height={384} loading="lazy" className="h-[88%] w-[88%] object-contain" /></span><div><p className="font-display text-xl">Karwan-e-Hasnat</p><p className="text-sm text-primary-foreground/70">Travel & Tours</p></div></div>
             <p className="mt-5 max-w-sm text-sm leading-7 text-primary-foreground/75">Government-licensed Umrah and Hajj travel support from Rawalpindi.</p>
             <p className="mt-3 text-sm font-bold text-accent">Govt. Licence {business.licence}</p>
           </div>
