@@ -10,7 +10,7 @@ export const business = {
     "Flat #2, 1st Floor, Al-Mustafa Plaza, Near Midway Centrum, 6th Road, Rawalpindi",
   directions:
     "https://www.google.com/maps/search/?api=1&query=Al-Mustafa+Plaza+Midway+Centrum+6th+Road+Rawalpindi",
-  airlines: ["Saudia", "PIA", "airblue", "SereneAir"],
+  airlines: ["Saudia (Saudi Arabian Airlines)", "PIA", "airblue", "SereneAir"],
 } as const;
 
 export const services = [

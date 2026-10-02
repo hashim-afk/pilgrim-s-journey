@@ -55,7 +55,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <footer className="bg-primary text-primary-foreground">
         <div className="page-container grid gap-10 py-14 md:grid-cols-[1.25fr_1fr_1fr]">
           <div>
-            <div className="flex items-center gap-3"><img src={logo} alt="" width={1024} height={1024} loading="lazy" className="h-16 w-16 object-contain" /><div><p className="font-display text-xl">Karwan-e-Hasnat</p><p className="text-sm text-primary-foreground/70">Travel & Tours</p></div></div>
+            <div className="flex items-center gap-3"><img src={logo} alt="" width={1024} height={1024} loading="lazy" className="h-16 w-16 rounded-full bg-card object-contain" /><div><p className="font-display text-xl">Karwan-e-Hasnat</p><p className="text-sm text-primary-foreground/70">Travel & Tours</p></div></div>
             <p className="mt-5 max-w-sm text-sm leading-7 text-primary-foreground/75">Government-licensed Umrah and Hajj travel support from Rawalpindi.</p>
             <p className="mt-3 text-sm font-bold text-accent">Govt. Licence {business.licence}</p>
           </div>

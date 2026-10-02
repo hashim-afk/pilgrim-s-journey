@@ -7,7 +7,7 @@ import hotel from "@/assets/hotel.jpg";
 
 export const Route = createFileRoute("/packages")({
   head: () => ({ meta: [
-    { title: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat Travel & Tours" },
+    { title: "15 & 21 Day Umrah Packages | Karwan-e-Hasnat Travel & Tours" },
     { name: "description", content: "Explore 15-day, 21-day and private family Umrah packages from Rawalpindi. Visa, flights, hotels and ziyarat. Ask for a current quote." },
     { property: "og:title", content: "Umrah Packages | Karwan-e-Hasnat" },
     { property: "og:description", content: "Compare Standard, Extended and Family Umrah packages and request a current quote." },
