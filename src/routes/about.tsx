@@ -12,7 +12,7 @@ export const Route = createFileRoute("/about")({
   head: () => pageHead({
     path: "/about",
     title: "About Karwan-e-Hasnat Travel & Tours | Umrah Agency in Rawalpindi",
-    description: "Government-licensed (LHR/7826) Umrah and Hajj agency on 6th Road, Rawalpindi, run by Safdar Abbasi. More than 15 years, around 400 pilgrims a year.",
+    description: "Government-licensed (LHR/7826) Umrah and Hajj agency on 6th Road, Rawalpindi, run by Safdar Abbasi. More than 15 years and 5,000+ pilgrims served.",
     ogTitle: "About Karwan-e-Hasnat Travel & Tours",
     ogDescription: "A licensed Rawalpindi agency supporting families and groups on their pilgrimage journey.",
   }),
