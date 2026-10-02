@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { CtaBand, SectionHeading } from "@/components/site-shell";
 import { DeparturesList } from "@/components/departures";
 import { CostEstimator } from "@/components/estimator";
-import { business, packages, packageWhatsApp, whatsappLink } from "@/lib/site-data";
+import { packages, packageWhatsApp, whatsappLink } from "@/lib/site-data";
 import { pageHead } from "@/lib/seo";
 import { Ltr, useI18n } from "@/i18n/context";
 import hotel from "@/assets/hotel.jpg";
@@ -45,4 +45,3 @@ function Packages() {
   </>;
 }
 
-void business;
