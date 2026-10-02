@@ -50,7 +50,7 @@ export function businessSchema() {
     "@id": `${site}/#agency`,
     name: business.name,
     alternateName: ["Karwan-e-Hasnat Travel & Tours", "Karwan e Hasnat Travel and Tours", "Karwan-e-Hasnat", business.nameUr],
-    description: `Government-licensed (licence ${business.licence}) Umrah and Hajj travel agency on 6th Road, Rawalpindi, Pakistan. 15-day and 21-day group Umrah packages, family and private Umrah, Umrah visas, flights from Islamabad and Lahore, hotels in Makkah and Madinah, transport and ziyarat.`,
+    description: `Government-licensed (licence ${business.licence}) Umrah and Hajj travel agency on 6th Road, Rawalpindi, Pakistan, operating for more than 15 years and sending around 400 pilgrims for Umrah every year. 15-day and 21-day group Umrah packages, family and private Umrah, Umrah visas, flights from Islamabad and Lahore, hotels in Makkah and Madinah, transport and ziyarat.`,
     url: `${site}/`,
     logo: `${site}/apple-touch-icon.png`,
     image: `${site}/og-image.jpg`,

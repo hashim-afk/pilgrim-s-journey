@@ -17,7 +17,7 @@ export const Route = createFileRoute("/")({
   head: () => pageHead({
     path: "/",
     title: "Umrah Packages from Rawalpindi & Islamabad | Karwan-e-Hasnat",
-    description: "Licensed Umrah agency on 6th Road, Rawalpindi (LHR/7826). 15 and 21-day group Umrah, family packages, visa, flights and hotels near the Haram.",
+    description: "Licensed Umrah agency in Rawalpindi for 15+ years (LHR/7826), around 400 pilgrims a year. 15 and 21-day group Umrah, family packages, visa, flights, hotels.",
     ogTitle: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat Travel & Tours",
     ogDescription: "15 and 21-day group Umrah or your own family dates. Visa, flights from Islamabad or Lahore, hotels in Makkah and Madinah, transport and ziyarat.",
     jsonLd: [faqSchema(en.home.faqs)],

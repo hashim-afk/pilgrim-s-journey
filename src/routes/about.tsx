@@ -12,7 +12,7 @@ export const Route = createFileRoute("/about")({
   head: () => pageHead({
     path: "/about",
     title: "About Karwan-e-Hasnat Travel & Tours | Umrah Agency in Rawalpindi",
-    description: "Karwan-e-Hasnat Travel & Tours is a government-licensed (LHR/7826) Umrah and Hajj agency near Midway Centrum, 6th Road, Rawalpindi, run by Safdar Abbasi.",
+    description: "Government-licensed (LHR/7826) Umrah and Hajj agency on 6th Road, Rawalpindi, run by Safdar Abbasi. More than 15 years, around 400 pilgrims a year.",
     ogTitle: "About Karwan-e-Hasnat Travel & Tours",
     ogDescription: "A licensed Rawalpindi agency supporting families and groups on their pilgrimage journey.",
   }),
