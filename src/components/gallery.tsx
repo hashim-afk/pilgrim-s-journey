@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Facebook, ImageIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { business, gallery } from "@/lib/site-data";
+import { business } from "@/lib/site-data";
+import { useContent } from "@/lib/content";
 import { fmt, Ltr, useI18n } from "@/i18n/context";
 
 export function GalleryGrid() {
   const { t, l, dir } = useI18n();
+  const { gallery } = useContent();
   const [index, setIndex] = useState<number | null>(null);
   const touchX = useRef<number | null>(null);
   const n = gallery.length;

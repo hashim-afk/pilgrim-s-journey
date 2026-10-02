@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useLocation,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -15,6 +16,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SiteShell } from "@/components/site-shell";
 import { LanguageProvider, langBootScript } from "@/i18n/context";
 import { business } from "@/lib/site-data";
+import { ContentProvider, fetchSiteContent } from "@/lib/content";
 import { Button } from "@/components/ui/button";
 
 function NotFoundComponent() {
@@ -88,6 +90,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     scripts: [{ children: langBootScript }, { type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", "@type": ["TravelAgency", "LocalBusiness"], name: business.name, telephone: business.phone, email: business.email, address: { "@type": "PostalAddress", streetAddress: business.office.en, addressLocality: "Rawalpindi", addressCountry: "PK" } }) }],
   }),
+  // Editable content (packages, departures, prices…) comes from Supabase, with site-data.ts as fallback.
+  loader: () => fetchSiteContent(),
+  staleTime: 60_000,
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -110,10 +115,14 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const content = Route.useLoaderData();
+  const isAdmin = useLocation({ select: (l) => l.pathname.startsWith("/admin") });
 
   return (
     <QueryClientProvider client={queryClient}>
-      <LanguageProvider><SiteShell><Outlet /></SiteShell></LanguageProvider>
+      <ContentProvider value={content}>
+        <LanguageProvider>{isAdmin ? <Outlet /> : <SiteShell><Outlet /></SiteShell>}</LanguageProvider>
+      </ContentProvider>
     </QueryClientProvider>
   );
 }

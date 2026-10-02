@@ -1,15 +1,17 @@
 import { MessageCircle, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/copy-button";
-import { business, payment, whatsappLink } from "@/lib/site-data";
+import { business, whatsappLink } from "@/lib/site-data";
+import { useContent } from "@/lib/content";
 import { fmt, Ltr, useI18n } from "@/i18n/context";
 
 const fields = ["bankName", "accountTitle", "accountNumber", "iban", "jazzCash", "easypaisa"] as const;
 
 export function PaymentDetails() {
   const { t, l } = useI18n();
-  const filled = fields.filter((key) => payment[key].trim());
-  const instalment = l(payment.instalmentNote).trim();
+  const { payment } = useContent();
+  const filled = fields.filter((key) => String(payment[key] ?? "").trim());
+  const instalment = l(payment.instalmentNote ?? { en: "", ur: "" }).trim();
 
   return (
     <div className="card-surface p-6 md:p-8">

@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { CtaBand, SectionHeading } from "@/components/site-shell";
 import { DeparturesList } from "@/components/departures";
 import { CostEstimator } from "@/components/estimator";
-import { packages, packageWhatsApp, whatsappLink } from "@/lib/site-data";
+import { packageWhatsApp, whatsappLink } from "@/lib/site-data";
+import { useContent } from "@/lib/content";
 import { pageHead } from "@/lib/seo";
 import { Ltr, useI18n } from "@/i18n/context";
 import hotel from "@/assets/hotel.jpg";
@@ -24,6 +25,7 @@ const itineraryIcons = [Plane, Clock3, Hotel, Plane];
 
 function Packages() {
   const { t, l } = useI18n();
+  const { packages } = useContent();
   const p = t.packages;
   return <>
     <section className="bg-primary text-primary-foreground"><div className="page-container py-16 md:py-24"><p className="eyebrow text-accent">{p.eyebrow}</p><h1 className="mt-4 max-w-3xl font-display text-4xl md:text-6xl">{p.title}</h1><p className="mt-5 max-w-2xl leading-8 text-primary-foreground/80">{p.intro}</p></div></section>

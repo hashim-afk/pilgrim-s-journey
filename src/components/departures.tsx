@@ -1,6 +1,7 @@
 import { CalendarDays, MessageCircle, PlaneTakeoff, Timer, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { departures, whatsappLink, type DepartureStatus } from "@/lib/site-data";
+import { whatsappLink, type DepartureStatus } from "@/lib/site-data";
+import { useContent } from "@/lib/content";
 import { fmt, Ltr, useI18n } from "@/i18n/context";
 
 const statusStyles: Record<DepartureStatus, string> = {
@@ -12,6 +13,7 @@ const statusStyles: Record<DepartureStatus, string> = {
 
 export function DeparturesList({ limit }: { limit?: number }) {
   const { t, l } = useI18n();
+  const { departures } = useContent();
   const items = limit ? departures.slice(0, limit) : departures;
   if (!items.length) return <p className="card-surface p-6 text-muted-foreground">{t.departures.empty}</p>;
 
@@ -19,7 +21,7 @@ export function DeparturesList({ limit }: { limit?: number }) {
     <div className={`grid gap-5 ${limit ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
       {items.map((d) => (
         <article key={d.name.en} className="card-surface flex flex-col p-6">
-          <span className={`w-fit rounded-full border px-3 py-1 text-xs font-bold ${statusStyles[d.status]}`}>{t.departures.status[d.status]}</span>
+          <span className={`w-fit rounded-full border px-3 py-1 text-xs font-bold ${statusStyles[d.status] ?? statusStyles["Dates to be announced"]}`}>{t.departures.status[d.status] ?? d.status}</span>
           <h3 className="mt-4 font-display text-2xl">{l(d.name)}</h3>
           <dl className="mt-5 flex-1 space-y-3 text-sm">
             <div className="flex items-start gap-3"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-secondary" /><div><dt className="sr-only">{t.departures.date}</dt><dd>{d.exactDate ? <strong className="text-primary"><Ltr>{d.exactDate}</Ltr></strong> : <>{t.departures.approx} {l(d.approxMonth)}</>}</dd></div></div>

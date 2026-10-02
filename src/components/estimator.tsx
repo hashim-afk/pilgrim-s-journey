@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Calculator, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { estimator, whatsappLink, type HotelDistance, type PackageId, type RoomSharing, type Season } from "@/lib/site-data";
+import { whatsappLink, type HotelDistance, type PackageId, type RoomSharing, type Season } from "@/lib/site-data";
 import { fmt, Ltr, useI18n } from "@/i18n/context";
+import { useContent } from "@/lib/content";
 
 const packageIds: PackageId[] = ["standard", "extended", "family"];
 const hotelIds: HotelDistance[] = ["close", "walking", "shuttle"];
@@ -10,13 +11,15 @@ const roomIds: RoomSharing[] = ["double", "triple", "quad"];
 const seasonIds: Season[] = ["normal", "ramadan", "winter"];
 
 /** Pakistani-style grouping, e.g. PKR 3,45,000 */
-function pkr(n: number) {
-  return `${estimator.currency} ${(Math.round(n / 1000) * 1000).toLocaleString("en-IN")}`;
+function pkr(n: number, currency = "PKR") {
+  return `${currency} ${(Math.round(n / 1000) * 1000).toLocaleString("en-IN")}`;
 }
 
 export function CostEstimator() {
   const { t } = useI18n();
+  const { estimator } = useContent();
   const e = t.estimator;
+  const money = (n: number) => pkr(n, estimator.currency);
   const [pkg, setPkg] = useState<PackageId>("extended");
   const [hotel, setHotel] = useState<HotelDistance>("close");
   const [room, setRoom] = useState<RoomSharing>("double");
@@ -24,9 +27,9 @@ export function CostEstimator() {
   const [travellers, setTravellers] = useState(2);
   const count = Math.max(1, Math.min(100, travellers || 1));
 
-  const factors = [estimator.baseRates[pkg], estimator.hotelMultiplier[hotel], estimator.roomMultiplier[room], estimator.seasonMultiplier[season]];
-  const perPerson = factors.every((f) => typeof f === "number") ? (factors as number[]).reduce((a, b) => a * b, 1) : null;
-  const spread = estimator.rangeSpread;
+  const factors = [estimator.baseRates?.[pkg], estimator.hotelMultiplier?.[hotel], estimator.roomMultiplier?.[room], estimator.seasonMultiplier?.[season]];
+  const perPerson = factors.every((f) => typeof f === "number" && f > 0) ? (factors as number[]).reduce((a, b) => a * b, 1) : null;
+  const spread = typeof estimator.rangeSpread === "number" ? estimator.rangeSpread : 0.08;
 
   const en = { pkg: { standard: "15 days (Standard)", extended: "21 days (Extended)", family: "Family / private" }[pkg], hotel, room, season: { normal: "Normal", ramadan: "Ramadan", winter: "Winter holidays" }[season] };
   const message = [
@@ -36,7 +39,7 @@ export function CostEstimator() {
     `Room sharing: ${en.room}`,
     `Travellers: ${count}`,
     `Season: ${en.season}`,
-    perPerson ? `Website estimate: ${pkr(perPerson * (1 - spread))} – ${pkr(perPerson * (1 + spread))} per person` : "",
+    perPerson ? `Website estimate: ${money(perPerson * (1 - spread))} – ${money(perPerson * (1 + spread))} per person` : "",
   ].filter(Boolean).join("\n");
 
   const select = <T extends string>(label: string, value: T, set: (v: T) => void, ids: T[], names: Record<T, string>) => (
@@ -64,8 +67,8 @@ export function CostEstimator() {
         <p className="mt-2 text-sm text-primary-foreground/80">{e.packages[pkg]} · {e.hotels[hotel]} · {e.rooms[room]} · {e.seasons[season]} · <Ltr>{count}</Ltr></p>
         {perPerson ? (
           <div className="mt-6 space-y-4">
-            <div><p className="eyebrow text-accent">{e.perPerson}</p><p className="mt-1 text-2xl font-bold"><Ltr>{pkr(perPerson * (1 - spread))} – {pkr(perPerson * (1 + spread))}</Ltr></p></div>
-            <div><p className="eyebrow text-accent">{fmt(e.total, { n: count })}</p><p className="mt-1 text-xl font-bold"><Ltr>{pkr(perPerson * count * (1 - spread))} – {pkr(perPerson * count * (1 + spread))}</Ltr></p></div>
+            <div><p className="eyebrow text-accent">{e.perPerson}</p><p className="mt-1 text-2xl font-bold"><Ltr>{money(perPerson * (1 - spread))} – {money(perPerson * (1 + spread))}</Ltr></p></div>
+            <div><p className="eyebrow text-accent">{fmt(e.total, { n: count })}</p><p className="mt-1 text-xl font-bold"><Ltr>{money(perPerson * count * (1 - spread))} – {money(perPerson * count * (1 + spread))}</Ltr></p></div>
             <p className="text-xs leading-5 text-primary-foreground/75">{e.estimateNote}</p>
           </div>
         ) : (

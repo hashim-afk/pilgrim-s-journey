@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/copy-button";
 import { PaymentDetails } from "@/components/payment-details";
-import { business, packages, whatsappLink } from "@/lib/site-data";
+import { business, whatsappLink } from "@/lib/site-data";
+import { useContent } from "@/lib/content";
+import { getSupabase } from "@/lib/supabase";
 import { pageHead } from "@/lib/seo";
 import { Ltr, useI18n } from "@/i18n/context";
 
@@ -21,7 +23,8 @@ export const Route = createFileRoute("/contact")({
 });
 
 function Contact() {
-  const { t, l } = useI18n();
+  const { t, l, lang } = useI18n();
+  const { packages } = useContent();
   const c = t.contact;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -30,8 +33,19 @@ function Contact() {
     if (!form.reportValidity()) return;
     const data = new FormData(form);
     const message = ["Assalam-o-Alaikum, I would like to enquire about Umrah travel.", "", `Name: ${data.get("name")}`, `Phone/WhatsApp: ${data.get("phone")}`, `Package: ${data.get("package")}`, `Travellers: ${data.get("travellers")}`, `Preferred month: ${data.get("month")}`, `Message: ${data.get("message") || "—"}`].join("\n");
+    // Open WhatsApp straight away (must happen inside the click), then save a copy for the admin panel.
     window.open(whatsappLink(message), "_blank", "noopener,noreferrer");
     toast.success(c.success);
+    const travellers = Number(data.get("travellers"));
+    void getSupabase().from("enquiries").insert({
+      name: String(data.get("name") ?? "").trim().slice(0, 120),
+      phone: String(data.get("phone") ?? "").trim().slice(0, 40),
+      package: String(data.get("package") ?? "").slice(0, 120) || null,
+      travellers: Number.isFinite(travellers) && travellers > 0 ? travellers : null,
+      preferred_month: String(data.get("month") ?? "").slice(0, 80) || null,
+      message: String(data.get("message") ?? "").trim().slice(0, 2000) || null,
+      language: lang,
+    }).then(({ error }) => { if (error) console.error("Could not save enquiry", error.message); });
   }
 
   const contacts = [

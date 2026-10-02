@@ -5,7 +5,8 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { CtaBand, SectionHeading } from "@/components/site-shell";
 import { DeparturesList } from "@/components/departures";
 import { GuideCards } from "@/components/guide-cards";
-import { business, packages, packageWhatsApp } from "@/lib/site-data";
+import { business, packageWhatsApp } from "@/lib/site-data";
+import { useContent } from "@/lib/content";
 import { pageHead } from "@/lib/seo";
 import { Ltr, useI18n } from "@/i18n/context";
 import hero from "@/assets/haram-hero.jpg";
@@ -26,6 +27,7 @@ const serviceIcons = [FileCheck2, Plane, Hotel, RouteIcon];
 
 function Home() {
   const { t, l, lang } = useI18n();
+  const { packages } = useContent();
   const h = t.home;
   return <>
     <section className="relative isolate flex min-h-[600px] items-center overflow-hidden text-primary-foreground md:min-h-[680px]">
