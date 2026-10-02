@@ -35,8 +35,8 @@ function Contact() {
   }
 
   const contacts = [
-    { icon: MessageCircle, label: c.whatsapp, value: business.whatsapp[0], href: business.whatsappUrl, ltr: true },
-    { icon: MessageCircle, label: c.whatsappAlt, value: business.whatsapp[1], href: business.whatsappAltUrl, ltr: true },
+    { icon: MessageCircle, label: c.whatsapp, value: business.whatsapp[0] ?? "", href: business.whatsappUrl, ltr: true },
+    { icon: MessageCircle, label: c.whatsappAlt, value: business.whatsapp[1] ?? "", href: business.whatsappAltUrl, ltr: true },
     { icon: Phone, label: c.phone, value: business.phone, href: `tel:${business.phone.replaceAll("-", "")}`, ltr: true },
     { icon: Mail, label: c.email, value: business.email, href: `mailto:${business.email}`, ltr: true },
     { icon: MapPin, label: c.office, value: l(business.office), href: business.directions, ltr: false },

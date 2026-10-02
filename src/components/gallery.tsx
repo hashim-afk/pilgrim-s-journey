@@ -48,8 +48,8 @@ export function GalleryGrid() {
       </div>
       {current && index !== null && (
         <div role="dialog" aria-modal="true" aria-label={l(current.caption)} className="fixed inset-0 z-[70] flex flex-col bg-primary/95 p-4 text-primary-foreground"
-          onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
-          onTouchEnd={(e) => { if (touchX.current === null) return; const dx = e.changedTouches[0].clientX - touchX.current; if (Math.abs(dx) > 50) go((dx < 0 ? 1 : -1) * (dir === "rtl" ? -1 : 1)); touchX.current = null; }}>
+          onTouchStart={(e) => { touchX.current = e.touches[0]?.clientX ?? null; }}
+          onTouchEnd={(e) => { const endX = e.changedTouches[0]?.clientX; if (touchX.current === null || endX === undefined) return; const dx = endX - touchX.current; if (Math.abs(dx) > 50) go((dx < 0 ? 1 : -1) * (dir === "rtl" ? -1 : 1)); touchX.current = null; }}>
           <div className="flex items-center justify-between"><span className="text-sm">{fmt(t.gallery.of, { i: index + 1, n })}</span><Button variant="ghost" size="icon" autoFocus onClick={() => setIndex(null)} aria-label={t.gallery.close} className="hover:bg-primary-foreground/10 hover:text-primary-foreground"><X /></Button></div>
           <div className="relative flex min-h-0 flex-1 items-center justify-center">
             <img src={current.src} alt={l(current.caption)} className="max-h-full max-w-full rounded object-contain" />
