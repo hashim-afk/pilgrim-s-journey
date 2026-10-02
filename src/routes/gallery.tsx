@@ -8,7 +8,7 @@ export const Route = createFileRoute("/gallery")({
   head: () => pageHead({
     path: "/gallery",
     title: "Our Umrah Groups Gallery | Karwan-e-Hasnat Travel & Tours",
-    description: "Photos from Karwan-e-Hasnat Umrah groups travelling from Rawalpindi to Makkah and Madinah.",
+    description: "Photos from Karwan-e-Hasnat Travel & Tours Umrah groups in Makkah and Madinah.",
   }),
   component: GalleryPage,
 });

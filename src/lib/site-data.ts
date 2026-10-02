@@ -28,10 +28,11 @@ export const business = {
   facebook: "https://www.facebook.com/karwaneHasnat3232/",
   airlines: ["Saudia (Saudi Arabian Airlines)", "PIA", "airblue", "SereneAir"],
   /**
-   * Full public website address, e.g. "https://www.karwanehasnat.com" (no trailing slash).
-   * When filled in, social share previews use the logo image and the sitemap uses this address.
+   * Full public website address (no trailing slash). Used for Google canonical links,
+   * the sitemap, share previews and business details for search engines.
+   * Change this when a custom domain (e.g. https://www.karwanehasnat.com) is connected.
    */
-  siteUrl: "",
+  siteUrl: "https://karwan-e-hasnat.vercel.app",
 };
 
 export function whatsappLink(text: string, url: string = business.whatsappUrl) {

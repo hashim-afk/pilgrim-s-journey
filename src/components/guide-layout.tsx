@@ -7,7 +7,7 @@ import { ArrowLeft, Info, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { business } from "@/lib/site-data";
-import { shareImageMeta } from "@/lib/seo";
+import { absUrl, shareImageMeta } from "@/lib/seo";
 import { useI18n } from "@/i18n/context";
 
 export function GuideLayout({ title, intro, toc, children }: { title: string; intro: string; toc: { id: string; title: string }[]; children: ReactNode }) {
@@ -67,14 +67,14 @@ export function guideHead(opts: { path: string; title: string; description: stri
       { property: "og:title", content: fullTitle },
       { property: "og:description", content: opts.description },
       { property: "og:type", content: "article" },
-      { property: "og:url", content: opts.path },
+      { property: "og:url", content: absUrl(opts.path) },
       { name: "twitter:card", content: "summary_large_image" },
       ...shareImageMeta(),
     ],
-    links: [{ rel: "canonical", href: opts.path }],
+    links: [{ rel: "canonical", href: absUrl(opts.path) }],
     scripts: [{
       type: "application/ld+json",
-      children: JSON.stringify({ "@context": "https://schema.org", "@type": "Article", headline: opts.title, description: opts.description, inLanguage: ["en", "ur"], author: { "@type": "Organization", name: business.name }, publisher: { "@type": "Organization", name: business.name } }),
+      children: JSON.stringify({ "@context": "https://schema.org", "@type": "Article", headline: opts.title, description: opts.description, url: absUrl(opts.path), mainEntityOfPage: absUrl(opts.path), inLanguage: "en", author: { "@id": `${business.siteUrl}/#agency`, "@type": "Organization", name: business.name }, publisher: { "@id": `${business.siteUrl}/#agency`, "@type": "Organization", name: business.name } }),
     }],
   };
 }

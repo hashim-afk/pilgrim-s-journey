@@ -14,8 +14,8 @@ import { Ltr, useI18n } from "@/i18n/context";
 export const Route = createFileRoute("/contact")({
   head: () => pageHead({
     path: "/contact",
-    title: "Contact Our Rawalpindi Umrah Agency | Karwan-e-Hasnat",
-    description: "Contact Karwan-e-Hasnat Travel & Tours on WhatsApp, by phone or at our 6th Road, Rawalpindi office. Send your Umrah enquiry today.",
+    title: "Contact Karwan-e-Hasnat | Umrah Agency, 6th Road Rawalpindi",
+    description: "WhatsApp 0300-5003232, call 051-4853348 or visit our office at Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi.",
     ogTitle: "Contact Karwan-e-Hasnat Travel & Tours",
     ogDescription: "Talk to our Rawalpindi team about Umrah packages, departures and Hajj guidance.",
   }),

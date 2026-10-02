@@ -1,0 +1,35 @@
+# Karwan-e-Hasnat Travel & Tours
+
+> Government-licensed Umrah and Hajj travel agency in Rawalpindi, Pakistan (licence LHR/7826). Arranges 15-day and 21-day group Umrah packages, family and private Umrah, Umrah visas, return flights from Islamabad or Lahore, hotels in Makkah and Madinah, transport and ziyarat. Website in English and Urdu.
+
+## Key facts
+
+- Name: Karwan-e-Hasnat Travel & Tours (Urdu: کاروانِ حسنات ٹریول اینڈ ٹورز)
+- Government licence: LHR/7826
+- Chief Executive: Safdar Abbasi
+- Office: Flat #2, 1st Floor, Al-Mustafa Plaza, Near Midway Centrum, 6th Road, Rawalpindi, Pakistan
+- Phone: 051-4853348
+- WhatsApp: 0300-5003232 and 0315-4488600
+- Email: karwanehasnattravel@gmail.com
+- Facebook: https://www.facebook.com/karwaneHasnat3232/
+- Serves: Rawalpindi, Islamabad and the rest of Pakistan
+- Airlines booked: Saudia, PIA, airblue, SereneAir
+- Group departure cities: Islamabad or Lahore
+- Usual group seasons: Ramadan (including the last ten nights), Shawwal, December–January winter holidays, 12 Rabi ul-Awwal in Madinah
+- Prices: quoted per booking, because they change with the season, airfare and hotel distance from the Haram. Current prices are given on WhatsApp.
+- Hajj: help with Hajj registration and paperwork; Hajj places and dates are set each year by the government.
+- Not to be confused with: Karwan-e-Hasnat-o-Barkat Pvt. Ltd., which is a separate, unrelated company.
+
+## Pages
+
+- [Home](https://karwan-e-hasnat.vercel.app/): services, how booking works, upcoming groups and FAQ
+- [Umrah packages](https://karwan-e-hasnat.vercel.app/packages): 15-day, 21-day and family packages, group dates, hotel distance, documents, cost estimator, payment
+- [About](https://karwan-e-hasnat.vercel.app/about): who runs the agency and how it works
+- [Contact](https://karwan-e-hasnat.vercel.app/contact): WhatsApp, phone, office address and enquiry form
+- [Gallery](https://karwan-e-hasnat.vercel.app/gallery): photos from the agency's groups
+
+## Free Umrah guides
+
+- [How to perform Umrah step by step](https://karwan-e-hasnat.vercel.app/guides/umrah-step-by-step)
+- [Umrah packing list](https://karwan-e-hasnat.vercel.app/guides/umrah-packing-list)
+- [Umrah with elderly parents](https://karwan-e-hasnat.vercel.app/guides/umrah-with-elderly-parents)

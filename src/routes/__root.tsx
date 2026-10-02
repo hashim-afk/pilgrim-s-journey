@@ -1,3 +1,4 @@
+import { businessSchema, websiteSchema } from "@/lib/seo";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -88,7 +89,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" },
     ],
-    scripts: [{ children: langBootScript }, { type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", "@type": ["TravelAgency", "LocalBusiness"], name: business.name, telephone: business.phone, email: business.email, address: { "@type": "PostalAddress", streetAddress: business.office.en, addressLocality: "Rawalpindi", addressCountry: "PK" } }) }],
+    scripts: [{ children: langBootScript }, { type: "application/ld+json", children: JSON.stringify(businessSchema()) }, { type: "application/ld+json", children: JSON.stringify(websiteSchema()) }],
   }),
   // Editable content (packages, departures, prices…) comes from Supabase, with site-data.ts as fallback.
   loader: () => fetchSiteContent(),

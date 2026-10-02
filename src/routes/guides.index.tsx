@@ -8,7 +8,7 @@ export const Route = createFileRoute("/guides/")({
   head: () => pageHead({
     path: "/guides",
     title: "Umrah Guides for Pakistani Pilgrims | Karwan-e-Hasnat",
-    description: "Free, practical Umrah guides: how to perform Umrah step by step, a packing checklist, and travelling with elderly parents.",
+    description: "Free Umrah guides for pilgrims from Pakistan: how to perform Umrah step by step, a packing checklist, and Umrah with elderly parents.",
   }),
   component: GuidesIndex,
 });

@@ -11,8 +11,8 @@ import madinah from "@/assets/madinah.jpg";
 export const Route = createFileRoute("/about")({
   head: () => pageHead({
     path: "/about",
-    title: "About Our Licensed Umrah Agency | Karwan-e-Hasnat",
-    description: "Meet Karwan-e-Hasnat Travel & Tours, government-licensed Umrah and Hajj travel agency on 6th Road, Rawalpindi, led by Safdar Abbasi.",
+    title: "About Karwan-e-Hasnat Travel & Tours | Umrah Agency in Rawalpindi",
+    description: "Karwan-e-Hasnat Travel & Tours is a government-licensed (LHR/7826) Umrah and Hajj agency near Midway Centrum, 6th Road, Rawalpindi, run by Safdar Abbasi.",
     ogTitle: "About Karwan-e-Hasnat Travel & Tours",
     ogDescription: "A licensed Rawalpindi agency supporting families and groups on their pilgrimage journey.",
   }),

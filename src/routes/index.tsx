@@ -7,7 +7,8 @@ import { DeparturesList } from "@/components/departures";
 import { GuideCards } from "@/components/guide-cards";
 import { business, packageWhatsApp } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
-import { pageHead } from "@/lib/seo";
+import { faqSchema, pageHead } from "@/lib/seo";
+import { en } from "@/i18n/en";
 import { Ltr, useI18n } from "@/i18n/context";
 import hero from "@/assets/haram-hero.jpg";
 import group from "@/assets/group-departure.jpg";
@@ -15,10 +16,11 @@ import group from "@/assets/group-departure.jpg";
 export const Route = createFileRoute("/")({
   head: () => pageHead({
     path: "/",
-    title: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat Travel & Tours",
-    description: "Licensed Umrah and Hajj travel agency in Rawalpindi. Visa, flights, hotels near the Haram, transport and guided ziyarat. Enquire about group departures.",
-    ogTitle: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat",
-    ogDescription: "Plan your Umrah with a licensed Rawalpindi agency. Flights, hotels, visa and group travel arranged from start to finish.",
+    title: "Umrah Packages from Rawalpindi & Islamabad | Karwan-e-Hasnat",
+    description: "Licensed Umrah agency on 6th Road, Rawalpindi (LHR/7826). 15 and 21-day group Umrah, family packages, visa, flights and hotels near the Haram.",
+    ogTitle: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat Travel & Tours",
+    ogDescription: "15 and 21-day group Umrah or your own family dates. Visa, flights from Islamabad or Lahore, hotels in Makkah and Madinah, transport and ziyarat.",
+    jsonLd: [faqSchema(en.home.faqs)],
   }),
   component: Home,
 });
@@ -58,7 +60,7 @@ function Home() {
 
     <section className="section-space"><div className="page-container grid items-center gap-10 lg:grid-cols-2"><img src={group} alt={t.alt.group} width={1600} height={1008} loading="lazy" className="aspect-[4/3] w-full rounded-md object-cover" /><div><SectionHeading eyebrow={h.groupsEyebrow} title={h.groupsTitle} text={h.groupsText} /><div className="mt-8 grid gap-4 sm:grid-cols-2">{h.seasons.map((s) => <div key={s.title} className="border-s-2 border-accent ps-4"><h3 className="font-display text-lg">{s.title}</h3><p className="mt-1 text-sm text-muted-foreground">{s.text}</p></div>)}</div></div></div></section>
 
-    <section className="section-space bg-muted"><div className="page-container"><SectionHeading eyebrow={h.testimonialsEyebrow} title={h.testimonialsTitle} /><p className="mt-3 text-sm font-semibold text-primary">{h.testimonialsNote}</p><div className="mt-9 grid gap-5 md:grid-cols-3">{h.testimonials.map((r, i) => <figure key={i} className="card-surface border-dashed p-6"><div className="flex items-center justify-between"><Quote className="h-7 w-7 text-accent rtl:-scale-x-100" /><span className="rounded-sm border border-border px-2 py-0.5 text-xs font-bold text-muted-foreground">{h.sampleBadge}</span></div><blockquote className="mt-4 leading-7 text-foreground/85">{r.quote}</blockquote><figcaption className="mt-5 text-sm"><strong>{r.name}</strong> · <span className="text-muted-foreground">{r.place}</span></figcaption></figure>)}</div></div></section>
+    {h.testimonials.length > 0 && <section className="section-space bg-muted"><div className="page-container"><SectionHeading eyebrow={h.testimonialsEyebrow} title={h.testimonialsTitle} /><div className="mt-9 grid gap-5 md:grid-cols-3">{h.testimonials.map((r, i) => <figure key={i} className="card-surface p-6"><Quote className="h-7 w-7 text-accent rtl:-scale-x-100" /><blockquote className="mt-4 leading-7 text-foreground/85">{r.quote}</blockquote><figcaption className="mt-5 text-sm"><strong>{r.name}</strong> · <span className="text-muted-foreground">{r.place}</span></figcaption></figure>)}</div></div></section>}
 
     <section className="section-space"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading eyebrow={h.guidesEyebrow} title={h.guidesTitle} /><Link to="/guides" className="inline-flex min-h-11 items-center gap-2 font-bold text-primary hover:text-secondary">{h.guidesAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div><div className="mt-9"><GuideCards /></div></div></section>
 
