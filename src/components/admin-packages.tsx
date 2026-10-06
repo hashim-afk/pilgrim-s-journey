@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BedDouble, Calculator, Copy, FilePlus2, Hotel, MessageCircle, Pencil, Plane, Plus, Save, Search, Ticket, Trash2, X } from "lucide-react";
+import { BadgeCheck, BedDouble, Calculator, Copy, FilePlus2, Hotel, MessageCircle, Pencil, Plane, Plus, RotateCcw, Save, Search, Ticket, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
@@ -9,6 +9,9 @@ import {
   ROOM_TYPES, calculatePackage, emptyPackage, normalisePackageInputs,
   type HotelStay, type PackageInputs, type RateBasis, type RoomType,
 } from "@/lib/package-pricing";
+import { BillStatusBadge, type Accounts } from "@/components/admin-accounts";
+import { createAgency, useLedgers } from "@/components/admin-agencies";
+import type { AgencyKind, BillStatus } from "@/lib/agency-ledger";
 
 /* ------------------------------------------------------------------ */
 /* Data                                                                */
@@ -20,11 +23,14 @@ export type HotelRate = {
 export type PackageQuote = {
   id: string; quote_number: string; title: string; customer_name: string; customer_phone: string; travellers: number;
   inputs: PackageInputs; per_person_pkr: number; total_pkr: number; notes: string; created_at: string;
+  status: "draft" | "approved"; approved_at: string | null; agency_id: string | null; invoice_id: string | null;
+  ticket_mode: "none" | "agency" | "ticket"; ticket_id: string | null; approved_riyal: number | null;
 };
 export type TicketSale = {
   id: string; customer_name: string; customer_phone: string; tickets: number; purchase_date: string;
   flight_from: string; flight_to: string; travel_date: string | null; sell_price: number; total_sell: number;
   agency: string; buy_price: number; total_buy: number; notes: string; created_at: string;
+  agency_id: string | null; invoice_id: string | null;
 };
 export type PackagesData = { hotels: HotelRate[]; quotes: PackageQuote[]; tickets: TicketSale[] };
 /** What the builder hands to the invoice screen. */
@@ -48,7 +54,7 @@ export function usePackagesData() {
     if (err) { toast.error(err.message); setData({ hotels: [], quotes: [], tickets: [] }); return; }
     setData({
       hotels: (h.data ?? []).map((r) => ({ ...r, rates: Object.fromEntries(Object.entries(r.rates ?? {}).map(([k, v]) => [k, num(v)])) }) as HotelRate),
-      quotes: (q.data ?? []).map((r) => ({ ...r, inputs: normalisePackageInputs(r.inputs), per_person_pkr: num(r.per_person_pkr), total_pkr: num(r.total_pkr) }) as PackageQuote),
+      quotes: (q.data ?? []).map((r) => ({ ...r, status: r.status === "approved" ? "approved" : "draft", ticket_mode: r.ticket_mode ?? "none", approved_riyal: r.approved_riyal == null ? null : num(r.approved_riyal), inputs: normalisePackageInputs(r.inputs), per_person_pkr: num(r.per_person_pkr), total_pkr: num(r.total_pkr) }) as PackageQuote),
       tickets: (t.data ?? []).map((r) => ({ ...r, sell_price: num(r.sell_price), total_sell: num(r.total_sell), buy_price: num(r.buy_price), total_buy: num(r.total_buy) }) as TicketSale),
     });
   }, []);
@@ -62,7 +68,7 @@ export function usePackagesData() {
 function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
   return <div className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</div>;
 }
-function Lbl({ label, hint, children, className = "" }: { label: string; hint?: string; children: ReactNode; className?: string }) {
+function Lbl({ label, hint, children, className = "" }: { label: string; hint?: string | undefined; children: ReactNode; className?: string }) {
   return <label className={`grid content-start gap-1.5 text-sm font-semibold ${className}`}>{label}{children}{hint && <span className="text-xs font-normal text-muted-foreground">{hint}</span>}</label>;
 }
 function NumberInput({ value, onChange, step = "1", label }: { value: number; onChange: (v: number) => void; step?: string; label?: string }) {
@@ -81,7 +87,7 @@ const roomLabel = (t: AdminDict, r: RoomType) => ({ sharing: t.rt_sharing, quint
 /* ------------------------------------------------------------------ */
 /* Package builder                                                     */
 /* ------------------------------------------------------------------ */
-export function PackageBuilder({ data, reload, onInvoice }: { data: PackagesData | null; reload: () => Promise<void>; onInvoice: (q: QuoteToInvoice) => void }) {
+export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency }: { data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void>; onInvoice: (q: QuoteToInvoice) => void; onOpenAgency?: () => void }) {
   const { t, lang } = useAdminI18n();
   const [inp, setInp] = useState<PackageInputs>(emptyPackage);
   const [quoteId, setQuoteId] = useState<string | null>(null);
@@ -93,6 +99,7 @@ export function PackageBuilder({ data, reload, onInvoice }: { data: PackagesData
   const [busy, setBusy] = useState(false);
   const [showHotels, setShowHotels] = useState(false);
   const [msgLang, setMsgLang] = useState<"en" | "ur">(lang);
+  const [approving, setApproving] = useState<string | null>(null);
 
   // Start a new quote with the last riyal rate used, so it doesn't have to be typed every time.
   useEffect(() => {
@@ -148,6 +155,14 @@ export function PackageBuilder({ data, reload, onInvoice }: { data: PackagesData
   const summaryName = title.trim() || `${b.totalNights} ${t.pbDaysUmrah}`;
   const quoteText = buildQuoteMessage(msgLang, { title: summaryName, customer, travellers, inp, perPerson: b.perPersonPkr, total: b.totalPkr });
   const current = quoteId ? data.quotes.find((q) => q.id === quoteId) : null;
+  const locked = current?.status === "approved";
+  const dirty = !current || JSON.stringify([inp, title.trim(), customer.trim(), phone.trim(), travellers, notes.trim()]) !== JSON.stringify([current.inputs, current.title, current.customer_name, current.customer_phone, current.travellers, current.notes]);
+  const approvingQuote = approving ? data.quotes.find((q) => q.id === approving) ?? null : null;
+  function startApprove(q: PackageQuote) {
+    if (q.id === quoteId && dirty) { toast.error(t.paNeedSaved); return; }
+    setApproving(q.id);
+    setTimeout(() => document.getElementById("approve-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
 
   const stayCard = (city: "makkah" | "madinah") => {
     const s = inp[city];
@@ -202,7 +217,8 @@ export function PackageBuilder({ data, reload, onInvoice }: { data: PackagesData
 
       {showHotels && <HotelRates hotels={data.hotels} reload={reload} onClose={() => setShowHotels(false)} />}
 
-      {current && <p className="rounded-md border border-accent/50 bg-accent/10 px-4 py-2 text-sm">{fill(t.pbEditing, { n: current.quote_number })}</p>}
+      {current && !locked && <p className="rounded-md border border-accent/50 bg-accent/10 px-4 py-2 text-sm">{fill(t.pbEditing, { n: current.quote_number })}</p>}
+      {current && locked && accounts && <ApprovedSummary quote={current} accounts={accounts} reload={reload} onOpenAgency={onOpenAgency} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
@@ -258,8 +274,9 @@ export function PackageBuilder({ data, reload, onInvoice }: { data: PackagesData
           </div>
 
           <div className="mt-4 grid gap-2">
-            <Button variant="gold" disabled={busy} onClick={() => void save()}><Save /> {busy ? t.acSaving : quoteId ? t.pbUpdate : t.pbSave}</Button>
-            <Button variant="outline" disabled={b.perPersonPkr <= 0} onClick={() => onInvoice({ customer_name: customer.trim(), customer_phone: phone.trim(), description: summaryName, qty: Math.max(1, travellers), unit_price: b.perPersonPkr })}><FilePlus2 /> {t.pbToInvoice}</Button>
+            <Button variant="gold" disabled={busy || locked} onClick={() => void save()}><Save /> {busy ? t.acSaving : quoteId ? t.pbUpdate : t.pbSave}</Button>
+            {current && !locked && <Button variant="navy" onClick={() => startApprove(current)}><BadgeCheck /> {t.paApprove}</Button>}
+            <Button variant="outline" disabled={b.perPersonPkr <= 0 || locked} onClick={() => onInvoice({ customer_name: customer.trim(), customer_phone: phone.trim(), description: summaryName, qty: Math.max(1, travellers), unit_price: b.perPersonPkr })}><FilePlus2 /> {t.pbToInvoice}</Button>
             <div className="flex gap-2">
               <select aria-label={t.replyLanguage} className="field h-11 w-24" value={msgLang} onChange={(e) => setMsgLang(e.target.value as "en" | "ur")}><option value="en">EN</option><option value="ur">اردو</option></select>
               {phone.trim()
@@ -270,7 +287,9 @@ export function PackageBuilder({ data, reload, onInvoice }: { data: PackagesData
         </aside>
       </div>
 
-      <SavedQuotes quotes={data.quotes} activeId={quoteId} onLoad={load} reload={reload} />
+      {approvingQuote && accounts && <ApprovePanel key={approvingQuote.id} quote={approvingQuote} data={data} accounts={accounts} reload={reload} onClose={() => setApproving(null)} />}
+
+      <SavedQuotes quotes={data.quotes} accounts={accounts} activeId={quoteId} onLoad={load} reload={reload} onApprove={startApprove} />
     </div>
   );
 }
@@ -309,7 +328,7 @@ export function buildQuoteMessage(lang: "en" | "ur", q: { title: string; custome
   ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
 }
 
-function SavedQuotes({ quotes, activeId, onLoad, reload }: { quotes: PackageQuote[]; activeId: string | null; onLoad: (q: PackageQuote, asCopy?: boolean) => void; reload: () => Promise<void> }) {
+function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: { quotes: PackageQuote[]; accounts: Accounts | null; activeId: string | null; onLoad: (q: PackageQuote, asCopy?: boolean) => void; reload: () => Promise<void>; onApprove: (q: PackageQuote) => void }) {
   const { t, lang } = useAdminI18n();
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
@@ -334,7 +353,8 @@ function SavedQuotes({ quotes, activeId, onLoad, reload }: { quotes: PackageQuot
           {rows.map((x) => (
             <li key={x.id} className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm ${x.id === activeId ? "bg-accent/10" : ""}`}>
               <span className="min-w-0">
-                <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{x.quote_number}</bdi> {x.title || `${x.inputs.makkah.nights + x.inputs.madinah.nights} ${t.pbDaysUmrah}`}</span>
+                <span className="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{x.quote_number}</bdi> {x.title || `${x.inputs.makkah.nights + x.inputs.madinah.nights} ${t.pbDaysUmrah}`}
+                  {x.status === "approved" && <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/12 px-2 py-0.5 text-[11px] font-bold text-success"><BadgeCheck className="h-3 w-3" aria-hidden="true" />{t.paApproved}{accounts && x.agency_id && <> · {accounts.agencies.find((a) => a.id === x.agency_id)?.name}</>}</span>}</span>
                 <span className="block text-xs text-muted-foreground">
                   {new Date(x.created_at).toLocaleDateString(locale)}{x.customer_name && <> · {x.customer_name}</>} · {[x.inputs.makkah.hotel_name, x.inputs.madinah.hotel_name].filter(Boolean).join(" / ") || "—"} · {fill(t.pbPeople, { n: x.travellers })}
                 </span>
@@ -342,8 +362,9 @@ function SavedQuotes({ quotes, activeId, onLoad, reload }: { quotes: PackageQuot
               <span className="flex flex-wrap items-center gap-2">
                 <span className="text-end"><bdi dir="ltr" className="block font-semibold">{pkr(x.per_person_pkr)}</bdi><span className="block text-xs text-muted-foreground">{t.pbPerPersonShort}</span></span>
                 <Button variant="outline" size="sm" onClick={() => onLoad(x)}><Pencil /> {t.pbOpen}</Button>
+                {x.status === "draft" && <Button variant="navy" size="sm" onClick={() => onApprove(x)}><BadgeCheck /> {t.paApprove}</Button>}
                 <Button variant="ghost" size="sm" onClick={() => onLoad(x, true)}><Copy /> {t.pbDuplicate}</Button>
-                <ArmedDelete label={t.del} onConfirm={() => void remove(x.id)} />
+                {x.status === "draft" && <ArmedDelete label={t.del} onConfirm={() => void remove(x.id)} />}
               </span>
             </li>
           ))}
@@ -441,14 +462,19 @@ function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: 
 /* ------------------------------------------------------------------ */
 type TicketSort = "newest" | "oldest" | "travel" | "profit";
 
-export function TicketsTab({ data, reload }: { data: PackagesData | null; reload: () => Promise<void> }) {
+export function TicketsTab({ data, accounts, reload }: { data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void> }) {
   const { t, lang } = useAdminI18n();
   const [editing, setEditing] = useState<TicketSale | "new" | null>(null);
   const [query, setQuery] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [sort, setSort] = useState<TicketSort>("newest");
-  const agencies = useMemo(() => Array.from(new Set((data?.tickets ?? []).map((x) => x.agency.trim()).filter(Boolean))).sort(), [data]);
+  const ledgers = useLedgers(accounts);
+  const billStatus = useMemo(() => {
+    const m = new Map<string, BillStatus>();
+    for (const l of ledgers) for (const s of l.bills) if (s.bill.ticket_id) m.set(s.bill.ticket_id, s.status);
+    return m;
+  }, [ledgers]);
   if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
   const date = (d: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString(locale) : "—");
@@ -456,7 +482,7 @@ export function TicketsTab({ data, reload }: { data: PackagesData | null; reload
   const q = query.trim().toLowerCase();
   const rows = data.tickets
     .filter((x) => (!from || x.purchase_date >= from) && (!to || x.purchase_date <= to))
-    .filter((x) => !q || [x.customer_name, x.customer_phone, x.agency, x.flight_from, x.flight_to, x.notes].some((v) => v.toLowerCase().includes(q)))
+    .filter((x) => !q || [x.customer_name, x.customer_phone, accounts?.agencies.find((a) => a.id === x.agency_id)?.name ?? x.agency, x.flight_from, x.flight_to, x.notes].some((v) => v.toLowerCase().includes(q)))
     .sort((a, b) => {
       switch (sort) {
         case "oldest": return (a.purchase_date + a.created_at).localeCompare(b.purchase_date + b.created_at);
@@ -480,7 +506,7 @@ export function TicketsTab({ data, reload }: { data: PackagesData | null; reload
         <Button variant={editing ? "outline" : "gold"} onClick={() => setEditing(editing ? null : "new")}>{editing ? <><X /> {t.close}</> : <><Plus /> {t.tkAdd}</>}</Button>
       </div>
 
-      {editing && <TicketForm key={editing === "new" ? "new" : editing.id} ticket={editing === "new" ? null : editing} agencies={agencies} reload={reload} onDone={() => setEditing(null)} />}
+      {editing && <TicketForm key={editing === "new" ? "new" : editing.id} ticket={editing === "new" ? null : editing} accounts={accounts} reload={reload} onDone={() => setEditing(null)} />}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[[t.tkCount, String(sum.n)], [t.tkTotalSell, pkr(sum.sell)], [t.tkTotalBuy, pkr(sum.buy)], [t.tkProfit, pkr(sum.sell - sum.buy)]].map(([label, value], i) => (
@@ -519,7 +545,12 @@ export function TicketsTab({ data, reload }: { data: PackagesData | null; reload
                       {t.tkTravel}: {date(x.travel_date)} · {t.tkBought}: {date(x.purchase_date)}
                       {x.customer_phone && <> · <bdi dir="ltr">{x.customer_phone}</bdi></>}
                     </p>
-                    {x.agency && <p className="text-xs text-muted-foreground">{t.tkAgency}: {x.agency}</p>}
+                    {(x.agency_id || x.agency) && (
+                      <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{t.tkAgency}: {accounts?.agencies.find((a) => a.id === x.agency_id)?.name ?? x.agency}
+                        {billStatus.get(x.id) && <BillStatusBadge status={billStatus.get(x.id)!} />}</p>
+                    )}
+                    {!x.agency_id && x.buy_price > 0 && <p className="text-xs font-semibold text-destructive">{t.tkNoAgencyWarn}</p>}
+                    {x.invoice_id && accounts && <p className="text-xs text-muted-foreground">{fill(t.tkInBooking, { n: accounts.invoices.find((i) => i.id === x.invoice_id)?.number ?? "" })}</p>}
                   </div>
                   <dl className="grid grid-cols-3 gap-2 text-xs tabular-nums">
                     <div><dt className="text-muted-foreground">{t.tkSellShort}</dt><dd><bdi dir="ltr" className="font-semibold">{pkr(x.total_sell)}</bdi></dd><dd className="text-muted-foreground"><bdi dir="ltr">{x.tickets} × {pkr(x.sell_price)}</bdi></dd></div>
@@ -540,13 +571,15 @@ export function TicketsTab({ data, reload }: { data: PackagesData | null; reload
   );
 }
 
-function TicketForm({ ticket, agencies, reload, onDone }: { ticket: TicketSale | null; agencies: string[]; reload: () => Promise<void>; onDone: () => void }) {
+function TicketForm({ ticket, accounts, reload, onDone }: { ticket: TicketSale | null; accounts: Accounts | null; reload: () => Promise<void>; onDone: () => void }) {
   const { t } = useAdminI18n();
   const [f, setF] = useState({
     customer_name: ticket?.customer_name ?? "", customer_phone: ticket?.customer_phone ?? "", tickets: ticket?.tickets ?? 1,
     purchase_date: ticket?.purchase_date ?? today(), flight_from: ticket?.flight_from ?? "", flight_to: ticket?.flight_to ?? "",
-    travel_date: ticket?.travel_date ?? "", sell_price: ticket?.sell_price ?? 0, agency: ticket?.agency ?? "", buy_price: ticket?.buy_price ?? 0, notes: ticket?.notes ?? "",
+    travel_date: ticket?.travel_date ?? "", sell_price: ticket?.sell_price ?? 0, agency_id: ticket?.agency_id ?? "", buy_price: ticket?.buy_price ?? 0, notes: ticket?.notes ?? "",
   });
+  const [newAgency, setNewAgency] = useState({ name: "", kind: "ticketing" as AgencyKind });
+  const agencies = [...(accounts?.agencies ?? [])].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "ticketing" ? -1 : 1));
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const totalSell = f.tickets * f.sell_price, totalBuy = f.tickets * f.buy_price;
@@ -554,8 +587,16 @@ function TicketForm({ ticket, agencies, reload, onDone }: { ticket: TicketSale |
   async function save() {
     if (!f.customer_name.trim()) { toast.error(t.acNeedName); return; }
     if (f.tickets < 1) { toast.error(t.tkNeedCount); return; }
+    if (f.agency_id === "__new" && !newAgency.name.trim()) { toast.error(t.agNeedName); return; }
     setBusy(true);
-    const row = { ...f, customer_name: f.customer_name.trim(), customer_phone: f.customer_phone.trim(), flight_from: f.flight_from.trim(), flight_to: f.flight_to.trim(), agency: f.agency.trim(), notes: f.notes.trim(), travel_date: f.travel_date || null, tickets: Math.floor(f.tickets) };
+    let agencyId: string | null = f.agency_id || null;
+    if (agencyId === "__new") {
+      agencyId = await createAgency({ name: newAgency.name, kind: newAgency.kind }, t);
+      if (!agencyId) { setBusy(false); return; }
+    }
+    const agencyName = agencyId === null ? "" : (accounts?.agencies.find((a) => a.id === agencyId)?.name ?? newAgency.name.trim());
+    const { agency_id: _ignored, ...rest } = f;
+    const row = { ...rest, agency_id: agencyId, agency: agencyName, customer_name: f.customer_name.trim(), customer_phone: f.customer_phone.trim(), flight_from: f.flight_from.trim(), flight_to: f.flight_to.trim(), notes: f.notes.trim(), travel_date: f.travel_date || null, tickets: Math.floor(f.tickets) };
     const sb = getSupabase();
     const { error } = ticket ? await sb.from("tickets").update(row).eq("id", ticket.id) : await sb.from("tickets").insert(row);
     setBusy(false);
@@ -578,7 +619,19 @@ function TicketForm({ ticket, agencies, reload, onDone }: { ticket: TicketSale |
         <Lbl label={t.tkPurchaseDate}><input type="date" dir="ltr" className="field text-start" value={f.purchase_date} onChange={(e) => set({ purchase_date: e.target.value })} /></Lbl>
         <Lbl label={t.tkSellPrice}><NumberInput value={f.sell_price} step="100" label={t.tkSellPrice} onChange={(v) => set({ sell_price: v })} /></Lbl>
         <div className="self-end rounded-md bg-muted/60 p-3 text-sm"><span className="block text-muted-foreground">{t.tkTotalSellEach}</span><bdi dir="ltr" className="font-semibold">{f.tickets} × {pkr(f.sell_price)} = {pkr(totalSell)}</bdi></div>
-        <Lbl label={t.tkSoldBy}><input dir="auto" list="ticket-agencies" className="field" placeholder={t.tkSoldByPh} value={f.agency} onChange={(e) => set({ agency: e.target.value })} /><datalist id="ticket-agencies">{agencies.map((a) => <option key={a} value={a} />)}</datalist></Lbl>
+        <Lbl label={t.tkSoldBy} hint={f.agency_id && f.agency_id !== "__new" ? t.tkOwedHint : undefined}>
+          <select className="field" value={f.agency_id} onChange={(e) => set({ agency_id: e.target.value })}>
+            <option value="">{t.tkAgencyNone}</option>
+            {agencies.map((a) => <option key={a.id} value={a.id}>{a.name}{a.kind === "package" ? ` (${t.agKindShort_package})` : ""}</option>)}
+            <option value="__new">{t.tkAgencyNew}</option>
+          </select>
+        </Lbl>
+        {f.agency_id === "__new" && (
+          <div className="grid gap-2 rounded-md border border-dashed border-border p-3 md:col-span-2 sm:grid-cols-[1fr_auto]">
+            <Lbl label={t.tkAgencyNewName}><input dir="auto" className="field" value={newAgency.name} onChange={(e) => setNewAgency({ ...newAgency, name: e.target.value })} /></Lbl>
+            <Lbl label={t.agKind}><select className="field" value={newAgency.kind} onChange={(e) => setNewAgency({ ...newAgency, kind: e.target.value as AgencyKind })}><option value="ticketing">{t.agKind_ticketing}</option><option value="package">{t.agKind_package}</option></select></Lbl>
+          </div>
+        )}
         <Lbl label={t.tkBuyPrice}><NumberInput value={f.buy_price} step="100" label={t.tkBuyPrice} onChange={(v) => set({ buy_price: v })} /></Lbl>
         <div className="self-end rounded-md bg-muted/60 p-3 text-sm"><span className="block text-muted-foreground">{t.tkTotalBuyEach}</span><bdi dir="ltr" className="font-semibold">{f.tickets} × {pkr(f.buy_price)} = {pkr(totalBuy)}</bdi></div>
         <Lbl label={t.notesOpt} className="md:col-span-2"><input dir="auto" className="field" placeholder={t.tkNotesPh} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Lbl>
@@ -589,5 +642,188 @@ function TicketForm({ ticket, agencies, reload, onDone }: { ticket: TicketSale |
         <Button variant="gold" disabled={busy} onClick={() => void save()}><Save /> {busy ? t.acSaving : t.tkSave}</Button>
       </div>
     </Panel>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Customer approved a quote: record what we owe, create the invoice   */
+/* ------------------------------------------------------------------ */
+type TicketMode = "none" | "agency" | "ticket";
+
+function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: PackageQuote; data: PackagesData; accounts: Accounts; reload: () => Promise<void>; onClose: () => void }) {
+  const { t } = useAdminI18n();
+  const inp = quote.inputs;
+  const n = Math.max(1, quote.travellers);
+  const packageAgencies = accounts.agencies.filter((a) => a.kind === "package");
+  const [agencyId, setAgencyId] = useState(packageAgencies.length === 1 ? packageAgencies[0]!.id : "");
+  const [riyal, setRiyal] = useState(inp.riyal_rate);
+  const [mode, setMode] = useState<TicketMode>(inp.ticket_id ? "ticket" : inp.ticket_pkr > 0 ? "agency" : "none");
+  const [ticketCost, setTicketCost] = useState(inp.ticket_pkr);
+  const [ticketId, setTicketId] = useState(inp.ticket_id ?? "");
+  const [makeInvoice, setMakeInvoice] = useState(true);
+  const [group, setGroup] = useState("");
+  const [due, setDue] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const b = calculatePackage({ ...inp, riyal_rate: riyal }, n);
+  const hotelOwed = Math.round(b.subtotalSar * riyal * n);
+  const ticketOwed = mode === "agency" ? Math.round(ticketCost * n) : 0;
+  const sale = mode === "ticket" ? data.tickets.find((x) => x.id === ticketId) ?? null : null;
+  const saleAgency = sale ? accounts.agencies.find((a) => a.id === sale.agency_id) ?? null : null;
+  const agencyName = accounts.agencies.find((a) => a.id === agencyId)?.name ?? "";
+  const title = quote.title || `${b.totalNights} ${t.pbDaysUmrah}`;
+  const groupOptions = Array.from(new Set(accounts.invoices.map((i) => i.group_name.trim()).filter(Boolean))).sort();
+
+  async function approve() {
+    if (!agencyId && (hotelOwed > 0 || ticketOwed > 0)) { toast.error(t.paNeedAgency); return; }
+    if (makeInvoice && !quote.customer_name.trim()) { toast.error(t.paNeedCustomer); return; }
+    if (mode === "ticket" && !sale) { toast.error(t.paTicketPickNone); return; }
+    setBusy(true);
+    const stay = (label: string, h: HotelStay) => (h.nights ? `${label}: ${h.hotel_name || "hotel"} ${h.nights}N` : "");
+    const desc = [quote.quote_number, quote.customer_name, stay("Makkah", inp.makkah), stay("Madinah", inp.madinah), "visa", `${n} person(s)`].filter(Boolean).join(" · ");
+    const invoice = makeInvoice ? {
+      customer_name: quote.customer_name.trim(), customer_phone: quote.customer_phone.trim(), group_name: group.trim(), due_date: due,
+      items: [{ description: title, qty: n, unit_price: quote.per_person_pkr }], notes: `${t.paInvoiceNote} ${quote.quote_number}`,
+    } : null;
+    const { data: res, error } = await getSupabase().rpc("approve_quote", {
+      p_quote_id: quote.id, p_agency_id: agencyId || null, p_riyal: riyal, p_hotel_amount: hotelOwed, p_hotel_desc: desc,
+      p_ticket_mode: mode, p_ticket_amount: ticketOwed, p_ticket_id: mode === "ticket" ? ticketId || null : null, p_invoice: invoice,
+    });
+    setBusy(false);
+    if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return; }
+    const invNo = (res as { invoice_number?: string } | null)?.invoice_number;
+    toast.success(invNo ? fill(t.paDoneInvoice, { n: invNo }) : t.paDone);
+    await reload();
+    onClose();
+  }
+
+  const M = ({ v }: { v: number }) => <bdi dir="ltr" className="font-semibold">{pkr(v)}</bdi>;
+  return (
+    <div id="approve-panel">
+      <Panel className="border-2 border-success/40">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div><h3 className="flex items-center gap-2 font-display text-xl"><BadgeCheck className="h-5 w-5 text-success" aria-hidden="true" /> {t.paTitle}</h3>
+            <p className="mt-1 text-sm text-muted-foreground"><bdi dir="ltr" className="font-mono">{quote.quote_number}</bdi> · {title}{quote.customer_name && <> · {quote.customer_name}</>} · {fill(t.pbPeople, { n })}</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.paHelp}</p></div>
+          <Button variant="ghost" size="sm" onClick={onClose}><X /> {t.close}</Button>
+        </div>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-3">
+          <Lbl label={t.paAgency} hint={!accounts.agencies.length ? t.agNeedAgencyFirst : undefined}>
+            <select className="field" value={agencyId} onChange={(e) => setAgencyId(e.target.value)}>
+              <option value="">{t.agChoose}</option>
+              {[...accounts.agencies].sort((a, c) => (a.kind === c.kind ? a.name.localeCompare(c.name) : a.kind === "package" ? -1 : 1)).map((a) => <option key={a.id} value={a.id}>{a.name}{a.kind === "ticketing" ? ` (${t.agKindShort_ticketing})` : ""}</option>)}
+            </select>
+          </Lbl>
+          <Lbl label={t.paRiyal} hint={t.paRiyalHint}><NumberInput value={riyal} step="0.01" label={t.paRiyal} onChange={setRiyal} /></Lbl>
+          <div className="self-end rounded-md bg-muted/60 p-3 text-sm">
+            <span className="block text-muted-foreground">{t.paHotelOwed}</span>
+            <M v={hotelOwed} />
+            <span className="block text-xs text-muted-foreground"><bdi dir="ltr">{sar(b.subtotalSar)} × {riyal || 0} × {n}</bdi></span>
+          </div>
+        </div>
+
+        <fieldset className="mt-5">
+          <legend className="text-sm font-semibold">{t.paTicket}</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {(["none", "agency", "ticket"] as const).map((m) => (
+              <label key={m} className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm ${mode === m ? "border-secondary bg-secondary/5" : "border-border"}`}>
+                <input type="radio" name="ticket-mode" className="mt-0.5" checked={mode === m} onChange={() => setMode(m)} />
+                <span>{m === "none" ? t.paTicketNone : m === "agency" ? t.paTicketAgency : t.paTicketRecorded}</span>
+              </label>
+            ))}
+          </div>
+          {mode === "agency" && (
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <Lbl label={t.paTicketCost} hint={t.paTicketCostHint}><NumberInput value={ticketCost} step="100" label={t.paTicketCost} onChange={setTicketCost} /></Lbl>
+              <div className="self-end rounded-md bg-muted/60 p-3 text-sm"><span className="block text-muted-foreground">{fill(t.paOwedTo, { agency: agencyName || "…" })}</span><M v={ticketOwed} /> <bdi dir="ltr" className="text-xs text-muted-foreground">({pkr(ticketCost)} × {n})</bdi></div>
+            </div>
+          )}
+          {mode === "ticket" && (
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <Lbl label={t.paTicketPick}>
+                <select className="field" value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
+                  <option value="">{t.paTicketPickNone}</option>
+                  {data.tickets.slice(0, 300).map((x) => <option key={x.id} value={x.id}>{[x.customer_name, fill(t.tkTicketsN, { n: x.tickets }), [x.flight_from, x.flight_to].filter(Boolean).join(" → "), x.agency].filter(Boolean).join(" · ")}</option>)}
+                </select>
+              </Lbl>
+              {sale && (
+                <div className="self-end rounded-md bg-muted/60 p-3 text-sm">
+                  {saleAgency
+                    ? <><span className="block text-muted-foreground">{fill(t.paTicketOwedTo, { agency: saleAgency.name })}</span><M v={sale.total_buy} /></>
+                    : <span className="font-semibold text-destructive">{t.paTicketNoAgency}</span>}
+                </div>
+              )}
+            </div>
+          )}
+        </fieldset>
+
+        <div className="mt-5 rounded-md border border-border p-4">
+          <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={makeInvoice} onChange={(e) => setMakeInvoice(e.target.checked)} /> {t.paInvoice}</label>
+          {makeInvoice && <>
+            <p className="mt-2 text-sm text-muted-foreground">{fill(t.paInvoiceLine, { title, n, price: pkr(quote.per_person_pkr), total: pkr(quote.per_person_pkr * n) })}</p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <Lbl label={t.acGroup}><input dir="auto" list="approve-groups" className="field" placeholder={t.acGroupPh} value={group} onChange={(e) => setGroup(e.target.value)} /><datalist id="approve-groups">{groupOptions.map((g) => <option key={g} value={g} />)}</datalist></Lbl>
+              <Lbl label={t.acDue}><input type="date" dir="ltr" className="field text-start" value={due} onChange={(e) => setDue(e.target.value)} /></Lbl>
+            </div>
+          </>}
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md bg-primary p-4 text-primary-foreground">
+          <span><span className="block text-sm text-primary-foreground/75">{t.paTotalOwed}</span><bdi dir="ltr" className="text-2xl font-bold">{pkr(hotelOwed + ticketOwed + (sale && saleAgency ? sale.total_buy : 0))}</bdi>
+            {mode === "ticket" && sale && saleAgency && <span className="block text-xs text-primary-foreground/75">{fill(t.paSplit, { a: agencyName || "…", b: saleAgency.name })}</span>}</span>
+          <Button variant="gold" disabled={busy} onClick={() => void approve()}><BadgeCheck /> {busy ? t.acSaving : t.paConfirm}</Button>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function ApprovedSummary({ quote, accounts, reload, onOpenAgency }: { quote: PackageQuote; accounts: Accounts; reload: () => Promise<void>; onOpenAgency?: (() => void) | undefined }) {
+  const { t, lang } = useAdminI18n();
+  const bills = accounts.bills.filter((b) => b.quote_id === quote.id);
+  const billIds = new Set(bills.map((b) => b.id));
+  const somePaid = accounts.allocations.some((a) => billIds.has(a.bill_id));
+  const invoice = accounts.invoices.find((i) => i.id === quote.invoice_id) ?? null;
+  const invPaid = invoice ? accounts.payments.filter((p) => p.invoice_id === invoice.id).reduce((s, p) => s + p.amount, 0) : 0;
+  const [undoing, setUndoing] = useState(false);
+  const [cancelInv, setCancelInv] = useState(!!invoice && !invoice.cancelled && invPaid === 0);
+  const [busy, setBusy] = useState(false);
+  const agency = (id: string) => accounts.agencies.find((a) => a.id === id)?.name ?? "";
+  const locale = lang === "ur" ? "ur-PK" : "en-GB";
+
+  async function undo() {
+    setBusy(true);
+    const sb = getSupabase();
+    const del = await sb.from("agency_bills").delete().eq("quote_id", quote.id);
+    if (del.error) { setBusy(false); toast.error(del.error.message); return; }
+    const { error } = await sb.rpc("reset_quote_approval", { p_quote_id: quote.id, p_cancel_invoice: cancelInv });
+    setBusy(false);
+    if (error) { toast.error(error.message); await reload(); return; }
+    toast.success(t.paUndone);
+    await reload();
+  }
+
+  return (
+    <div className="rounded-lg border-2 border-success/40 bg-success/5 p-4 text-sm">
+      <p className="flex flex-wrap items-center gap-2 font-semibold"><BadgeCheck className="h-5 w-5 text-success" aria-hidden="true" /> {fill(t.paApprovedOn, { n: quote.quote_number, date: quote.approved_at ? new Date(quote.approved_at).toLocaleDateString(locale) : "" })}</p>
+      <p className="mt-1 text-muted-foreground">{t.paLocked}</p>
+      <ul className="mt-2 space-y-1">
+        {bills.map((b) => <li key={b.id}>{fill(t.paOwedLine, { agency: agency(b.agency_id), amount: pkr(b.amount) })} <span className="text-muted-foreground">· <bdi dir="auto">{b.description}</bdi></span></li>)}
+        {invoice && <li>{t.agInvoice}: <bdi dir="ltr" className="font-semibold">{invoice.number}</bdi>{invoice.cancelled && <> ({t.acSt_cancelled})</>}</li>}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {onOpenAgency && bills.length > 0 && <Button variant="outline" size="sm" onClick={onOpenAgency}>{t.paSeeAgency}</Button>}
+        {!undoing ? <Button variant="ghost" size="sm" onClick={() => setUndoing(true)}><RotateCcw /> {t.paUndo}</Button> : (
+          <span className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-background p-2">
+            <span>{t.paUndoHelp}</span>
+            {somePaid && <span className="font-semibold text-destructive">{t.paUndoPaid}</span>}
+            {invoice && !invoice.cancelled && <label className="flex items-center gap-2"><input type="checkbox" checked={cancelInv} onChange={(e) => setCancelInv(e.target.checked)} /> {fill(t.paUndoCancelInv, { n: invoice.number })}</label>}
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void undo()}>{t.paUndoConfirm}</Button>
+            <Button variant="ghost" size="sm" onClick={() => setUndoing(false)}>{t.close}</Button>
+          </span>
+        )}
+      </div>
+    </div>
   );
 }

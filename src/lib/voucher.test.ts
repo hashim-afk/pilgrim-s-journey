@@ -23,7 +23,7 @@ describe("voucher", () => {
   });
 });
 
-import { buildReceiptHtml, buildStatementHtml, reminderMessage } from "./documents";
+import { buildReceiptHtml, buildStatementHtml, reminderMessage, statementRows } from "./documents";
 const B = { name: "Karwan-e-Hasnat Travel & Tours", nameUr: "", address: "Rawalpindi", phone: "051-4853348", whatsapp: "", email: "x@y.com", licence: "LHR/7826", ntn: "", chiefExecutive: "", logoUrl: "" };
 
 describe("documents", () => {
@@ -40,10 +40,17 @@ describe("documents", () => {
     const ur = reminderMessage(r, pay, B, "ur");
     expect(ur).toContain("واجب الادا"); expect(ur).toContain("PKR 400,000");
   });
-  it("statement totals the agency's payments", () => {
-    const html = buildStatementHtml({ agency: "Al Noor", agency_contact: "", agency_address: "", agency_email: "", agency_phone: "", from: "2026-01-01", to: "2026-12-31",
-      lines: [{ paid_on: "2026-03-01", voucher_number: "KH-PV-2026-0001", method: "bank", reference: "", description: "visas", booking: "", amount: 100000 }, { paid_on: "2026-02-01", voucher_number: "KH-PV-2026-0002", method: "cash", reference: "", description: "", booking: "", amount: 50000 }] }, B);
-    expect(html).toContain("PKR 150,000"); expect(html).toContain("2 payment(s)");
-    expect(html.indexOf("KH-PV-2026-0002")).toBeLessThan(html.indexOf("KH-PV-2026-0001")); // oldest first
+  it("statement shows amounts due, payments and a running balance", () => {
+    const s = { agency: "Al Noor", agency_contact: "", agency_address: "", agency_email: "", agency_phone: "", from: "2026-01-01", to: "2026-12-31", opening: 20000,
+      entries: [
+        { date: "2026-03-01", kind: "payment" as const, ref: "KH-PV-2026-0001", method: "bank", reference: "", description: "visas", booking: "", amount: 100000 },
+        { date: "2026-02-01", kind: "bill" as const, ref: "Package", description: "Hotels + visa", booking: "KH-2026-0001", amount: 150000 },
+      ] };
+    const r = statementRows(s);
+    expect(r.rows.map((x) => x.balance)).toEqual([170000, 70000]);
+    expect(r.closing).toBe(70000);
+    const html = buildStatementHtml(s, B);
+    expect(html).toContain("Balance we owe you"); expect(html).toContain("PKR 70,000"); expect(html).toContain("Opening balance");
+    expect(html.indexOf("Hotels + visa")).toBeLessThan(html.indexOf("KH-PV-2026-0001")); // oldest first
   });
 });

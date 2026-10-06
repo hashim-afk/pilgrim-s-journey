@@ -14,8 +14,9 @@ import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
-import { AgencyTab, InvoicesTab, MoneyOverview, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
+import { InvoicesTab, MoneyOverview, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { ProfitReport } from "@/components/admin-reports";
+import { AgencyTab } from "@/components/admin-agencies";
 import { PackageBuilder, TicketsTab, usePackagesData } from "@/components/admin-packages";
 import logo from "@/assets/logo.png";
 
@@ -161,6 +162,8 @@ function Dashboard({ email }: { email: string }) {
   const { data: accounts, reload: reloadAccounts } = useAccounts();
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
   const { data: pkgData, reload: reloadPkg } = usePackagesData();
+  // Tickets and approved packages change what we owe agencies, so these screens refresh both.
+  const reloadAll = useCallback(async () => { await Promise.all([reloadAccounts(), reloadPkg()]); }, [reloadAccounts, reloadPkg]);
 
   // The open section lives in the address (#invoices) so refresh and the back button keep your place.
   useEffect(() => {
@@ -241,11 +244,11 @@ function Dashboard({ email }: { email: string }) {
         quick={(a) => { if (a === "invoice") { setNewInvoiceSignal((n) => n + 1); setTab("invoices"); } else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} />; break;
       case "enquiries": body = <Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
         onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${e.preferred_month})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} />; break;
-      case "invoices": body = <InvoicesTab data={accounts} reload={reloadAccounts} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} newSignal={newInvoiceSignal} />; break;
-      case "agency": body = <AgencyTab data={accounts} reload={reloadAccounts} addSignal={addAgencySignal} />; break;
+      case "invoices": body = <InvoicesTab data={accounts} reload={reloadAll} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} newSignal={newInvoiceSignal} />; break;
+      case "agency": body = <AgencyTab data={accounts} reload={reloadAll} addSignal={addAgencySignal} />; break;
       case "reports": body = <ProfitReport data={accounts} />; break;
-      case "builder": body = <PackageBuilder data={pkgData} reload={reloadPkg} onInvoice={(q) => { setPrefill({ enquiry_id: null, customer_name: q.customer_name, customer_phone: q.customer_phone, description: q.description, qty: q.qty, unit_price: q.unit_price }); setTab("invoices"); }} />; break;
-      case "tickets": body = <TicketsTab data={pkgData} reload={reloadPkg} />; break;
+      case "builder": body = <PackageBuilder data={pkgData} accounts={accounts} reload={reloadAll} onOpenAgency={() => setTab("agency")} onInvoice={(q) => { setPrefill({ enquiry_id: null, customer_name: q.customer_name, customer_phone: q.customer_phone, description: q.description, qty: q.qty, unit_price: q.unit_price }); setTab("invoices"); }} />; break;
+      case "tickets": body = <TicketsTab data={pkgData} accounts={accounts} reload={reloadAll} />; break;
       case "packages": body = <PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} />; break;
       case "departures": body = <DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} />; break;
       case "estimator": body = <EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} />; break;

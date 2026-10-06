@@ -189,40 +189,63 @@ export function reminderMessage(r: ReminderData, pay: PaymentDetails, b: Voucher
 /* ------------------------------------------------------------------ */
 /* Agency statement                                                     */
 /* ------------------------------------------------------------------ */
-export type StatementLine = { paid_on: string; voucher_number: string; method: string; reference: string; description: string; booking: string; amount: number };
-export type StatementData = { agency: string; agency_contact: string; agency_address: string; agency_email: string; agency_phone: string; from: string; to: string; lines: StatementLine[] };
+export type StatementEntry = {
+  date: string; kind: "bill" | "payment"; ref: string; description: string; booking: string; amount: number;
+  method?: string; reference?: string;
+};
+export type StatementData = {
+  agency: string; agency_contact: string; agency_address: string; agency_email: string; agency_phone: string;
+  from: string; to: string;
+  /** Balance owed before the "from" date (0 when there is no from date). */
+  opening: number;
+  entries: StatementEntry[];
+};
 
 export function statementSubject(s: StatementData, b: VoucherBusiness) {
-  return `Statement of payments – ${s.agency} – ${periodText(s)} – ${b.name}`;
+  return `Statement of account – ${s.agency} – ${periodText(s)} – ${b.name}`;
 }
 function periodText(s: StatementData) {
   if (s.from && s.to) return `${longDate(s.from)} to ${longDate(s.to)}`;
   if (s.from) return `from ${longDate(s.from)}`;
   if (s.to) return `up to ${longDate(s.to)}`;
-  return "all payments";
+  return "all transactions";
+}
+
+/** Entries in date order (bills before payments on the same day) with the running balance after each. */
+export function statementRows(s: StatementData) {
+  const entries = [...s.entries].sort((a, c) => a.date.localeCompare(c.date) || (a.kind === c.kind ? 0 : a.kind === "bill" ? -1 : 1));
+  let bal = s.opening;
+  const rows = entries.map((e) => { bal += e.kind === "bill" ? e.amount : -e.amount; return { ...e, balance: bal }; });
+  const owed = entries.filter((e) => e.kind === "bill").reduce((x, e) => x + e.amount, 0);
+  const paid = entries.filter((e) => e.kind === "payment").reduce((x, e) => x + e.amount, 0);
+  return { rows, owed, paid, closing: bal };
 }
 
 export function buildStatementHtml(s: StatementData, b: VoucherBusiness, opts: { forPrint?: boolean } = {}) {
-  const lines = [...s.lines].sort((a, c) => a.paid_on.localeCompare(c.paid_on));
-  const total = lines.reduce((sum, l) => sum + l.amount, 0);
+  const { rows, owed, paid, closing } = statementRows(s);
   const today = new Date().toLocaleDateString("en-CA");
+  const balText = (n: number) => (n < 0 ? `${formatPKR(-n)} (advance)` : formatPKR(n));
   const agencyLines = [`<strong>${esc(s.agency)}</strong>`, s.agency_contact && `Attn: ${esc(s.agency_contact)}`, s.agency_address && esc(s.agency_address), s.agency_phone && `Phone: ${esc(s.agency_phone)}`, s.agency_email && `Email: ${esc(s.agency_email)}`].filter(Boolean).join("<br>");
-  const body = `${header(b, "STATEMENT", "PAYMENTS MADE", `<div class="muted" style="margin-top:6px">Issued ${longDate(today)}</div>`)}
+  const closingLabel = closing > 0 ? "Balance we owe you" : closing < 0 ? "Paid in advance" : "Balance";
+  const body = `${header(b, "STATEMENT", "OF ACCOUNT", `<div class="muted" style="margin-top:6px">Issued ${longDate(today)}</div>`)}
 <table class="box" role="presentation"><tr>
   <td><h4>Statement for</h4>${agencyLines}</td>
-  <td style="border-left:4px solid #fff"><h4>Period</h4>${esc(periodText(s))}<br><br><h4>Summary</h4>${lines.length} payment(s) · <strong>${esc(formatPKR(total))}</strong></td>
+  <td style="border-left:4px solid #fff"><h4>Period</h4>${esc(periodText(s))}<br><br><h4>Summary</h4>
+    Amounts due: <strong>${esc(formatPKR(owed))}</strong><br>Payments made: <strong>${esc(formatPKR(paid))}</strong><br>${esc(closingLabel)}: <strong>${esc(formatPKR(Math.abs(closing)))}</strong></td>
 </tr></table>
 <table class="list">
-  <thead><tr><th>Date</th><th>Voucher no.</th><th>Method / ref</th><th>Purpose</th><th>Booking</th><th class="n">Amount</th></tr></thead>
-  <tbody>${lines.map((l) => `<tr><td>${longDate(l.paid_on)}</td><td>${esc(l.voucher_number)}</td><td>${esc(methodName(l.method))}${l.reference ? `<br><span class="muted">${esc(l.reference)}</span>` : ""}</td><td>${esc(l.description)}</td><td>${esc(l.booking)}</td><td class="n">${esc(formatPKR(l.amount))}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No payments in this period.</td></tr>`}
-  <tr class="total"><td colspan="5">Total paid</td><td class="n">${esc(formatPKR(total))}</td></tr></tbody>
+  <thead><tr><th>Date</th><th>Ref.</th><th>Details</th><th>Booking</th><th class="n">Due</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead>
+  <tbody>
+  ${s.from ? `<tr><td>${longDate(s.from)}</td><td></td><td colspan="4"><em>Opening balance</em></td><td class="n">${esc(balText(s.opening))}</td></tr>` : ""}
+  ${rows.map((r) => `<tr><td>${longDate(r.date)}</td><td>${esc(r.ref)}</td><td>${esc(r.description)}${r.kind === "payment" && r.method ? `<br><span class="muted">${esc(methodName(r.method))}${r.reference ? ` · ${esc(r.reference)}` : ""}</span>` : ""}</td><td>${esc(r.booking)}</td><td class="n">${r.kind === "bill" ? esc(formatPKR(r.amount)) : ""}</td><td class="n">${r.kind === "payment" ? esc(formatPKR(r.amount)) : ""}</td><td class="n">${esc(balText(r.balance))}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Nothing in this period.</td></tr>`}
+  <tr class="total"><td colspan="4">${esc(closingLabel)}</td><td class="n">${esc(formatPKR(owed))}</td><td class="n">${esc(formatPKR(paid))}</td><td class="n">${esc(formatPKR(Math.abs(closing)))}</td></tr></tbody>
 </table>
-<p class="muted" style="margin-top:8px">${esc(amountInWords(total))}</p>
+<p class="muted" style="margin-top:8px">${esc(closingLabel)}: ${esc(amountInWords(Math.abs(closing)))}</p>
 <table class="sign" role="presentation"><tr>
   <td><div class="line">Authorised signature<br><span class="muted">for ${esc(b.name)}</span></div></td>
   <td><div class="line">Confirmed by (name, signature &amp; stamp)<br><span class="muted">for ${esc(s.agency)}</span></div></td>
 </tr></table>
-<div class="foot">This statement lists payments made by ${esc(b.name)} to ${esc(s.agency)}. Please check it against your records and let us know within 7 days if anything differs.</div>`;
+<div class="foot">This statement lists the amounts due to ${esc(s.agency)} and the payments made by ${esc(b.name)}. Please check it against your records and let us know within 7 days if anything differs.</div>`;
   return page(`Statement - ${s.agency}`, body, opts.forPrint);
 }
 

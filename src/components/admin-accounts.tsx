@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlarmClock, ArrowLeft, Ban, Banknote, BellRing, Building2, FileText, HandCoins, Mail, MessageCircle, Plus, Printer, Receipt, RotateCcw, Save, ScrollText, Trash2, TrendingUp, Wallet, X } from "lucide-react";
+import { AlarmClock, ArrowLeft, Ban, Banknote, BellRing, Building2, FileText, HandCoins, Mail, MessageCircle, Plus, Printer, Receipt, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { business } from "@/lib/site-data";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { whatsappReplyUrl } from "@/lib/reply-templates";
 import { buildVoucherHtml, buildVoucherText, voucherSubject, type VoucherBusiness, type VoucherData } from "@/lib/voucher";
-import { buildReceiptHtml, buildStatementHtml, openPrintWindow, receiptMessage, receiptSubject, reminderMessage, statementSubject, type PaymentDetails, type ReceiptData, type StatementData } from "@/lib/documents";
+import { buildReceiptHtml, openPrintWindow, receiptMessage, receiptSubject, reminderMessage, type PaymentDetails, type ReceiptData } from "@/lib/documents";
+import { agencyLedger, totalOwed, type Agency, type AgencyBill, type Allocation } from "@/lib/agency-ledger";
+import { buildProfit } from "@/lib/profit";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attachment } from "@/components/admin-attachments";
 import logo from "@/assets/logo.png";
 
@@ -27,18 +29,24 @@ export type AgencyPayment = {
   id: string; voucher_number: string; agency: string; agency_contact: string; agency_phone: string; agency_email: string; agency_address: string;
   invoice_id: string | null; paid_on: string; amount: number; method: Method; reference: string; paid_from: string; description: string;
   created_at: string; emailed_at: string | null; emailed_to: string | null;
+  agency_id: string | null; legacy: boolean;
 };
-export type Accounts = { invoices: Invoice[]; payments: InvoicePayment[]; agency: AgencyPayment[]; attachments: Attachment[] };
+/** The parts of a ticket sale the money screens need. */
+export type TicketLite = { id: string; customer_name: string; agency_id: string | null; invoice_id: string | null; purchase_date: string; total_sell: number; total_buy: number };
+export type Accounts = {
+  invoices: Invoice[]; payments: InvoicePayment[]; agency: AgencyPayment[]; attachments: Attachment[];
+  agencies: Agency[]; bills: AgencyBill[]; allocations: Allocation[]; tickets: TicketLite[];
+};
 /** Extra context from the website content: payment details for reminders and departure group names. */
 export type AccountsCtx = { payment: PaymentDetails; groups: string[] };
 export type InvoicePrefill = { enquiry_id: string | null; customer_name: string; customer_phone: string; description: string; qty: number; unit_price?: number };
 
-const METHODS = ["cash", "bank", "jazzcash", "easypaisa", "cheque", "other"] as const;
-type Method = (typeof METHODS)[number];
+export const METHODS = ["cash", "bank", "jazzcash", "easypaisa", "cheque", "other"] as const;
+export type Method = (typeof METHODS)[number];
 type PayStatus = "unpaid" | "partly" | "paid" | "cancelled";
 
-const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
-const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+export const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
+export const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
 
 function normaliseInvoice(r: Record<string, unknown>): Invoice {
   const items = Array.isArray(r["items"]) ? (r["items"] as Array<Record<string, unknown>>) : [];
@@ -52,23 +60,33 @@ function normaliseInvoice(r: Record<string, unknown>): Invoice {
   };
 }
 
+export const emptyAccounts = (): Accounts => ({ invoices: [], payments: [], agency: [], attachments: [], agencies: [], bills: [], allocations: [], tickets: [] });
+
 export function useAccounts() {
   const [data, setData] = useState<Accounts | null>(null);
   const reload = useCallback(async () => {
     const sb = getSupabase();
-    const [inv, pay, ag, att] = await Promise.all([
+    const [inv, pay, ag, att, agencies, bills, alloc, tk] = await Promise.all([
       sb.from("invoices").select("*").order("created_at", { ascending: false }).limit(2000),
       sb.from("invoice_payments").select("*").order("paid_on", { ascending: false }).limit(5000),
       sb.from("agency_payments").select("*").order("paid_on", { ascending: false }).limit(5000),
       sb.from("attachments").select("*").order("created_at", { ascending: true }).limit(10000),
+      sb.from("agencies").select("*").order("name").limit(1000),
+      sb.from("agency_bills").select("*").order("bill_date", { ascending: true }).limit(10000),
+      sb.from("agency_payment_allocations").select("*").limit(20000),
+      sb.from("tickets").select("id, customer_name, agency_id, invoice_id, purchase_date, total_sell, total_buy").limit(10000),
     ]);
-    const err = inv.error ?? pay.error ?? ag.error ?? att.error;
-    if (err) { toast.error(err.message); setData({ invoices: [], payments: [], agency: [], attachments: [] }); return; }
+    const err = inv.error ?? pay.error ?? ag.error ?? att.error ?? agencies.error ?? bills.error ?? alloc.error ?? tk.error;
+    if (err) { toast.error(err.message); setData(emptyAccounts()); return; }
     setData({
       invoices: (inv.data ?? []).map(normaliseInvoice),
       payments: (pay.data ?? []).map((p) => ({ ...p, amount: num(p.amount) }) as InvoicePayment),
-      agency: (ag.data ?? []).map((p) => ({ ...p, amount: num(p.amount) }) as AgencyPayment),
+      agency: (ag.data ?? []).map((p) => ({ ...p, amount: num(p.amount), legacy: !!p.legacy, agency_id: p.agency_id ?? null }) as AgencyPayment),
       attachments: (att.data ?? []) as Attachment[],
+      agencies: (agencies.data ?? []) as Agency[],
+      bills: (bills.data ?? []).map((b) => ({ ...b, amount: num(b.amount) }) as AgencyBill),
+      allocations: (alloc.data ?? []).map((a) => ({ ...a, amount: num(a.amount) }) as Allocation),
+      tickets: (tk.data ?? []).map((x) => ({ ...x, total_sell: num(x.total_sell), total_buy: num(x.total_buy) }) as TicketLite),
     });
   }, []);
   useEffect(() => { void reload(); }, [reload]);
@@ -105,16 +123,16 @@ const sumItems = (items: InvoiceItem[]) => items.reduce((s, i) => s + i.qty * i.
 /* ------------------------------------------------------------------ */
 /* Small UI helpers                                                    */
 /* ------------------------------------------------------------------ */
-function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
+export function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
   return <div className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</div>;
 }
-function Lbl({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
+export function Lbl({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return <label className={`grid gap-1.5 text-sm font-semibold ${className}`}>{label}{children}</label>;
 }
-function Money({ n, className = "" }: { n: number; className?: string }) {
+export function Money({ n, className = "" }: { n: number; className?: string }) {
   return <bdi dir="ltr" className={`whitespace-nowrap ${className}`}>{money(n)}</bdi>;
 }
-function methodLabel(t: AdminDict, m: string) {
+export function methodLabel(t: AdminDict, m: string) {
   const map: Record<string, string> = { cash: t.acM_cash, bank: t.acM_bank, jazzcash: t.acM_jazzcash, easypaisa: t.acM_easypaisa, cheque: t.acM_cheque, other: t.acM_other };
   return map[m] ?? m;
 }
@@ -129,13 +147,32 @@ function StatusBadge({ status }: { status: PayStatus }) {
   const [label, cls] = map[status];
   return <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-bold ${cls}`}>{label}</span>;
 }
-function ArmedDelete({ onConfirm, label }: { onConfirm: () => void; label: string }) {
+export function ArmedDelete({ onConfirm, label }: { onConfirm: () => void; label: string }) {
   const { t } = useAdminI18n();
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!armed) return; const tm = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(tm); }, [armed]);
   return armed
     ? <Button variant="destructive" size="sm" onClick={onConfirm}>{t.confirmDelete}</Button>
     : <Button variant="ghost" size="sm" onClick={() => setArmed(true)} aria-label={label}><Trash2 /> {label}</Button>;
+}
+
+/** Agency costs for one booking: bills linked to the invoice, tickets linked without an agency, and older payments linked to it. */
+export type BookingCost = { key: string; agency: string; description: string; date: string; amount: number; status: "unpaid" | "partly" | "paid" | null };
+export function bookingCosts(data: Accounts, invoiceId: string): BookingCost[] {
+  const name = (id: string | null) => data.agencies.find((a) => a.id === id)?.name ?? "";
+  const status = new Map<string, "unpaid" | "partly" | "paid">();
+  for (const a of data.agencies) for (const s of agencyLedger(a, data.bills, data.agency, data.allocations).bills) status.set(s.bill.id, s.status);
+  return [
+    ...data.bills.filter((b) => b.invoice_id === invoiceId).map((b) => ({ key: b.id, agency: name(b.agency_id), description: b.description, date: b.bill_date, amount: b.amount, status: status.get(b.id) ?? null })),
+    ...data.tickets.filter((x) => x.invoice_id === invoiceId && !x.agency_id && x.total_buy > 0).map((x) => ({ key: x.id, agency: "", description: x.customer_name, date: x.purchase_date, amount: x.total_buy, status: null })),
+    ...data.agency.filter((p) => p.legacy && p.invoice_id === invoiceId).map((p) => ({ key: p.id, agency: p.agency, description: p.description, date: p.paid_on, amount: p.amount, status: "paid" as const })),
+  ];
+}
+export function BillStatusBadge({ status }: { status: "unpaid" | "partly" | "paid" }) {
+  const { t } = useAdminI18n();
+  const map = { unpaid: [t.agBillUnpaid, "bg-destructive/10 text-destructive border-destructive/30"], partly: [t.agBillPartly, "bg-accent/15 text-primary border-accent/50"], paid: [t.agBillPaid, "bg-success/12 text-success border-success/30"] } as const;
+  const [label, cls] = map[status];
+  return <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold ${cls}`}>{label}</span>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -152,8 +189,8 @@ export function MoneyOverview({ data, onOpen, ctx, reload }: { data: Accounts | 
   const salesYear = live.filter((i) => i.issue_date.startsWith(y)).reduce((s, i) => s + i.total, 0);
   const receivedMonth = (data?.payments ?? []).filter((p) => p.paid_on.startsWith(ym) && liveIds.has(p.invoice_id)).reduce((s, p) => s + p.amount, 0);
   const outstanding = live.reduce((s, i) => s + Math.max(0, i.total - paidFor(i.id, data?.payments ?? [])), 0);
-  const agencyMonth = (data?.agency ?? []).filter((p) => p.paid_on.startsWith(ym)).reduce((s, p) => s + p.amount, 0);
-  const agencyYear = (data?.agency ?? []).filter((p) => p.paid_on.startsWith(y)).reduce((s, p) => s + p.amount, 0);
+  const weOwe = data ? totalOwed(data.agencies.map((a) => agencyLedger(a, data.bills, data.agency, data.allocations))) : 0;
+  const profitYear = data ? buildProfit(data, y).totals.profit : 0;
 
   const card = (icon: ReactNode, label: string, value: number, onClick?: () => void, hint?: string) => (
     <button type="button" onClick={onClick} disabled={!onClick} title={hint} className={`flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-4 text-start shadow-sm transition-[border-color,box-shadow] duration-200 enabled:cursor-pointer enabled:hover:border-accent enabled:hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary sm:flex-row sm:gap-3 md:p-5 ${hint ? "col-span-2 lg:col-span-1" : ""}`}>
@@ -170,8 +207,8 @@ export function MoneyOverview({ data, onOpen, ctx, reload }: { data: Accounts | 
         {card(<TrendingUp className="h-5 w-5" />, t.ovSalesYear, salesYear, () => onOpen("invoices"))}
         {card(<Banknote className="h-5 w-5" />, t.ovReceivedMonth, receivedMonth, () => onOpen("invoices"))}
         {card(<Wallet className="h-5 w-5" />, t.ovOutstanding, outstanding, () => onOpen("invoices"))}
-        {card(<Building2 className="h-5 w-5" />, t.ovAgencyMonth, agencyMonth, () => onOpen("agency"))}
-        {card(<HandCoins className="h-5 w-5" />, t.ovProfitYear, salesYear - agencyYear, () => onOpen("reports"), t.ovProfitHint)}
+        {card(<Building2 className="h-5 w-5" />, t.ovWeOwe, weOwe, () => onOpen("agency"))}
+        {card(<HandCoins className="h-5 w-5" />, t.ovProfitYear, profitYear, () => onOpen("reports"), t.ovProfitHint)}
       </div>
       {data && <RemindersCard data={data} ctx={ctx} reload={reload} lang={lang} onOpen={() => onOpen("invoices")} />}
     </section>
@@ -327,8 +364,8 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   const total = Math.max(0, subtotal - discount);
   const payments = invoice ? data.payments.filter((p) => p.invoice_id === invoice.id) : [];
   const paid = payments.reduce((s, p) => s + p.amount, 0);
-  const agency = invoice ? data.agency.filter((p) => p.invoice_id === invoice.id) : [];
-  const agencyTotal = agency.reduce((s, p) => s + p.amount, 0);
+  const costs = invoice ? bookingCosts(data, invoice.id) : [];
+  const agencyTotal = costs.reduce((s, c) => s + c.amount, 0);
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
   const dirty = !invoice || JSON.stringify([name, phone, email, group, issue, due || null, items, discount, notes]) !== JSON.stringify([invoice.customer_name, invoice.customer_phone, invoice.customer_email, invoice.group_name, invoice.issue_date, invoice.due_date, invoice.items, invoice.discount, invoice.notes]);
   const groupOptions = useMemo(() => Array.from(new Set([...ctx.groups, ...data.invoices.map((i) => i.group_name)].map((g) => g.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)), [ctx.groups, data.invoices]);
@@ -442,9 +479,15 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
           <PaymentsPanel invoice={invoice} payments={payments} attachments={data.attachments} reload={reload} locale={locale} />
           <Panel>
             <h3 className="font-display text-xl">{t.acAgOnInvoice}</h3>
-            {!agency.length ? <p className="mt-2 text-sm text-muted-foreground">{t.acAgEmpty}</p> : (
+            <p className="mt-1 text-sm text-muted-foreground">{t.agOnInvoiceHelp}</p>
+            {!costs.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agOnInvoiceNone}</p> : (
               <ul className="mt-2 divide-y divide-border text-sm">
-                {agency.map((a) => <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2"><span><strong>{a.agency}</strong>{a.description && <span className="text-muted-foreground"> · {a.description}</span>}</span><span className="text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale)} · <Money n={a.amount} className="font-semibold text-foreground" /></span></li>)}
+                {costs.map((c) => (
+                  <li key={c.key} className="flex flex-wrap justify-between gap-2 py-2">
+                    <span className="min-w-0"><strong>{c.agency || "—"}</strong>{c.description && <span className="text-muted-foreground"> · <bdi dir="auto">{c.description}</bdi></span>}</span>
+                    <span className="flex items-center gap-2 text-muted-foreground">{new Date(c.date + "T00:00:00").toLocaleDateString(locale)} · <Money n={c.amount} className="font-semibold text-foreground" />{c.status && <BillStatusBadge status={c.status} />}</span>
+                  </li>
+                ))}
               </ul>
             )}
             <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-border pt-3 text-sm font-semibold"><span>{t.acAgLeft}</span><Money n={invoice.total - agencyTotal} /></div>
@@ -565,246 +608,7 @@ function ReceiptActions({ invoice, payment, payments }: { invoice: Invoice; paym
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Agency payments tab                                                 */
-/* ------------------------------------------------------------------ */
-type AgencyDetails = { agency_contact: string; agency_phone: string; agency_email: string; agency_address: string };
-const DETAIL_KEYS = ["agency_contact", "agency_phone", "agency_email", "agency_address"] as const;
-type SortKey = "newest" | "oldest" | "amountDesc" | "amountAsc" | "agency";
-
-/** For each agency (case-insensitive), the most recent non-empty value of each contact field. */
-export function rememberedAgencyDetails(payments: AgencyPayment[]): Map<string, AgencyDetails> {
-  const map = new Map<string, AgencyDetails>();
-  const sorted = [...payments].sort((a, b) => (b.paid_on + b.created_at).localeCompare(a.paid_on + a.created_at));
-  for (const p of sorted) {
-    const key = p.agency.trim().toLowerCase();
-    const cur = map.get(key) ?? { agency_contact: "", agency_phone: "", agency_email: "", agency_address: "" };
-    for (const k of DETAIL_KEYS) if (!cur[k] && p[k]?.trim()) cur[k] = p[k].trim();
-    map.set(key, cur);
-  }
-  return map;
-}
-
-export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | null; reload: () => Promise<void>; addSignal?: number }) {
-  const { t, lang } = useAdminI18n();
-  const [adding, setAdding] = useState(false);
-  useEffect(() => { if (addSignal) setAdding(true); }, [addSignal]);
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("newest");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [agencyFilter, setAgencyFilter] = useState("");
-  const [statementEmail, setStatementEmail] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const agencyNames = useMemo(() => Array.from(new Set((data?.agency ?? []).map((a) => a.agency.trim()))).sort((a, b) => a.localeCompare(b)), [data]);
-
-  if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
-  const locale = lang === "ur" ? "ur-PK" : "en-GB";
-  const invoiceOf = (id: string | null) => data.invoices.find((x) => x.id === id);
-
-  const q = query.trim().toLowerCase();
-  const rows = data.agency
-    .filter((a) => {
-      if (from && a.paid_on < from) return false;
-      if (to && a.paid_on > to) return false;
-      if (agencyFilter && a.agency.trim().toLowerCase() !== agencyFilter.toLowerCase()) return false;
-      if (!q) return true;
-      const inv = invoiceOf(a.invoice_id);
-      return [a.agency, a.voucher_number, a.description, a.reference, inv?.customer_name ?? "", inv?.number ?? ""].some((v) => v.toLowerCase().includes(q));
-    })
-    .sort((a, b) => {
-      switch (sort) {
-        case "oldest": return (a.paid_on + a.created_at).localeCompare(b.paid_on + b.created_at);
-        case "amountDesc": return b.amount - a.amount;
-        case "amountAsc": return a.amount - b.amount;
-        case "agency": return a.agency.localeCompare(b.agency) || b.paid_on.localeCompare(a.paid_on);
-        default: return (b.paid_on + b.created_at).localeCompare(a.paid_on + a.created_at);
-      }
-    });
-  const shownTotal = rows.reduce((s, a) => s + a.amount, 0);
-  const filtered = !!(q || from || to || agencyFilter);
-
-  function statement(): StatementData {
-    const saved = rememberedAgencyDetails(data!.agency).get(agencyFilter.toLowerCase());
-    const lines = data!.agency.filter((a) => a.agency.trim().toLowerCase() === agencyFilter.toLowerCase() && (!from || a.paid_on >= from) && (!to || a.paid_on <= to));
-    return {
-      agency: lines[0]?.agency.trim() ?? agencyFilter, agency_contact: saved?.agency_contact ?? "", agency_address: saved?.agency_address ?? "",
-      agency_email: saved?.agency_email ?? "", agency_phone: saved?.agency_phone ?? "", from, to,
-      lines: lines.map((a) => ({ paid_on: a.paid_on, voucher_number: a.voucher_number, method: a.method, reference: a.reference, description: a.description, booking: invoiceOf(a.invoice_id)?.number ?? "", amount: a.amount })),
-    };
-  }
-
-  async function remove(id: string) {
-    await removeStoredFiles(attachmentsFor(data!.attachments, { agency_payment_id: id }));
-    const { error } = await getSupabase().from("agency_payments").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    await reload();
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.acAgTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.acAgHelp}</p></div>
-        <Button variant={adding ? "outline" : "gold"} onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-          {adding ? <><X /> {t.close}</> : <><Plus /> {t.acAgAdd}</>}
-        </Button>
-      </div>
-
-      {adding && <AgencyPaymentForm data={data} reload={reload} onDone={() => setAdding(false)} />}
-
-      <Panel className="p-0">
-        <div className="grid gap-3 border-b border-border p-4 md:grid-cols-[1fr_12rem_auto_auto_auto] md:items-end">
-          <Lbl label={t.acAgSearch}><input type="search" dir="auto" className="field" placeholder={t.acAgSearchPh} value={query} onChange={(e) => setQuery(e.target.value)} /></Lbl>
-          <Lbl label={t.acAgName}><select className="field" value={agencyFilter} onChange={(e) => { setAgencyFilter(e.target.value); setStatementEmail(null); }}><option value="">{t.acAgAll}</option>{agencyNames.map((n) => <option key={n} value={n}>{n}</option>)}</select></Lbl>
-          <Lbl label={t.acAgFrom}><input type="date" dir="ltr" className="field text-start" value={from} onChange={(e) => setFrom(e.target.value)} /></Lbl>
-          <Lbl label={t.acAgTo}><input type="date" dir="ltr" className="field text-start" value={to} onChange={(e) => setTo(e.target.value)} /></Lbl>
-          <Lbl label={t.acAgSort}>
-            <select className="field" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              <option value="newest">{t.acSortNewest}</option>
-              <option value="oldest">{t.acSortOldest}</option>
-              <option value="amountDesc">{t.acSortAmountDesc}</option>
-              <option value="amountAsc">{t.acSortAmountAsc}</option>
-              <option value="agency">{t.acSortAgency}</option>
-            </select>
-          </Lbl>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-3 text-sm">
-          <span className="text-muted-foreground">{fill(t.acAgCount, { n: rows.length })} · <span className="font-semibold text-foreground"><Money n={shownTotal} /></span></span>
-          <span className="flex flex-wrap items-center gap-2">
-            {agencyFilter ? <>
-              <Button variant="outline" size="sm" onClick={() => { if (!openPrintWindow(buildStatementHtml(statement(), voucherBusiness(), { forPrint: true }))) toast.error(t.acPopups); }}><ScrollText /> {t.acStatement}</Button>
-              {statementEmail === null
-                ? <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setStatementEmail(statement().agency_email)}><Mail /> {t.acStatementEmail}</Button>
-                : <span className="flex flex-wrap items-center gap-1">
-                    <input type="email" dir="ltr" aria-label={t.acEmailTo} placeholder={t.acEmailTo} className="field h-9 w-56 py-0 text-start" value={statementEmail} onChange={(e) => setStatementEmail(e.target.value)} />
-                    <Button variant="navy" size="sm" className="h-9" disabled={sending} onClick={async () => {
-                      const addr = (statementEmail ?? "").trim();
-                      if (!EMAIL_RE.test(addr)) { toast.error(t.acEmailBad); return; }
-                      setSending(true);
-                      const s = statement();
-                      const ok = await sendEmail({ to: addr, subject: statementSubject(s, voucherBusiness()), html: buildStatementHtml(s, voucherBusiness()), text: "", filename: `Statement-${s.agency}.html` }, t);
-                      setSending(false);
-                      if (ok) setStatementEmail(null);
-                    }}><Mail /> {sending ? t.acSending : t.acSend}</Button>
-                    <Button variant="ghost" size="sm" className="h-9" aria-label={t.close} onClick={() => setStatementEmail(null)}><X /></Button>
-                  </span>}
-            </> : <span className="text-xs text-muted-foreground">{t.acStatementHint}</span>}
-            {filtered && <Button variant="ghost" size="sm" onClick={() => { setQuery(""); setFrom(""); setTo(""); setAgencyFilter(""); setStatementEmail(null); }}><X /> {t.acAgClear}</Button>}
-          </span>
-        </div>
-        {!rows.length ? <p className="px-5 py-4 text-muted-foreground">{filtered ? t.acAgNoMatch : t.acAgEmpty}</p> : (
-          <ul className="mt-2 divide-y divide-border">
-            {rows.map((a) => {
-              const inv = invoiceOf(a.invoice_id);
-              return (
-                <li key={a.id} className="px-5 py-3 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="min-w-0">
-                      <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{a.voucher_number}</bdi> <ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: a.id }).length} /> {a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
-                      <span className="block text-xs text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale)} · {methodLabel(t, a.method)}{a.reference && <> · <bdi dir="auto">{a.reference}</bdi></>}{inv && <> · <bdi dir="auto">{inv.number} · {inv.customer_name}</bdi></>}</span>
-                      {a.emailed_at && <span className="block text-xs text-success">{fill(t.acEmailedOn, { to: a.emailed_to ?? "", when: new Date(a.emailed_at).toLocaleString(locale) })}</span>}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <Money n={a.amount} className="font-semibold" />
-                      <Button variant="outline" size="sm" onClick={() => printVoucher(a, inv?.number ?? null)}><Printer /> {t.acVoucher}</Button>
-                      <ArmedDelete label={t.del} onConfirm={() => void remove(a.id)} />
-                    </span>
-                  </div>
-                  <EmailVoucher payment={a} invoiceNumber={inv?.number ?? null} onSent={reload} />
-                  <Attachments owner={{ agency_payment_id: a.id }} all={data.attachments} reload={reload} compact />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Panel>
-    </div>
-  );
-}
-
-function AgencyPaymentForm({ data, reload, onDone }: { data: Accounts; reload: () => Promise<void>; onDone: () => void }) {
-  const { t } = useAdminI18n();
-  const blank = { agency: "", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", reference: "", paid_from: "", description: "", invoice_id: "" };
-  const [f, setF] = useState(blank);
-  const [auto, setAuto] = useState<Partial<AgencyDetails>>({});
-  const [date, setDate] = useState(today());
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<Method>("bank");
-  const [emailAfter, setEmailAfter] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<typeof blank>) => setF((x) => ({ ...x, ...patch }));
-
-  const remembered = useMemo(() => rememberedAgencyDetails(data.agency), [data.agency]);
-  const names = useMemo(() => Array.from(new Set(data.agency.map((a) => a.agency.trim()))).sort((a, b) => a.localeCompare(b)), [data.agency]);
-  const known = remembered.get(f.agency.trim().toLowerCase());
-
-  // When an agency we have paid before is chosen, fill its saved details.
-  // Fields we filled automatically are replaced (or cleared) if the agency changes; anything typed by hand is kept.
-  function chooseAgency(name: string) {
-    const saved = remembered.get(name.trim().toLowerCase());
-    const next: Partial<typeof blank> = { agency: name };
-    const nextAuto: Partial<AgencyDetails> = {};
-    for (const k of DETAIL_KEYS) {
-      const current = f[k];
-      const wasAuto = auto[k] !== undefined && current === auto[k];
-      if (saved?.[k] && (!current || wasAuto)) { next[k] = saved[k]; nextAuto[k] = saved[k]; }
-      else if (wasAuto) next[k] = "";
-    }
-    set(next);
-    setAuto(nextAuto);
-  }
-
-  async function add() {
-    const n = num(amount);
-    if (!f.agency.trim()) { toast.error(t.acAgNeedName); return; }
-    if (n <= 0) { toast.error(t.acPayNeedAmount); return; }
-    const email = f.agency_email.trim();
-    if (email && !EMAIL_RE.test(email)) { toast.error(t.acEmailBad); return; }
-    setBusy(true);
-    const { data: row, error } = await getSupabase().from("agency_payments").insert({
-      agency: f.agency.trim(), agency_contact: f.agency_contact.trim(), agency_phone: f.agency_phone.trim(), agency_email: email,
-      agency_address: f.agency_address.trim(), invoice_id: f.invoice_id || null, paid_on: date || today(), amount: n, method,
-      reference: f.reference.trim(), paid_from: f.paid_from.trim(), description: f.description.trim(),
-    }).select("id, voucher_number").single();
-    if (error) { setBusy(false); toast.error(fill(t.notSaved, { msg: error.message })); return; }
-    toast.success(`${t.acAgAdded} ${(row as { voucher_number: string }).voucher_number}`);
-    if (email && emailAfter) await sendVoucher(String((row as { id: string }).id), email, t);
-    setBusy(false);
-    setF({ ...blank }); setAuto({}); setAmount("");
-    await reload();
-    onDone();
-  }
-
-  return (
-    <Panel>
-      <h3 className="font-display text-xl">{t.acAgAdd}</h3>
-      <div className="mt-4 grid gap-4 md:grid-cols-3">
-        <Lbl label={t.acAgName}>
-          <input dir="auto" list="agency-names" autoComplete="off" className="field" placeholder={t.acAgNamePh} value={f.agency} onChange={(e) => chooseAgency(e.target.value)} />
-          <datalist id="agency-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
-          {known && Object.keys(auto).length > 0 && <span className="text-xs font-normal text-success">{t.acAgFilled}</span>}
-        </Lbl>
-        <Lbl label={t.acAgContact}><input dir="auto" className="field" value={f.agency_contact} onChange={(e) => set({ agency_contact: e.target.value })} /></Lbl>
-        <Lbl label={t.acAgEmail}><input type="email" dir="ltr" className="field text-start" value={f.agency_email} onChange={(e) => set({ agency_email: e.target.value })} /></Lbl>
-        <Lbl label={t.acAgPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={f.agency_phone} onChange={(e) => set({ agency_phone: e.target.value })} /></Lbl>
-        <Lbl label={t.acAgAddress} className="md:col-span-2"><input dir="auto" className="field" value={f.agency_address} onChange={(e) => set({ agency_address: e.target.value })} /></Lbl>
-        <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
-        <Lbl label={t.acPayAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
-        <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
-        <Lbl label={method === "cheque" ? t.acChequeNo : t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={f.reference} onChange={(e) => set({ reference: e.target.value })} /></Lbl>
-        <Lbl label={t.acAgPaidFrom}><input dir="auto" className="field" placeholder={t.acAgPaidFromPh} value={f.paid_from} onChange={(e) => set({ paid_from: e.target.value })} /></Lbl>
-        <Lbl label={t.acAgFor}><select className="field" value={f.invoice_id} onChange={(e) => set({ invoice_id: e.target.value })}><option value="">{t.acAgNotLinked}</option>{data.invoices.filter((i) => !i.cancelled).map((i) => <option key={i.id} value={i.id}>{i.number} · {i.customer_name}</option>)}</select></Lbl>
-        <Lbl label={t.acAgDesc} className="md:col-span-3"><input dir="auto" className="field" placeholder={t.acAgDescPh} value={f.description} onChange={(e) => set({ description: e.target.value })} /></Lbl>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-4">
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={emailAfter} disabled={!f.agency_email.trim()} onChange={(e) => setEmailAfter(e.target.checked)} /> {t.acAgEmailAfter}</label>
-        <Button variant="gold" disabled={busy} onClick={() => void add()}><Save /> {busy ? t.acSaving : t.acAgSave}</Button>
-      </div>
-    </Panel>
-  );
-}
-
-function EmailVoucher({ payment, invoiceNumber, onSent }: { payment: AgencyPayment; invoiceNumber: string | null; onSent: () => Promise<void> }) {
+export function EmailVoucher({ payment, invoiceNumber, onSent }: { payment: AgencyPayment; invoiceNumber: string | null; onSent: () => Promise<void> }) {
   const { t } = useAdminI18n();
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState(payment.agency_email);
@@ -830,7 +634,7 @@ function EmailVoucher({ payment, invoiceNumber, onSent }: { payment: AgencyPayme
 /* ------------------------------------------------------------------ */
 /* Payment vouchers                                                    */
 /* ------------------------------------------------------------------ */
-const EMAIL_RE = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]{2,}$/;
+export const EMAIL_RE = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]{2,}$/;
 
 export function voucherBusiness(): VoucherBusiness {
   return {
@@ -848,21 +652,21 @@ function toVoucherData(a: AgencyPayment, invoiceNumber: string | null, email?: s
   };
 }
 
-function printVoucher(a: AgencyPayment, invoiceNumber: string | null) {
+export function printVoucher(a: AgencyPayment, invoiceNumber: string | null) {
   const html = buildVoucherHtml(toVoucherData(a, invoiceNumber), voucherBusiness(), { forPrint: true });
   const w = window.open("", "_blank");
   if (!w) { toast.error("Please allow pop-ups to print the voucher."); return; }
   w.document.open(); w.document.write(html); w.document.close();
 }
 
-async function sendEmail(msg: { to: string; subject: string; html: string; text: string; filename?: string }, t: AdminDict): Promise<boolean> {
+export async function sendEmail(msg: { to: string; subject: string; html: string; text: string; filename?: string }, t: AdminDict): Promise<boolean> {
   const { error } = await getSupabase().functions.invoke("send-email", { body: { ...msg, fromName: "Karwan-e-Hasnat Travel & Tours", replyTo: business.email } });
   if (!error) { toast.success(fill(t.acEmailSent, { to: msg.to })); return true; }
   await showEmailError(error, t);
   return false;
 }
 
-async function sendVoucher(id: string, to: string, t: AdminDict): Promise<boolean> {
+export async function sendVoucher(id: string, to: string, t: AdminDict): Promise<boolean> {
   const { error } = await getSupabase().functions.invoke("send-voucher", { body: { id, to, business: voucherBusiness() } });
   if (!error) { toast.success(fill(t.acEmailSent, { to })); return true; }
   await showEmailError(error, t);

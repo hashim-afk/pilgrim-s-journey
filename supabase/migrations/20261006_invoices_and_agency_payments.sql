@@ -107,3 +107,15 @@ alter table public.agency_payments
 -- package_quotes (quote_number 'KH-Q-YYYY-0001' by trigger, inputs jsonb, per_person_pkr, total_pkr)
 -- tickets (total_sell = tickets * sell_price and total_buy = tickets * buy_price as generated columns)
 -- all admin-only via is_admin()
+
+-- 2026-10-07 (migrations "agencies_and_bills_tables", "agencies_ticket_sync_and_backfill",
+--             "approve_quote_function", "reset_quote_approval_function"):
+-- agencies (name unique case-insensitive, kind package|ticketing, contact/phone/email/address/notes)
+-- agency_bills = what we owe: source ticket|package|manual; ticket_id unique (cascade), quote_id (cascade), invoice_id (set null)
+-- agency_payments.agency_id, agency_payments.legacy (true for payments recorded before bills existed; not counted in balances)
+-- agency_payment_allocations (payment_id, bill_id, amount) - which bills a payment paid
+-- tickets.agency_id, tickets.invoice_id; trigger tickets_sync_bill keeps one bill per ticket = total_buy owed to the ticket's agency
+-- package_quotes.status draft|approved, approved_at, agency_id, invoice_id, ticket_mode none|agency|ticket, ticket_id, approved_riyal
+-- approve_quote(...) rpc: creates invoice (optional) + package bills + links ticket, atomically; admin-only
+-- reset_quote_approval(quote, cancel_invoice) rpc: after the app removes the quote's bills, resets quote, unlinks ticket, optionally cancels invoice
+-- all new tables admin-only via is_admin()

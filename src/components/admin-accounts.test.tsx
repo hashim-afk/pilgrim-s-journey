@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { AdminI18nContext, adminDicts } from "@/lib/admin-i18n";
-import { AgencyTab, InvoicesTab, MoneyOverview, dueStateOf, money, type Accounts, type AccountsCtx, type Invoice } from "./admin-accounts";
+import { InvoicesTab, MoneyOverview, dueStateOf, money, type Accounts, type AccountsCtx, type Invoice } from "./admin-accounts";
+import { AgencyTab } from "./admin-agencies";
 import { buildProfit } from "./admin-reports";
 
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({}) }));
@@ -19,10 +20,22 @@ const data: Accounts = {
     { id: "p2", receipt_number: "KH-RC-2026-0002", created_at: "2026-01-01T00:00:00Z", invoice_id: "b", paid_on: `${ym}-05`, amount: 250000, method: "cash", reference: "" },
   ],
   agency: [
-    { id: "g1", voucher_number: "KH-PV-2026-0001", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", invoice_id: "a", paid_on: `${ym}-06`, amount: 100000, method: "bank", reference: "", description: "2 visas" },
-    { id: "g2", voucher_number: "KH-PV-2026-0002", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", invoice_id: null, paid_on: `${ym}-07`, amount: 50000, method: "bank", reference: "", description: "" },
+    { id: "g1", voucher_number: "KH-PV-2026-0001", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: "a", paid_on: `${ym}-06`, amount: 100000, method: "bank", reference: "", description: "2 visas" },
+    { id: "g2", voucher_number: "KH-PV-2026-0002", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: null, paid_on: `${ym}-07`, amount: 50000, method: "bank", reference: "", description: "" },
   ],
   attachments: [],
+  agencies: [
+    { id: "ag1", name: "Al Noor Visas", kind: "package", contact: "Imran", phone: "", email: "accounts@alnoor.pk", address: "", notes: "", created_at: "" },
+    { id: "ag2", name: "Sky Tickets", kind: "ticketing", contact: "", phone: "", email: "", address: "", notes: "", created_at: "" },
+  ],
+  bills: [
+    // Package for Ali Khan's booking: 200k owed to Al Noor; 100k paid against it, 50k paid as an advance -> 50k left
+    { id: "bl1", agency_id: "ag1", source: "package", ticket_id: null, quote_id: "q1", invoice_id: "a", bill_date: `${ym}-02`, description: "Hotels + visa Ali Khan", amount: 200000, created_at: "" },
+    // A ticket sale owed to Sky Tickets (not part of a booking)
+    { id: "bl2", agency_id: "ag2", source: "ticket", ticket_id: "t1", quote_id: null, invoice_id: null, bill_date: `${ym}-03`, description: "2 ticket(s) · Bilal", amount: 360000, created_at: "" },
+  ],
+  allocations: [{ id: "al1", payment_id: "g1", bill_id: "bl1", amount: 100000 }],
+  tickets: [{ id: "t1", customer_name: "Bilal", agency_id: "ag2", invoice_id: null, purchase_date: `${ym}-03`, total_sell: 400000, total_buy: 360000 }],
 };
 const ctx: AccountsCtx = { payment: { bankName: "Meezan Bank", accountTitle: "Karwan-e-Hasnat", accountNumber: "0101", iban: "", jazzCash: "", easypaisa: "" }, groups: ["Ramadan group"] };
 
@@ -35,8 +48,8 @@ describe("admin accounts", () => {
     expect(within(card("Sales this month")).getByText(money(950000))).toBeTruthy();
     expect(within(card("Received this month")).getByText(money(550000))).toBeTruthy();
     expect(within(card("Still owed by customers")).getByText(money(400000))).toBeTruthy();
-    expect(within(card("Paid to agencies this month")).getByText(money(150000))).toBeTruthy();
-    expect(within(card("Rough profit this year")).getByText(money(800000))).toBeTruthy();
+    expect(within(card("We owe agencies")).getByText(money(410000))).toBeTruthy(); // 50k Al Noor + 360k Sky
+    expect(within(card("Rough profit this year")).getByText(money(790000))).toBeTruthy(); // (950k + 400k tickets) - (200k + 360k)
   });
 
   it("lists invoices with status and opens one", () => {
@@ -46,8 +59,9 @@ describe("admin accounts", () => {
     expect(screen.getByText("Cancelled", { selector: "span" })).toBeTruthy();
     fireEvent.click(screen.getByText("Ali Khan"));
     expect(screen.getByText("Payments received")).toBeTruthy();
-    expect(screen.getByText("Paid to agencies for this booking")).toBeTruthy();
-    expect(screen.getByText("Left after agency payments").parentElement!.textContent).toContain(money(600000));
+    expect(screen.getByText("Agency costs for this booking")).toBeTruthy();
+    expect(screen.getByText("Part paid")).toBeTruthy();
+    expect(screen.getByText("Left after agency costs").parentElement!.textContent).toContain(money(500000));
   });
 
   it("filters invoices that still owe money", () => {
@@ -64,30 +78,37 @@ describe("admin accounts", () => {
     expect(screen.getByDisplayValue("3")).toBeTruthy();
   });
 
-  it("shows agency payment records first, with search by customer and sorting", () => {
+  it("lists agencies with what we owe and opens one", () => {
     wrap(<AgencyTab data={data} reload={async () => {}} />);
-    expect(screen.queryByText(adminDicts.en.acAgEmailAfter)).toBeNull(); // form is closed
+    expect(screen.getByText(adminDicts.en.agWeOwe).parentElement!.textContent).toContain(money(410000));
+    const sky = screen.getByText("Sky Tickets").closest("button")!;
+    expect(sky.textContent).toContain(money(360000));
+    fireEvent.click(screen.getByText("Al Noor Visas"));
+    expect(screen.getByText("Hotels + visa Ali Khan")).toBeTruthy();
     expect(screen.getByText("KH-PV-2026-0001")).toBeTruthy();
-    expect(screen.getByText("KH-PV-2026-0002")).toBeTruthy();
+    expect(screen.getByText(adminDicts.en.agAdvanceNote)).toBeTruthy(); // the 50k payment isn't tied to a bill
+  });
+
+  it("ticks the oldest amounts when recording a payment", () => {
+    wrap(<AgencyTab data={data} reload={async () => {}} />);
+    fireEvent.click(screen.getByText("Sky Tickets"));
+    fireEvent.click(screen.getByText(adminDicts.en.agRecordPay));
+    const amount = screen.getAllByLabelText(adminDicts.en.acPayAmount).at(-1)!;
+    fireEvent.change(amount, { target: { value: "100000" } });
+    const box = screen.getByLabelText("2 ticket(s) · Bilal") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(screen.getAllByDisplayValue("100000")).toHaveLength(2); // the bill line and the payment total
+  });
+
+  it("searches all payments by customer and sorts them", () => {
+    wrap(<AgencyTab data={data} reload={async () => {}} />);
+    fireEvent.click(screen.getByText(adminDicts.en.agViewPayments));
     fireEvent.change(screen.getByPlaceholderText(adminDicts.en.acAgSearchPh), { target: { value: "ali khan" } });
     expect(screen.getByText("KH-PV-2026-0001")).toBeTruthy();
     expect(screen.queryByText("KH-PV-2026-0002")).toBeNull();
     fireEvent.click(screen.getByText(adminDicts.en.acAgClear));
     fireEvent.change(screen.getByLabelText(adminDicts.en.acAgSort), { target: { value: "amountAsc" } });
-    const nums = screen.getAllByText(/KH-PV-2026-000/).map((n) => n.textContent);
-    expect(nums).toEqual(["KH-PV-2026-0002", "KH-PV-2026-0001"]);
-  });
-
-  it("fills saved agency details when a known agency is chosen", () => {
-    const withDetails: Accounts = { ...data, agency: data.agency.map((a, i) => (i === 1 ? { ...a, agency_email: "accounts@alnoor.pk", agency_contact: "Imran" } : a)) };
-    wrap(<AgencyTab data={withDetails} reload={async () => {}} />);
-    fireEvent.click(screen.getByText(adminDicts.en.acAgAdd));
-    const name = screen.getByPlaceholderText(adminDicts.en.acAgNamePh);
-    fireEvent.change(name, { target: { value: "al noor visas" } });
-    expect(screen.getByDisplayValue("accounts@alnoor.pk")).toBeTruthy();
-    expect(screen.getByDisplayValue("Imran")).toBeTruthy();
-    fireEvent.change(name, { target: { value: "Another Agency" } });
-    expect(screen.queryByDisplayValue("accounts@alnoor.pk")).toBeNull();
+    expect(screen.getAllByText(/KH-PV-2026-000/).map((n) => n.textContent)).toEqual(["KH-PV-2026-0002", "KH-PV-2026-0001"]);
   });
 
   it("works out overdue and due-soon invoices", () => {
@@ -98,15 +119,15 @@ describe("admin accounts", () => {
     expect(dueStateOf({ ...base, due_date: "2026-01-01" }, 700000, "2026-02-01")).toBeNull();
   });
 
-  it("calculates profit per group and booking", () => {
+  it("calculates profit per group and booking, plus ticket sales", () => {
     const withGroups: Accounts = { ...data, invoices: data.invoices.map((i) => (i.id === "a" ? { ...i, group_name: "Ramadan group" } : i)) };
     const r = buildProfit(withGroups, "");
-    expect(r.totals.sales).toBe(950000);
-    expect(r.totals.costs).toBe(150000); // 100k linked + 50k unlinked
-    expect(r.totals.unlinked).toBe(50000);
-    expect(r.totals.profit).toBe(800000);
+    expect(r.totals.sales).toBe(1350000); // 950k invoices + 400k tickets
+    expect(r.totals.costs).toBe(560000); // 200k package + 360k tickets (payments are not costs twice)
+    expect(r.tickets).toEqual({ count: 1, sales: 400000, costs: 360000 });
+    expect(r.totals.profit).toBe(790000);
     const ramadan = r.groups.find((g) => g.label === "Ramadan group")!;
-    expect(ramadan.sales - ramadan.costs).toBe(600000);
+    expect(ramadan.sales - ramadan.costs).toBe(500000);
   });
 
   it("shows receipt numbers and proof status on payments", () => {

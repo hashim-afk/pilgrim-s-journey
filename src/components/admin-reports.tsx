@@ -1,43 +1,9 @@
 import { useMemo, useState } from "react";
-import { useAdminI18n } from "@/lib/admin-i18n";
+import { fill, useAdminI18n } from "@/lib/admin-i18n";
 import { money, type Accounts } from "@/components/admin-accounts";
+import { buildProfit } from "@/lib/profit";
 
-type Line = { key: string; label: string; sub: string; bookings: number; sales: number; received: number; costs: number };
-
-/** Profit per departure group and per booking, for a chosen year (by invoice date). */
-export function buildProfit(data: Accounts, year: string) {
-  const invoices = data.invoices.filter((i) => !i.cancelled && (!year || i.issue_date.startsWith(year)));
-  const ids = new Set(invoices.map((i) => i.id));
-  const received = (id: string) => data.payments.filter((p) => p.invoice_id === id).reduce((s, p) => s + p.amount, 0);
-  const costs = (id: string) => data.agency.filter((a) => a.invoice_id === id).reduce((s, a) => s + a.amount, 0);
-
-  const bookings: Line[] = invoices.map((i) => ({
-    key: i.id, label: i.customer_name, sub: `${i.number}${i.group_name ? ` · ${i.group_name}` : ""}`,
-    bookings: 1, sales: i.total, received: received(i.id), costs: costs(i.id),
-  }));
-
-  const groups = new Map<string, Line>();
-  for (const i of invoices) {
-    const name = i.group_name.trim();
-    const key = name.toLowerCase();
-    const g = groups.get(key) ?? { key, label: name, sub: "", bookings: 0, sales: 0, received: 0, costs: 0 };
-    g.bookings += 1; g.sales += i.total; g.received += received(i.id); g.costs += costs(i.id);
-    groups.set(key, g);
-  }
-  // Agency payments in this year that are not linked to any booking (general costs).
-  const unlinked = data.agency.filter((a) => (!a.invoice_id || !data.invoices.some((i) => i.id === a.invoice_id)) && (!year || a.paid_on.startsWith(year)));
-  const unlinkedTotal = unlinked.reduce((s, a) => s + a.amount, 0);
-  // Linked costs for bookings outside the selected year are not counted.
-  const linkedCosts = data.agency.filter((a) => a.invoice_id && ids.has(a.invoice_id)).reduce((s, a) => s + a.amount, 0);
-
-  const sales = invoices.reduce((s, i) => s + i.total, 0);
-  const totals = { bookings: invoices.length, sales, received: bookings.reduce((s, b) => s + b.received, 0), costs: linkedCosts + unlinkedTotal, unlinked: unlinkedTotal };
-  return {
-    groups: [...groups.values()].sort((a, b) => (b.sales - b.costs) - (a.sales - a.costs)),
-    bookings: bookings.sort((a, b) => (a.sales - a.costs) - (b.sales - b.costs)),
-    totals: { ...totals, profit: sales - totals.costs },
-  };
-}
+export { buildProfit };
 
 export function ProfitReport({ data }: { data: Accounts | null }) {
   const { t } = useAdminI18n();
@@ -96,7 +62,7 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {!rows.length && <tr><td colSpan={7} className="px-4 py-6 text-muted-foreground">{t.rpEmpty}</td></tr>}
+            {!rows.length && !r.tickets.count && <tr><td colSpan={7} className="px-4 py-6 text-muted-foreground">{t.rpEmpty}</td></tr>}
             {rows.map((g) => {
               const profit = g.sales - g.costs;
               return (
@@ -111,6 +77,17 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
                 </tr>
               );
             })}
+            {r.tickets.count > 0 && (
+              <tr className="bg-muted/30">
+                <td className="px-4 py-3"><span className="font-semibold">{t.rpTickets}</span><span className="block text-xs text-muted-foreground">{fill(t.rpTicketsHint, { n: r.tickets.count })}</span></td>
+                {view === "groups" && <td className="px-4 py-3 text-end">—</td>}
+                <td className="px-4 py-3 text-end"><M n={r.tickets.sales} /></td>
+                <td className="px-4 py-3 text-end">—</td>
+                <td className="px-4 py-3 text-end"><M n={r.tickets.costs} /></td>
+                <td className="px-4 py-3 text-end"><M n={r.tickets.sales - r.tickets.costs} strong tone /></td>
+                <td className="px-4 py-3 text-end">{margin(r.tickets.sales, r.tickets.sales - r.tickets.costs)}</td>
+              </tr>
+            )}
             {r.totals.unlinked > 0 && (
               <tr className="bg-muted/30">
                 <td className="px-4 py-3" colSpan={view === "groups" ? 4 : 3}><span className="font-semibold">{t.rpUnlinked}</span><span className="block text-xs text-muted-foreground">{t.rpUnlinkedHint}</span></td>
