@@ -95,3 +95,9 @@ alter table public.agency_payments
   add column emailed_at timestamptz,
   add column emailed_to text;
 -- Trigger agency_payments_before_write sets voucher_number = 'KH-PV-YYYY-0001' on insert and keeps it fixed.
+
+-- 2026-10-06 (migration "receipts_reminders_groups_attachments"):
+-- invoice_payments.receipt_number ('KH-RC-YYYY-0001', set by trigger invoice_payments_before_write, never changes)
+-- invoices.customer_email, invoices.group_name, invoices.last_reminded_at
+-- attachments table (exactly one of invoice_id / invoice_payment_id / agency_payment_id; cascades on delete), admin-only RLS
+-- private storage bucket 'proofs' (10 MB, jpeg/png/webp/pdf) with admin-only policies on storage.objects

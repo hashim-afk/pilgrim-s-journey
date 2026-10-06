@@ -22,3 +22,28 @@ describe("voucher", () => {
     expect(html).not.toContain("window.print");
   });
 });
+
+import { buildReceiptHtml, buildStatementHtml, reminderMessage } from "./documents";
+const B = { name: "Karwan-e-Hasnat Travel & Tours", nameUr: "", address: "Rawalpindi", phone: "051-4853348", whatsapp: "", email: "x@y.com", licence: "LHR/7826", ntn: "", chiefExecutive: "", logoUrl: "" };
+
+describe("documents", () => {
+  it("receipt shows amount, paid to date and balance", () => {
+    const html = buildReceiptHtml({ receipt_number: "KH-RC-2026-0003", paid_on: "2026-10-06", amount: 200000, method: "bank", reference: "TRX1", customer_name: "Ali", customer_phone: "0300", invoice_number: "KH-2026-0001", group_name: "Ramadan", invoice_total: 700000, paid_to_date: 500000 }, B);
+    for (const s of ["PAYMENT RECEIPT", "KH-RC-2026-0003", "PKR 200,000", "Two Lakh", "KH-2026-0001", "PKR 500,000", "PKR 200,000"]) expect(html).toContain(s);
+    expect(html).toContain("Balance remaining");
+  });
+  it("reminder includes balance and payment details in both languages", () => {
+    const pay = { bankName: "Meezan Bank", accountTitle: "Karwan", accountNumber: "0101", iban: "", jazzCash: "0300", easypaisa: "" };
+    const r = { customer_name: "Ali", invoice_number: "KH-2026-0001", total: 700000, paid: 300000, due_date: "2020-01-01" };
+    const en = reminderMessage(r, pay, B, "en");
+    expect(en).toContain("overdue"); expect(en).toContain("PKR 400,000"); expect(en).toContain("Meezan Bank"); expect(en).toContain("JazzCash: 0300");
+    const ur = reminderMessage(r, pay, B, "ur");
+    expect(ur).toContain("واجب الادا"); expect(ur).toContain("PKR 400,000");
+  });
+  it("statement totals the agency's payments", () => {
+    const html = buildStatementHtml({ agency: "Al Noor", agency_contact: "", agency_address: "", agency_email: "", agency_phone: "", from: "2026-01-01", to: "2026-12-31",
+      lines: [{ paid_on: "2026-03-01", voucher_number: "KH-PV-2026-0001", method: "bank", reference: "", description: "visas", booking: "", amount: 100000 }, { paid_on: "2026-02-01", voucher_number: "KH-PV-2026-0002", method: "cash", reference: "", description: "", booking: "", amount: 50000 }] }, B);
+    expect(html).toContain("PKR 150,000"); expect(html).toContain("2 payment(s)");
+    expect(html.indexOf("KH-PV-2026-0002")).toBeLessThan(html.indexOf("KH-PV-2026-0001")); // oldest first
+  });
+});

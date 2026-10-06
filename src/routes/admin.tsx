@@ -14,7 +14,8 @@ import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
-import { AgencyTab, InvoicesTab, MoneyOverview, useAccounts, type Accounts, type InvoicePrefill } from "@/components/admin-accounts";
+import { AgencyTab, InvoicesTab, MoneyOverview, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
+import { ProfitReport } from "@/components/admin-reports";
 import logo from "@/assets/logo.png";
 
 export const Route = createFileRoute("/admin")({
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type TabId = "overview" | "enquiries" | "invoices" | "agency" | ContentKey;
+type TabId = "overview" | "enquiries" | "invoices" | "agency" | "reports" | ContentKey;
 
 /* ------------------------------------------------------------------ */
 /* Shell: language → login → admin check → dashboard                   */
@@ -165,10 +166,14 @@ function Dashboard() {
 
   if (!content) return <p className="text-muted-foreground">{t.loading}</p>;
 
-  const tabs: Array<[TabId, string]> = [["overview", t.tabOverview], ["enquiries", t.tabEnquiries], ["invoices", t.tabInvoices], ["agency", t.tabAgency], ["packages", t.tabPackages], ["departures", t.tabDepartures], ["estimator", t.tabEstimator], ["payment", t.tabPayment], ["gallery", t.tabGallery]];
+  const tabs: Array<[TabId, string]> = [["overview", t.tabOverview], ["enquiries", t.tabEnquiries], ["invoices", t.tabInvoices], ["agency", t.tabAgency], ["reports", t.tabProfit], ["packages", t.tabPackages], ["departures", t.tabDepartures], ["estimator", t.tabEstimator], ["payment", t.tabPayment], ["gallery", t.tabGallery]];
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
   const stamp = (key: ContentKey) => savedAt[key] ? fill(t.lastSaved, { when: new Date(savedAt[key]!).toLocaleString(locale) }) : t.neverSaved;
   const newCount = enquiries?.filter((e) => e.status === "new").length ?? 0;
+  const ctx: AccountsCtx = {
+    payment: { bankName: content.payment.bankName, accountTitle: content.payment.accountTitle, accountNumber: content.payment.accountNumber, iban: content.payment.iban, jazzCash: content.payment.jazzCash, easypaisa: content.payment.easypaisa },
+    groups: content.departures.map((d) => d.name.en).filter(Boolean),
+  };
 
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as TabId)} dir={lang === "ur" ? "rtl" : "ltr"}>
@@ -179,11 +184,12 @@ function Dashboard() {
           </TabsTrigger>
         ))}
       </TabsList>
-      <TabsContent value="overview"><Overview content={content} enquiries={enquiries} accounts={accounts} go={setTab} /></TabsContent>
+      <TabsContent value="overview"><Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccounts} ctx={ctx} go={setTab} /></TabsContent>
       <TabsContent value="enquiries"><Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
         onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${e.preferred_month})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} /></TabsContent>
-      <TabsContent value="invoices"><InvoicesTab data={accounts} reload={reloadAccounts} prefill={prefill} clearPrefill={() => setPrefill(null)} /></TabsContent>
+      <TabsContent value="invoices"><InvoicesTab data={accounts} reload={reloadAccounts} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} /></TabsContent>
       <TabsContent value="agency"><AgencyTab data={accounts} reload={reloadAccounts} /></TabsContent>
+      <TabsContent value="reports"><ProfitReport data={accounts} /></TabsContent>
       <TabsContent value="packages"><PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} /></TabsContent>
       <TabsContent value="departures"><DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} /></TabsContent>
       <TabsContent value="estimator"><EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} /></TabsContent>
@@ -196,7 +202,7 @@ function Dashboard() {
 /* ------------------------------------------------------------------ */
 /* 1. Overview                                                         */
 /* ------------------------------------------------------------------ */
-function Overview({ content, enquiries, accounts, go }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; go: (t: TabId) => void }) {
+function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; reloadAccounts: () => Promise<void>; ctx: AccountsCtx; go: (t: TabId) => void }) {
   const { t, lang } = useAdminI18n();
   const l = (v: Localized) => (lang === "ur" ? v.ur || v.en : v.en);
   const count = (s: string) => enquiries?.filter((e) => e.status === s).length ?? 0;
@@ -231,7 +237,7 @@ function Overview({ content, enquiries, accounts, go }: { content: SiteContent; 
           () => go("departures"))}
       </div>
 
-      <MoneyOverview data={accounts} onOpen={go} />
+      <MoneyOverview data={accounts} onOpen={go} ctx={ctx} reload={reloadAccounts} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

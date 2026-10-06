@@ -1,0 +1,235 @@
+/**
+ * Customer payment receipts, agency statements and payment-reminder messages.
+ * Business details come in as VoucherBusiness (built from site-data.ts in the admin).
+ */
+import { amountInWords, formatPKR, type VoucherBusiness } from "./voucher";
+
+const METHOD_NAMES: Record<string, string> = {
+  cash: "Cash", bank: "Bank transfer", jazzcash: "JazzCash", easypaisa: "Easypaisa", cheque: "Cheque", other: "Other",
+};
+const METHOD_NAMES_UR: Record<string, string> = {
+  cash: "نقد", bank: "بینک ٹرانسفر", jazzcash: "جاز کیش", easypaisa: "ایزی پیسہ", cheque: "چیک", other: "دیگر",
+};
+export const methodName = (m: string) => METHOD_NAMES[m] ?? m;
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
+export const longDate = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const URDU_MONTHS = ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"];
+const urDate = (d: string) => { const [y, m, day] = d.slice(0, 10).split("-"); return `${Number(day)} ${URDU_MONTHS[Number(m) - 1] ?? ""} ${y}`; };
+
+const BASE_CSS = `
+  @page { size: A4; margin: 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1a2340; margin: 0; font-size: 13px; line-height: 1.5; background: #fff; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 8px; }
+  .head { border-bottom: 3px solid #c8a24a; padding-bottom: 12px; width: 100%; }
+  .head td { vertical-align: top; }
+  h1 { margin: 0; font-size: 19px; color: #13275a; }
+  .ur { font-size: 15px; direction: rtl; }
+  .muted { color: #5b6478; font-size: 12px; }
+  .title { text-align: right; }
+  .title h2 { margin: 0; font-size: 22px; letter-spacing: 2px; color: #13275a; }
+  .sub { font-size: 11px; color: #5b6478; letter-spacing: .5px; }
+  .stamp { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid #1d7a46; color: #1d7a46; border-radius: 999px; font-weight: 700; font-size: 11px; letter-spacing: 1px; }
+  .box { width: 100%; margin: 16px 0; border-collapse: separate; }
+  .box td { width: 50%; vertical-align: top; padding: 10px 12px; background: #f6f7fa; }
+  .box h4, h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #5b6478; }
+  .amount { margin: 14px 0; padding: 14px 16px; border: 2px solid #13275a; border-radius: 8px; }
+  .amount .fig { font-size: 26px; font-weight: 800; color: #13275a; }
+  .amount .words { margin-top: 2px; font-style: italic; }
+  table.details { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table.details th { width: 38%; text-align: left; font-weight: 600; color: #5b6478; padding: 7px 10px; border-bottom: 1px solid #e3e6ee; vertical-align: top; }
+  table.details td { padding: 7px 10px; border-bottom: 1px solid #e3e6ee; }
+  table.list { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  table.list th { text-align: left; background: #13275a; color: #fff; padding: 7px 8px; font-size: 12px; }
+  table.list td { padding: 7px 8px; border-bottom: 1px solid #e3e6ee; vertical-align: top; }
+  .n { text-align: right; white-space: nowrap; }
+  .total td { font-weight: 800; border-top: 2px solid #13275a; border-bottom: none; }
+  .sign { width: 100%; margin-top: 46px; }
+  .sign td { width: 50%; padding: 0 12px; vertical-align: top; }
+  .line { border-top: 1px solid #1a2340; padding-top: 4px; font-size: 12px; }
+  .foot { margin-top: 26px; border-top: 1px solid #e3e6ee; padding-top: 10px; font-size: 11px; color: #5b6478; text-align: center; }`;
+
+function header(b: VoucherBusiness, title: string, sub: string, right: string) {
+  return `<table class="head" role="presentation"><tr>
+  <td><table role="presentation"><tr>
+    <td style="padding-right:12px"><img src="${esc(b.logoUrl)}" alt="" width="70" height="70" style="display:block;width:70px;height:70px;object-fit:contain"></td>
+    <td><h1>${esc(b.name)}</h1><div class="ur">${esc(b.nameUr)}</div>
+      <div class="muted">${esc(b.address)}</div>
+      <div class="muted">Phone ${esc(b.phone)} · WhatsApp ${esc(b.whatsapp)} · ${esc(b.email)}</div>
+      <div class="muted">Govt. Licence ${esc(b.licence)}${b.ntn ? ` · NTN ${esc(b.ntn)}` : ""}</div></td>
+  </tr></table></td>
+  <td class="title"><h2>${title}</h2><div class="sub">${sub}</div>${right}</td>
+</tr></table>`;
+}
+const page = (title: string, body: string, forPrint?: boolean) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${BASE_CSS}</style></head><body><div class="wrap">${body}</div>${forPrint ? `<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},300);});</script>` : ""}</body></html>`;
+const row = (label: string, value: string) => (value ? `<tr><th>${esc(label)}</th><td>${value}</td></tr>` : "");
+
+/* ------------------------------------------------------------------ */
+/* Customer payment receipt                                            */
+/* ------------------------------------------------------------------ */
+export type ReceiptData = {
+  receipt_number: string; paid_on: string; amount: number; method: string; reference: string;
+  customer_name: string; customer_phone: string; invoice_number: string; group_name: string;
+  invoice_total: number; paid_to_date: number; // including this payment
+};
+
+export function receiptSubject(r: ReceiptData, b: VoucherBusiness) {
+  return `Payment receipt ${r.receipt_number} – ${formatPKR(r.amount)} – ${b.name}`;
+}
+
+export function buildReceiptHtml(r: ReceiptData, b: VoucherBusiness, opts: { forPrint?: boolean } = {}) {
+  const balance = Math.max(0, r.invoice_total - r.paid_to_date);
+  const body = `${header(b, "PAYMENT RECEIPT", "RECEIVED WITH THANKS", `<div style="margin-top:6px"><strong>${esc(r.receipt_number)}</strong></div><div class="muted">Date: ${longDate(r.paid_on)}</div><span class="stamp">RECEIVED</span>`)}
+<table class="box" role="presentation"><tr>
+  <td><h4>Received from</h4><strong>${esc(r.customer_name)}</strong>${r.customer_phone ? `<br>Phone: ${esc(r.customer_phone)}` : ""}</td>
+  <td style="border-left:4px solid #fff"><h4>Received by</h4><strong>${esc(b.name)}</strong><br>${esc(b.address)}</td>
+</tr></table>
+<div class="amount"><div class="muted">Amount received</div><div class="fig">${esc(formatPKR(r.amount))}</div><div class="words">${esc(amountInWords(r.amount))}</div></div>
+<table class="details">
+  ${row("Payment date", longDate(r.paid_on))}
+  ${row("Payment method", esc(methodName(r.method)))}
+  ${row(r.method === "cheque" ? "Cheque number" : "Transaction / reference no.", esc(r.reference))}
+  ${row("Against invoice", esc(r.invoice_number))}
+  ${row("Group / booking", esc(r.group_name))}
+  ${row("Invoice total", esc(formatPKR(r.invoice_total)))}
+  ${row("Total paid to date", esc(formatPKR(r.paid_to_date)))}
+  <tr><th>Balance remaining</th><td><strong>${esc(formatPKR(balance))}</strong>${balance === 0 ? " &nbsp;(fully paid)" : ""}</td></tr>
+</table>
+<table class="sign" role="presentation"><tr>
+  <td><div class="line">Received by (signature &amp; stamp)<br><span class="muted">for ${esc(b.name)}</span></div></td>
+  <td></td>
+</tr></table>
+<div class="foot">This is a computer-generated receipt issued by ${esc(b.name)}. Please keep it for your records.<br>For any question about this payment, call ${esc(b.phone)}. JazakAllah khair.</div>`;
+  return page(`Receipt ${r.receipt_number} - ${r.customer_name}`, body, opts.forPrint);
+}
+
+export function receiptMessage(r: ReceiptData, b: VoucherBusiness, lang: "en" | "ur") {
+  const balance = Math.max(0, r.invoice_total - r.paid_to_date);
+  if (lang === "ur") {
+    return [
+      `السلام علیکم ${r.customer_name}،`, "",
+      `کاروانِ حسنات ٹریول اینڈ ٹورز کو آپ کی ادائیگی موصول ہو گئی ہے۔ جزاک اللہ خیر۔`, "",
+      `رسید نمبر: ${r.receipt_number}`,
+      `رقم: ${formatPKR(r.amount)}`,
+      `تاریخ: ${urDate(r.paid_on)}`,
+      `طریقہ: ${METHOD_NAMES_UR[r.method] ?? r.method}`,
+      `انوائس: ${r.invoice_number}`,
+      `اب تک کل ادائیگی: ${formatPKR(r.paid_to_date)}`,
+      balance > 0 ? `باقی رقم: ${formatPKR(balance)}` : "آپ کی مکمل ادائیگی ہو چکی ہے۔", "",
+      b.name, b.phone,
+    ].join("\n");
+  }
+  return [
+    `Assalam-o-Alaikum ${r.customer_name},`, "",
+    `We have received your payment. JazakAllah khair.`, "",
+    `Receipt no.: ${r.receipt_number}`,
+    `Amount: ${formatPKR(r.amount)}`,
+    `Date: ${longDate(r.paid_on)}`,
+    `Method: ${methodName(r.method)}`,
+    `Invoice: ${r.invoice_number}`,
+    `Total paid so far: ${formatPKR(r.paid_to_date)}`,
+    balance > 0 ? `Balance remaining: ${formatPKR(balance)}` : "Your invoice is now fully paid.", "",
+    b.name, b.phone,
+  ].join("\n");
+}
+
+/* ------------------------------------------------------------------ */
+/* Payment reminder (WhatsApp)                                          */
+/* ------------------------------------------------------------------ */
+export type PaymentDetails = { bankName: string; accountTitle: string; accountNumber: string; iban: string; jazzCash: string; easypaisa: string };
+export type ReminderData = { customer_name: string; invoice_number: string; total: number; paid: number; due_date: string | null };
+
+export function reminderMessage(r: ReminderData, pay: PaymentDetails, b: VoucherBusiness, lang: "en" | "ur") {
+  const balance = Math.max(0, r.total - r.paid);
+  const overdue = !!r.due_date && r.due_date < new Date().toLocaleDateString("en-CA");
+  const bank = [pay.bankName, pay.accountTitle, pay.accountNumber, pay.iban].some((v) => v?.trim());
+  if (lang === "ur") {
+    const lines = [
+      `السلام علیکم ${r.customer_name}،`, "",
+      `امید ہے آپ خیریت سے ہوں گے۔ یہ آپ کی انوائس ${r.invoice_number} کی ${overdue ? "واجب الادا" : "باقی"} رقم کے بارے میں یاد دہانی ہے۔`, "",
+      `کل رقم: ${formatPKR(r.total)}`,
+      `ادا شدہ: ${formatPKR(r.paid)}`,
+      `باقی رقم: ${formatPKR(balance)}`,
+      r.due_date ? `ادائیگی کی آخری تاریخ: ${urDate(r.due_date)}` : "",
+    ];
+    if (bank || pay.jazzCash || pay.easypaisa) {
+      lines.push("", "ادائیگی کی تفصیلات:");
+      if (pay.bankName) lines.push(`بینک: ${pay.bankName}`);
+      if (pay.accountTitle) lines.push(`اکاؤنٹ ٹائٹل: ${pay.accountTitle}`);
+      if (pay.accountNumber) lines.push(`اکاؤنٹ نمبر: ${pay.accountNumber}`);
+      if (pay.iban) lines.push(`IBAN: ${pay.iban}`);
+      if (pay.jazzCash) lines.push(`جاز کیش: ${pay.jazzCash}`);
+      if (pay.easypaisa) lines.push(`ایزی پیسہ: ${pay.easypaisa}`);
+    }
+    lines.push("", "ادائیگی کے بعد براہِ کرم رسید / سلپ کی تصویر یہاں بھیج دیں۔ اگر آپ ادائیگی کر چکے ہیں تو اس پیغام کو نظر انداز کر دیں۔", "", "جزاک اللہ خیر،", b.name, b.phone);
+    return lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+  }
+  const lines = [
+    `Assalam-o-Alaikum ${r.customer_name},`, "",
+    `Hope you are well. This is a gentle reminder about the ${overdue ? "overdue" : "remaining"} balance on your invoice ${r.invoice_number}.`, "",
+    `Total: ${formatPKR(r.total)}`,
+    `Paid: ${formatPKR(r.paid)}`,
+    `Balance: ${formatPKR(balance)}`,
+    r.due_date ? `Due date: ${longDate(r.due_date)}` : "",
+  ];
+  if (bank || pay.jazzCash || pay.easypaisa) {
+    lines.push("", "Payment details:");
+    if (pay.bankName) lines.push(`Bank: ${pay.bankName}`);
+    if (pay.accountTitle) lines.push(`Account title: ${pay.accountTitle}`);
+    if (pay.accountNumber) lines.push(`Account number: ${pay.accountNumber}`);
+    if (pay.iban) lines.push(`IBAN: ${pay.iban}`);
+    if (pay.jazzCash) lines.push(`JazzCash: ${pay.jazzCash}`);
+    if (pay.easypaisa) lines.push(`Easypaisa: ${pay.easypaisa}`);
+  }
+  lines.push("", "After paying, please send a photo of the slip here. If you have already paid, please ignore this message.", "", "JazakAllah khair,", b.name, b.phone);
+  return lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+}
+
+/* ------------------------------------------------------------------ */
+/* Agency statement                                                     */
+/* ------------------------------------------------------------------ */
+export type StatementLine = { paid_on: string; voucher_number: string; method: string; reference: string; description: string; booking: string; amount: number };
+export type StatementData = { agency: string; agency_contact: string; agency_address: string; agency_email: string; agency_phone: string; from: string; to: string; lines: StatementLine[] };
+
+export function statementSubject(s: StatementData, b: VoucherBusiness) {
+  return `Statement of payments – ${s.agency} – ${periodText(s)} – ${b.name}`;
+}
+function periodText(s: StatementData) {
+  if (s.from && s.to) return `${longDate(s.from)} to ${longDate(s.to)}`;
+  if (s.from) return `from ${longDate(s.from)}`;
+  if (s.to) return `up to ${longDate(s.to)}`;
+  return "all payments";
+}
+
+export function buildStatementHtml(s: StatementData, b: VoucherBusiness, opts: { forPrint?: boolean } = {}) {
+  const lines = [...s.lines].sort((a, c) => a.paid_on.localeCompare(c.paid_on));
+  const total = lines.reduce((sum, l) => sum + l.amount, 0);
+  const today = new Date().toLocaleDateString("en-CA");
+  const agencyLines = [`<strong>${esc(s.agency)}</strong>`, s.agency_contact && `Attn: ${esc(s.agency_contact)}`, s.agency_address && esc(s.agency_address), s.agency_phone && `Phone: ${esc(s.agency_phone)}`, s.agency_email && `Email: ${esc(s.agency_email)}`].filter(Boolean).join("<br>");
+  const body = `${header(b, "STATEMENT", "PAYMENTS MADE", `<div class="muted" style="margin-top:6px">Issued ${longDate(today)}</div>`)}
+<table class="box" role="presentation"><tr>
+  <td><h4>Statement for</h4>${agencyLines}</td>
+  <td style="border-left:4px solid #fff"><h4>Period</h4>${esc(periodText(s))}<br><br><h4>Summary</h4>${lines.length} payment(s) · <strong>${esc(formatPKR(total))}</strong></td>
+</tr></table>
+<table class="list">
+  <thead><tr><th>Date</th><th>Voucher no.</th><th>Method / ref</th><th>Purpose</th><th>Booking</th><th class="n">Amount</th></tr></thead>
+  <tbody>${lines.map((l) => `<tr><td>${longDate(l.paid_on)}</td><td>${esc(l.voucher_number)}</td><td>${esc(methodName(l.method))}${l.reference ? `<br><span class="muted">${esc(l.reference)}</span>` : ""}</td><td>${esc(l.description)}</td><td>${esc(l.booking)}</td><td class="n">${esc(formatPKR(l.amount))}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No payments in this period.</td></tr>`}
+  <tr class="total"><td colspan="5">Total paid</td><td class="n">${esc(formatPKR(total))}</td></tr></tbody>
+</table>
+<p class="muted" style="margin-top:8px">${esc(amountInWords(total))}</p>
+<table class="sign" role="presentation"><tr>
+  <td><div class="line">Authorised signature<br><span class="muted">for ${esc(b.name)}</span></div></td>
+  <td><div class="line">Confirmed by (name, signature &amp; stamp)<br><span class="muted">for ${esc(s.agency)}</span></div></td>
+</tr></table>
+<div class="foot">This statement lists payments made by ${esc(b.name)} to ${esc(s.agency)}. Please check it against your records and let us know within 7 days if anything differs.</div>`;
+  return page(`Statement - ${s.agency}`, body, opts.forPrint);
+}
+
+/** Open a document in a new window (print dialog appears; choose "Save as PDF" for a PDF). */
+export function openPrintWindow(html: string): boolean {
+  const w = window.open("", "_blank");
+  if (!w) return false;
+  w.document.open(); w.document.write(html); w.document.close();
+  return true;
+}
