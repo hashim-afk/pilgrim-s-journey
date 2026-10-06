@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowDown, ArrowUp, CalendarDays, CheckCircle2, CircleAlert, ExternalLink, History, ImagePlus, Inbox, LogOut,
+  ArrowDown, ArrowUp, CalendarDays, CheckCircle2, CircleAlert, ExternalLink, FileText, History, ImagePlus, Inbox, LogOut,
   MessageCircle, Plus, RefreshCw, Save, Trash2, Users, X,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
@@ -14,6 +14,7 @@ import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
+import { AgencyTab, InvoicesTab, MoneyOverview, useAccounts, type Accounts, type InvoicePrefill } from "@/components/admin-accounts";
 import logo from "@/assets/logo.png";
 
 export const Route = createFileRoute("/admin")({
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type TabId = "overview" | "enquiries" | ContentKey;
+type TabId = "overview" | "enquiries" | "invoices" | "agency" | ContentKey;
 
 /* ------------------------------------------------------------------ */
 /* Shell: language → login → admin check → dashboard                   */
@@ -135,6 +136,8 @@ function Dashboard() {
   const [content, setContent] = useState<SiteContent | null>(null);
   const [savedAt, setSavedAt] = useState<Partial<Record<ContentKey, string>>>({});
   const [enquiries, setEnquiries] = useState<Enquiry[] | null>(null);
+  const { data: accounts, reload: reloadAccounts } = useAccounts();
+  const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
 
   const loadContent = useCallback(async () => {
     const { data, error } = await getSupabase().from("site_content").select("key,value,updated_at");
@@ -162,7 +165,7 @@ function Dashboard() {
 
   if (!content) return <p className="text-muted-foreground">{t.loading}</p>;
 
-  const tabs: Array<[TabId, string]> = [["overview", t.tabOverview], ["enquiries", t.tabEnquiries], ["packages", t.tabPackages], ["departures", t.tabDepartures], ["estimator", t.tabEstimator], ["payment", t.tabPayment], ["gallery", t.tabGallery]];
+  const tabs: Array<[TabId, string]> = [["overview", t.tabOverview], ["enquiries", t.tabEnquiries], ["invoices", t.tabInvoices], ["agency", t.tabAgency], ["packages", t.tabPackages], ["departures", t.tabDepartures], ["estimator", t.tabEstimator], ["payment", t.tabPayment], ["gallery", t.tabGallery]];
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
   const stamp = (key: ContentKey) => savedAt[key] ? fill(t.lastSaved, { when: new Date(savedAt[key]!).toLocaleString(locale) }) : t.neverSaved;
   const newCount = enquiries?.filter((e) => e.status === "new").length ?? 0;
@@ -176,8 +179,11 @@ function Dashboard() {
           </TabsTrigger>
         ))}
       </TabsList>
-      <TabsContent value="overview"><Overview content={content} enquiries={enquiries} go={setTab} /></TabsContent>
-      <TabsContent value="enquiries"><Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages} /></TabsContent>
+      <TabsContent value="overview"><Overview content={content} enquiries={enquiries} accounts={accounts} go={setTab} /></TabsContent>
+      <TabsContent value="enquiries"><Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
+        onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${e.preferred_month})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} /></TabsContent>
+      <TabsContent value="invoices"><InvoicesTab data={accounts} reload={reloadAccounts} prefill={prefill} clearPrefill={() => setPrefill(null)} /></TabsContent>
+      <TabsContent value="agency"><AgencyTab data={accounts} reload={reloadAccounts} /></TabsContent>
       <TabsContent value="packages"><PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} /></TabsContent>
       <TabsContent value="departures"><DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} /></TabsContent>
       <TabsContent value="estimator"><EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} /></TabsContent>
@@ -190,7 +196,7 @@ function Dashboard() {
 /* ------------------------------------------------------------------ */
 /* 1. Overview                                                         */
 /* ------------------------------------------------------------------ */
-function Overview({ content, enquiries, go }: { content: SiteContent; enquiries: Enquiry[] | null; go: (t: TabId) => void }) {
+function Overview({ content, enquiries, accounts, go }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; go: (t: TabId) => void }) {
   const { t, lang } = useAdminI18n();
   const l = (v: Localized) => (lang === "ur" ? v.ur || v.en : v.en);
   const count = (s: string) => enquiries?.filter((e) => e.status === s).length ?? 0;
@@ -224,6 +230,8 @@ function Overview({ content, enquiries, go }: { content: SiteContent; enquiries:
             : <span className="text-base font-normal text-muted-foreground">{t.ovNoDeparture}</span>,
           () => go("departures"))}
       </div>
+
+      <MoneyOverview data={accounts} onOpen={go} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -265,7 +273,7 @@ function StatusPill({ status }: { status: string }) {
 /* ------------------------------------------------------------------ */
 /* Enquiries (2. ready-made WhatsApp replies)                          */
 /* ------------------------------------------------------------------ */
-function Enquiries({ rows, setRows, reload, packages }: { rows: Enquiry[] | null; setRows: (fn: (r: Enquiry[] | null) => Enquiry[] | null) => void; reload: () => Promise<void>; packages: SiteContent["packages"] }) {
+function Enquiries({ rows, setRows, reload, packages, onInvoice }: { rows: Enquiry[] | null; setRows: (fn: (r: Enquiry[] | null) => Enquiry[] | null) => void; reload: () => Promise<void>; packages: SiteContent["packages"]; onInvoice: (e: Enquiry) => void }) {
   const { t, lang } = useAdminI18n();
   const [filter, setFilter] = useState<string>("open");
 
@@ -309,6 +317,7 @@ function Enquiries({ rows, setRows, reload, packages }: { rows: Enquiry[] | null
               <select aria-label={t.statusLabel} className="field h-9 w-auto py-0 text-sm" value={r.status} onChange={(e) => void update(r.id, { status: e.target.value })}>
                 {ENQUIRY_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
               </select>
+              <Button variant="outline" size="sm" onClick={() => onInvoice(r)}><FileText /> {t.acFromEnquiry}</Button>
               <ConfirmDelete onConfirm={() => void remove(r.id)} />
             </div>
           </div>

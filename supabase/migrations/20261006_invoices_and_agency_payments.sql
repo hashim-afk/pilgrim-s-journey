@@ -1,0 +1,83 @@
+-- Applied to Supabase project fnkuzeheqyewmvuutoaw on 2026-10-06 (migration "invoices_and_agency_payments").
+-- Kept here for reference. Tables: invoices, invoice_payments, agency_payments (admin-only via is_admin()).
+-- Invoice number (KH-YYYY-0001) and total are set by the invoices_before_write trigger.
+
+create sequence if not exists public.invoice_number_seq;
+
+create table public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  number text not null unique,
+  enquiry_id uuid references public.enquiries(id) on delete set null,
+  customer_name text not null check (length(trim(customer_name)) between 1 and 200),
+  customer_phone text not null default '' check (length(customer_phone) <= 40),
+  issue_date date not null default current_date,
+  due_date date,
+  items jsonb not null default '[]'::jsonb check (jsonb_typeof(items) = 'array'),
+  discount numeric(12,2) not null default 0 check (discount >= 0),
+  total numeric(12,2) not null default 0,
+  notes text not null default '' check (length(notes) <= 2000),
+  cancelled boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by_email text
+);
+
+create table public.invoice_payments (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  paid_on date not null default current_date,
+  amount numeric(12,2) not null check (amount > 0),
+  method text not null default 'cash' check (method in ('cash','bank','jazzcash','easypaisa','cheque','other')),
+  reference text not null default '' check (length(reference) <= 200),
+  created_at timestamptz not null default now()
+);
+create index invoice_payments_invoice_idx on public.invoice_payments(invoice_id);
+
+create table public.agency_payments (
+  id uuid primary key default gen_random_uuid(),
+  agency text not null check (length(trim(agency)) between 1 and 200),
+  invoice_id uuid references public.invoices(id) on delete set null,
+  paid_on date not null default current_date,
+  amount numeric(12,2) not null check (amount > 0),
+  method text not null default 'bank' check (method in ('cash','bank','jazzcash','easypaisa','cheque','other')),
+  reference text not null default '' check (length(reference) <= 200),
+  description text not null default '' check (length(description) <= 1000),
+  created_at timestamptz not null default now()
+);
+create index agency_payments_invoice_idx on public.agency_payments(invoice_id);
+
+create or replace function public.invoices_before_write()
+returns trigger language plpgsql set search_path = '' as $$
+declare item jsonb; subtotal numeric := 0;
+begin
+  if tg_op = 'INSERT' then
+    new.number := 'KH-' || to_char(coalesce(new.issue_date, current_date), 'YYYY') || '-' || lpad(nextval('public.invoice_number_seq')::text, 4, '0');
+    new.created_by_email := auth.jwt() ->> 'email';
+    new.created_at := now();
+  else
+    new.number := old.number; new.created_at := old.created_at; new.created_by_email := old.created_by_email;
+  end if;
+  for item in select * from jsonb_array_elements(new.items) loop
+    if jsonb_typeof(item) <> 'object' or jsonb_typeof(item -> 'qty') <> 'number' or jsonb_typeof(item -> 'unit_price') <> 'number'
+       or (item ->> 'qty')::numeric < 0 or (item ->> 'unit_price')::numeric < 0 then
+      raise exception 'Invalid invoice item';
+    end if;
+    subtotal := subtotal + (item ->> 'qty')::numeric * (item ->> 'unit_price')::numeric;
+  end loop;
+  new.total := greatest(0, round(subtotal - new.discount, 2));
+  new.updated_at := now();
+  return new;
+end; $$;
+
+create trigger invoices_before_write before insert or update on public.invoices
+for each row execute function public.invoices_before_write();
+
+alter table public.invoices enable row level security;
+alter table public.invoice_payments enable row level security;
+alter table public.agency_payments enable row level security;
+create policy "admins manage invoices" on public.invoices for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admins manage invoice payments" on public.invoice_payments for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admins manage agency payments" on public.agency_payments for all to authenticated using (public.is_admin()) with check (public.is_admin());
+revoke all on public.invoices, public.invoice_payments, public.agency_payments from anon;
+revoke all on sequence public.invoice_number_seq from anon;
+grant usage on sequence public.invoice_number_seq to authenticated;

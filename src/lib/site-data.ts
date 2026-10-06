@@ -33,6 +33,8 @@ export const business = {
    * Change this when a custom domain (e.g. https://www.karwanehasnat.com) is connected.
    */
   siteUrl: "https://karwan-e-hasnat.vercel.app",
+  /** Tax number (NTN) printed on invoices. Leave empty to hide it. */
+  ntn: "",
 };
 
 export function whatsappLink(text: string, url: string = business.whatsappUrl) {
