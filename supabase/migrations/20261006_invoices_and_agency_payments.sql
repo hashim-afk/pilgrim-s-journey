@@ -101,3 +101,9 @@ alter table public.agency_payments
 -- invoices.customer_email, invoices.group_name, invoices.last_reminded_at
 -- attachments table (exactly one of invoice_id / invoice_payment_id / agency_payment_id; cascades on delete), admin-only RLS
 -- private storage bucket 'proofs' (10 MB, jpeg/png/webp/pdf) with admin-only policies on storage.objects
+
+-- 2026-10-07 (migration "hotels_quotes_tickets"):
+-- hotels (city makkah|madinah, rate_basis room|person, rates jsonb per room type in SAR)
+-- package_quotes (quote_number 'KH-Q-YYYY-0001' by trigger, inputs jsonb, per_person_pkr, total_pkr)
+-- tickets (total_sell = tickets * sell_price and total_buy = tickets * buy_price as generated columns)
+-- all admin-only via is_admin()

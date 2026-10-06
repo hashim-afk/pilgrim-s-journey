@@ -31,7 +31,7 @@ export type AgencyPayment = {
 export type Accounts = { invoices: Invoice[]; payments: InvoicePayment[]; agency: AgencyPayment[]; attachments: Attachment[] };
 /** Extra context from the website content: payment details for reminders and departure group names. */
 export type AccountsCtx = { payment: PaymentDetails; groups: string[] };
-export type InvoicePrefill = { enquiry_id: string; customer_name: string; customer_phone: string; description: string; qty: number };
+export type InvoicePrefill = { enquiry_id: string | null; customer_name: string; customer_phone: string; description: string; qty: number; unit_price?: number };
 
 const METHODS = ["cash", "bank", "jazzcash", "easypaisa", "cheque", "other"] as const;
 type Method = (typeof METHODS)[number];
@@ -318,7 +318,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   const [group, setGroup] = useState(invoice?.group_name ?? "");
   const [issue, setIssue] = useState(invoice?.issue_date ?? today());
   const [due, setDue] = useState(invoice?.due_date ?? "");
-  const [items, setItems] = useState<InvoiceItem[]>(invoice?.items.length ? invoice.items : [{ description: prefill?.description ?? "", qty: prefill?.qty ?? 1, unit_price: 0 }]);
+  const [items, setItems] = useState<InvoiceItem[]>(invoice?.items.length ? invoice.items : [{ description: prefill?.description ?? "", qty: prefill?.qty ?? 1, unit_price: prefill?.unit_price ?? 0 }]);
   const [discount, setDiscount] = useState(invoice?.discount ?? 0);
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [busy, setBusy] = useState(false);

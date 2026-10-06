@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle2, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
-  Landmark, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plus, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
+  Landmark, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { ImageReadError, MAX_INPUT_BYTES, prepareImage } from "@/lib/image-resiz
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
 import { AgencyTab, InvoicesTab, MoneyOverview, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { ProfitReport } from "@/components/admin-reports";
+import { PackageBuilder, TicketsTab, usePackagesData } from "@/components/admin-packages";
 import logo from "@/assets/logo.png";
 
 export const Route = createFileRoute("/admin")({
@@ -25,7 +26,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type TabId = "overview" | "enquiries" | "invoices" | "agency" | "reports" | ContentKey;
+type TabId = "overview" | "enquiries" | "invoices" | "agency" | "reports" | "builder" | "tickets" | ContentKey;
 
 /* ------------------------------------------------------------------ */
 /* Shell: language → login → admin check → dashboard                   */
@@ -139,7 +140,7 @@ function LoginForm() {
 type Enquiry = { id: string; created_at: string; name: string; phone: string; package: string | null; travellers: number | null; preferred_month: string | null; message: string | null; language: string | null; status: string; admin_note: string | null };
 const ENQUIRY_STATUSES = ["new", "contacted", "booked", "closed"] as const;
 
-const TAB_IDS: TabId[] = ["overview", "enquiries", "invoices", "agency", "reports", "packages", "departures", "estimator", "payment", "gallery"];
+const TAB_IDS: TabId[] = ["overview", "enquiries", "invoices", "agency", "reports", "builder", "tickets", "packages", "departures", "estimator", "payment", "gallery"];
 function readHash(): TabId {
   if (typeof window === "undefined") return "overview";
   const h = window.location.hash.replace("#", "") as TabId;
@@ -159,6 +160,7 @@ function Dashboard({ email }: { email: string }) {
   const [enquiries, setEnquiries] = useState<Enquiry[] | null>(null);
   const { data: accounts, reload: reloadAccounts } = useAccounts();
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
+  const { data: pkgData, reload: reloadPkg } = usePackagesData();
 
   // The open section lives in the address (#invoices) so refresh and the back button keep your place.
   useEffect(() => {
@@ -210,13 +212,15 @@ function Dashboard({ email }: { email: string }) {
       { id: "overview", label: t.tabOverview, icon: LayoutDashboard },
       { id: "enquiries", label: t.tabEnquiries, icon: Inbox, badge: newCount, badgeTone: "gold" },
       { id: "invoices", label: t.tabInvoices, icon: FileText, badge: overdueCount, badgeTone: "red" },
+      { id: "builder", label: t.tabPackageBuilder, icon: Calculator },
+      { id: "tickets", label: t.tabTickets, icon: Plane },
       { id: "agency", label: t.tabAgency, icon: Building2 },
       { id: "reports", label: t.tabProfit, icon: TrendingUp },
     ] },
     { label: t.navWebsite, items: [
       { id: "packages", label: t.tabPackages, icon: Package },
       { id: "departures", label: t.tabDepartures, icon: CalendarDays },
-      { id: "estimator", label: t.tabEstimator, icon: Calculator },
+      { id: "estimator", label: t.tabEstimator, icon: SlidersHorizontal },
       { id: "payment", label: t.tabPayment, icon: Landmark },
       { id: "gallery", label: t.tabGallery, icon: Images },
     ] },
@@ -240,6 +244,8 @@ function Dashboard({ email }: { email: string }) {
       case "invoices": body = <InvoicesTab data={accounts} reload={reloadAccounts} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} newSignal={newInvoiceSignal} />; break;
       case "agency": body = <AgencyTab data={accounts} reload={reloadAccounts} addSignal={addAgencySignal} />; break;
       case "reports": body = <ProfitReport data={accounts} />; break;
+      case "builder": body = <PackageBuilder data={pkgData} reload={reloadPkg} onInvoice={(q) => { setPrefill({ enquiry_id: null, customer_name: q.customer_name, customer_phone: q.customer_phone, description: q.description, qty: q.qty, unit_price: q.unit_price }); setTab("invoices"); }} />; break;
+      case "tickets": body = <TicketsTab data={pkgData} reload={reloadPkg} />; break;
       case "packages": body = <PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} />; break;
       case "departures": body = <DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} />; break;
       case "estimator": body = <EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} />; break;
