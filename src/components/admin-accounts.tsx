@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, Ban, Banknote, Building2, FileText, HandCoins, MessageCircle, Plus, Printer, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Building2, FileText, HandCoins, Mail, MessageCircle, Plus, Printer, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
 import { business } from "@/lib/site-data";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { whatsappReplyUrl } from "@/lib/reply-templates";
+import { buildVoucherHtml, buildVoucherText, voucherSubject, type VoucherBusiness, type VoucherData } from "@/lib/voucher";
 import logo from "@/assets/logo.png";
 
 /* ------------------------------------------------------------------ */
@@ -18,7 +20,11 @@ export type Invoice = {
   notes: string; cancelled: boolean; created_at: string;
 };
 export type InvoicePayment = { id: string; invoice_id: string; paid_on: string; amount: number; method: Method; reference: string };
-export type AgencyPayment = { id: string; agency: string; invoice_id: string | null; paid_on: string; amount: number; method: Method; reference: string; description: string };
+export type AgencyPayment = {
+  id: string; voucher_number: string; agency: string; agency_contact: string; agency_phone: string; agency_email: string; agency_address: string;
+  invoice_id: string | null; paid_on: string; amount: number; method: Method; reference: string; paid_from: string; description: string;
+  created_at: string; emailed_at: string | null; emailed_to: string | null;
+};
 export type Accounts = { invoices: Invoice[]; payments: InvoicePayment[]; agency: AgencyPayment[] };
 export type InvoicePrefill = { enquiry_id: string; customer_name: string; customer_phone: string; description: string; qty: number };
 
@@ -420,32 +426,52 @@ function PaymentsPanel({ invoice, payments, reload, locale }: { invoice: Invoice
 /* ------------------------------------------------------------------ */
 export function AgencyTab({ data, reload }: { data: Accounts | null; reload: () => Promise<void> }) {
   const { t, lang } = useAdminI18n();
-  const [agency, setAgency] = useState("");
+  const blank = { agency: "", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", reference: "", paid_from: "", description: "", invoice_id: "" };
+  const [f, setF] = useState(blank);
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<Method>("bank");
-  const [ref, setRef] = useState("");
-  const [desc, setDesc] = useState("");
-  const [invoiceId, setInvoiceId] = useState("");
+  const [emailAfter, setEmailAfter] = useState(true);
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState("");
+  const set = (patch: Partial<typeof blank>) => setF((x) => ({ ...x, ...patch }));
 
   const names = useMemo(() => Array.from(new Set((data?.agency ?? []).map((a) => a.agency))).sort((a, b) => a.localeCompare(b)), [data]);
   if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
+  const invoiceNumber = (id: string | null) => data.invoices.find((x) => x.id === id)?.number ?? null;
   const invoiceLabel = (id: string | null) => { const i = data.invoices.find((x) => x.id === id); return i ? `${i.number} · ${i.customer_name}` : ""; };
+
+  // Fill contact details from the last payment to the same agency.
+  function chooseAgency(name: string) {
+    const last = data!.agency.find((a) => a.agency.toLowerCase() === name.trim().toLowerCase());
+    set({
+      agency: name,
+      ...(last ? {
+        agency_contact: f.agency_contact || last.agency_contact, agency_phone: f.agency_phone || last.agency_phone,
+        agency_email: f.agency_email || last.agency_email, agency_address: f.agency_address || last.agency_address,
+      } : {}),
+    });
+  }
 
   async function add() {
     const n = num(amount);
-    if (!agency.trim()) { toast.error(t.acAgNeedName); return; }
+    if (!f.agency.trim()) { toast.error(t.acAgNeedName); return; }
     if (n <= 0) { toast.error(t.acPayNeedAmount); return; }
+    const email = f.agency_email.trim();
+    if (email && !EMAIL_RE.test(email)) { toast.error(t.acEmailBad); return; }
     setBusy(true);
-    const { error } = await getSupabase().from("agency_payments").insert({ agency: agency.trim(), invoice_id: invoiceId || null, paid_on: date || today(), amount: n, method, reference: ref.trim(), description: desc.trim() });
+    const { data: row, error } = await getSupabase().from("agency_payments").insert({
+      agency: f.agency.trim(), agency_contact: f.agency_contact.trim(), agency_phone: f.agency_phone.trim(), agency_email: email,
+      agency_address: f.agency_address.trim(), invoice_id: f.invoice_id || null, paid_on: date || today(), amount: n, method,
+      reference: f.reference.trim(), paid_from: f.paid_from.trim(), description: f.description.trim(),
+    }).select("id, voucher_number").single();
+    if (error) { setBusy(false); toast.error(fill(t.notSaved, { msg: error.message })); return; }
+    toast.success(`${t.acAgAdded} ${(row as { voucher_number: string }).voucher_number}`);
+    if (email && emailAfter) await sendVoucher(String((row as { id: string }).id), email, t);
     setBusy(false);
-    if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return; }
-    setAmount(""); setRef(""); setDesc(""); setInvoiceId("");
+    setF({ ...blank }); setAmount("");
     await reload();
-    toast.success(t.acAgAdded);
   }
   async function remove(id: string) {
     const { error } = await getSupabase().from("agency_payments").delete().eq("id", id);
@@ -463,15 +489,23 @@ export function AgencyTab({ data, reload }: { data: Accounts | null; reload: () 
       <Panel>
         <h3 className="font-display text-xl">{t.acAgAdd}</h3>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
-          <Lbl label={t.acAgName}><input dir="auto" list="agency-names" className="field" placeholder={t.acAgNamePh} value={agency} onChange={(e) => setAgency(e.target.value)} /><datalist id="agency-names">{names.map((n) => <option key={n} value={n} />)}</datalist></Lbl>
+          <Lbl label={t.acAgName}><input dir="auto" list="agency-names" className="field" placeholder={t.acAgNamePh} value={f.agency} onChange={(e) => chooseAgency(e.target.value)} /><datalist id="agency-names">{names.map((n) => <option key={n} value={n} />)}</datalist></Lbl>
+          <Lbl label={t.acAgContact}><input dir="auto" className="field" value={f.agency_contact} onChange={(e) => set({ agency_contact: e.target.value })} /></Lbl>
+          <Lbl label={t.acAgEmail}><input type="email" dir="ltr" className="field text-start" value={f.agency_email} onChange={(e) => set({ agency_email: e.target.value })} /></Lbl>
+          <Lbl label={t.acAgPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={f.agency_phone} onChange={(e) => set({ agency_phone: e.target.value })} /></Lbl>
+          <Lbl label={t.acAgAddress} className="md:col-span-2"><input dir="auto" className="field" value={f.agency_address} onChange={(e) => set({ agency_address: e.target.value })} /></Lbl>
           <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
           <Lbl label={t.acPayAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
           <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
-          <Lbl label={t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={ref} onChange={(e) => setRef(e.target.value)} /></Lbl>
-          <Lbl label={t.acAgFor}><select className="field" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}><option value="">{t.acAgNotLinked}</option>{data.invoices.filter((i) => !i.cancelled).map((i) => <option key={i.id} value={i.id}>{i.number} · {i.customer_name}</option>)}</select></Lbl>
-          <Lbl label={t.acAgDesc} className="md:col-span-3"><input dir="auto" className="field" placeholder={t.acAgDescPh} value={desc} onChange={(e) => setDesc(e.target.value)} /></Lbl>
+          <Lbl label={method === "cheque" ? t.acChequeNo : t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={f.reference} onChange={(e) => set({ reference: e.target.value })} /></Lbl>
+          <Lbl label={t.acAgPaidFrom}><input dir="auto" className="field" placeholder={t.acAgPaidFromPh} value={f.paid_from} onChange={(e) => set({ paid_from: e.target.value })} /></Lbl>
+          <Lbl label={t.acAgFor}><select className="field" value={f.invoice_id} onChange={(e) => set({ invoice_id: e.target.value })}><option value="">{t.acAgNotLinked}</option>{data.invoices.filter((i) => !i.cancelled).map((i) => <option key={i.id} value={i.id}>{i.number} · {i.customer_name}</option>)}</select></Lbl>
+          <Lbl label={t.acAgDesc} className="md:col-span-3"><input dir="auto" className="field" placeholder={t.acAgDescPh} value={f.description} onChange={(e) => set({ description: e.target.value })} /></Lbl>
         </div>
-        <div className="mt-4 flex justify-end"><Button variant="gold" disabled={busy} onClick={() => void add()}><Plus /> {t.acAgAdd}</Button></div>
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-4">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={emailAfter} disabled={!f.agency_email.trim()} onChange={(e) => setEmailAfter(e.target.checked)} /> {t.acAgEmailAfter}</label>
+          <Button variant="gold" disabled={busy} onClick={() => void add()}><Plus /> {busy ? t.acSaving : t.acAgAdd}</Button>
+        </div>
       </Panel>
 
       {!!totals.length && (
@@ -490,12 +524,20 @@ export function AgencyTab({ data, reload }: { data: Accounts | null; reload: () 
         {!rows.length ? <p className="px-5 py-4 text-muted-foreground">{t.acAgEmpty}</p> : (
           <ul className="mt-2 divide-y divide-border">
             {rows.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
-                <span className="min-w-0">
-                  <span className="block font-semibold">{a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
-                  <span className="block text-xs text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale)} · {methodLabel(t, a.method)}{a.reference && <> · <bdi dir="auto">{a.reference}</bdi></>}{a.invoice_id && <> · <bdi dir="auto">{invoiceLabel(a.invoice_id)}</bdi></>}</span>
-                </span>
-                <span className="flex items-center gap-2"><Money n={a.amount} className="font-semibold" /><ArmedDelete label={t.del} onConfirm={() => void remove(a.id)} /></span>
+              <li key={a.id} className="px-5 py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0">
+                    <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{a.voucher_number}</bdi> {a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
+                    <span className="block text-xs text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale)} · {methodLabel(t, a.method)}{a.reference && <> · <bdi dir="auto">{a.reference}</bdi></>}{a.invoice_id && <> · <bdi dir="auto">{invoiceLabel(a.invoice_id)}</bdi></>}</span>
+                    {a.emailed_at && <span className="block text-xs text-success">{fill(t.acEmailedOn, { to: a.emailed_to ?? "", when: new Date(a.emailed_at).toLocaleString(locale) })}</span>}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Money n={a.amount} className="font-semibold" />
+                    <Button variant="outline" size="sm" onClick={() => printVoucher(a, invoiceNumber(a.invoice_id))}><Printer /> {t.acVoucher}</Button>
+                    <ArmedDelete label={t.del} onConfirm={() => void remove(a.id)} />
+                  </span>
+                </div>
+                <EmailVoucher payment={a} invoiceNumber={invoiceNumber(a.invoice_id)} onSent={reload} />
               </li>
             ))}
           </ul>
@@ -503,6 +545,72 @@ export function AgencyTab({ data, reload }: { data: Accounts | null; reload: () 
       </Panel>
     </div>
   );
+}
+
+function EmailVoucher({ payment, invoiceNumber, onSent }: { payment: AgencyPayment; invoiceNumber: string | null; onSent: () => Promise<void> }) {
+  const { t } = useAdminI18n();
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState(payment.agency_email);
+  const [busy, setBusy] = useState(false);
+  if (!open) return <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setOpen(true)}><Mail /> {payment.emailed_at ? t.acEmailAgain : t.acEmailVoucher}</Button>;
+  const v = toVoucherData(payment, invoiceNumber, to);
+  return (
+    <div className="mt-2 flex flex-wrap items-end gap-2 rounded-md border border-dashed border-border p-2">
+      <Lbl label={t.acEmailTo} className="min-w-56 flex-1"><input type="email" dir="ltr" className="field h-9 py-0 text-start" value={to} onChange={(e) => setTo(e.target.value)} /></Lbl>
+      <Button variant="navy" size="sm" className="h-9" disabled={busy} onClick={async () => {
+        if (!EMAIL_RE.test(to.trim())) { toast.error(t.acEmailBad); return; }
+        setBusy(true);
+        const ok = await sendVoucher(payment.id, to.trim(), t);
+        setBusy(false);
+        if (ok) { setOpen(false); await onSent(); }
+      }}><Mail /> {busy ? t.acSending : t.acSend}</Button>
+      <Button asChild variant="ghost" size="sm" className="h-9"><a href={`mailto:${encodeURIComponent(to.trim())}?subject=${encodeURIComponent(voucherSubject(v, voucherBusiness()))}&body=${encodeURIComponent(buildVoucherText(v, voucherBusiness()))}`}>{t.acEmailOpenApp}</a></Button>
+      <Button variant="ghost" size="sm" className="h-9" aria-label={t.close} onClick={() => setOpen(false)}><X /></Button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Payment vouchers                                                    */
+/* ------------------------------------------------------------------ */
+const EMAIL_RE = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]{2,}$/;
+
+export function voucherBusiness(): VoucherBusiness {
+  return {
+    name: "Karwan-e-Hasnat Travel & Tours", nameUr: business.nameUr, address: business.office.en, phone: business.phone,
+    whatsapp: business.whatsapp.join(", "), email: business.email, licence: business.licence, ntn: business.ntn,
+    chiefExecutive: business.chiefExecutive.en, logoUrl: `${business.siteUrl}/apple-touch-icon.png`,
+  };
+}
+
+function toVoucherData(a: AgencyPayment, invoiceNumber: string | null, email?: string): VoucherData {
+  return {
+    voucher_number: a.voucher_number, paid_on: a.paid_on, created_at: a.created_at, amount: a.amount, method: a.method,
+    reference: a.reference, paid_from: a.paid_from, description: a.description, agency: a.agency, agency_contact: a.agency_contact,
+    agency_phone: a.agency_phone, agency_email: email ?? a.agency_email, agency_address: a.agency_address, invoice_number: invoiceNumber,
+  };
+}
+
+function printVoucher(a: AgencyPayment, invoiceNumber: string | null) {
+  const html = buildVoucherHtml(toVoucherData(a, invoiceNumber), voucherBusiness(), { forPrint: true });
+  const w = window.open("", "_blank");
+  if (!w) { toast.error("Please allow pop-ups to print the voucher."); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
+async function sendVoucher(id: string, to: string, t: AdminDict): Promise<boolean> {
+  const { error } = await getSupabase().functions.invoke("send-voucher", { body: { id, to, business: voucherBusiness() } });
+  if (!error) { toast.success(fill(t.acEmailSent, { to })); return true; }
+  let code = "";
+  let detail = error.message;
+  if (error instanceof FunctionsHttpError) {
+    const b = (await error.context.json().catch(() => ({}))) as { error?: string; detail?: string };
+    code = b.error ?? ""; detail = b.detail ?? code ?? detail;
+  }
+  if (code === "not_configured" || error instanceof FunctionsRelayError || error instanceof FunctionsFetchError) toast.error(t.acEmailNotSetup, { duration: 8000 });
+  else if (code === "bad_email") toast.error(t.acEmailBad);
+  else toast.error(fill(t.acEmailFailed, { msg: detail }), { duration: 8000 });
+  return false;
 }
 
 /* ------------------------------------------------------------------ */

@@ -81,3 +81,17 @@ create policy "admins manage agency payments" on public.agency_payments for all 
 revoke all on public.invoices, public.invoice_payments, public.agency_payments from anon;
 revoke all on sequence public.invoice_number_seq from anon;
 grant usage on sequence public.invoice_number_seq to authenticated;
+
+-- 2026-10-06 (migrations "agency_payment_vouchers", "backfill_voucher_numbers"):
+create sequence if not exists public.voucher_number_seq;
+alter table public.agency_payments
+  add column voucher_number text unique not null,
+  add column agency_contact text not null default '' check (length(agency_contact) <= 200),
+  add column agency_phone text not null default '' check (length(agency_phone) <= 40),
+  add column agency_email text not null default '' check (length(agency_email) <= 200),
+  add column agency_address text not null default '' check (length(agency_address) <= 500),
+  add column paid_from text not null default '' check (length(paid_from) <= 200),
+  add column issued_by_email text,
+  add column emailed_at timestamptz,
+  add column emailed_to text;
+-- Trigger agency_payments_before_write sets voucher_number = 'KH-PV-YYYY-0001' on insert and keeps it fixed.
