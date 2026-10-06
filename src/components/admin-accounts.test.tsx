@@ -61,8 +61,29 @@ describe("admin accounts", () => {
     expect(screen.getByDisplayValue("3")).toBeTruthy();
   });
 
-  it("totals agency payments per agency", () => {
+  it("shows agency payment records first, with search by customer and sorting", () => {
     wrap(<AgencyTab data={data} reload={async () => {}} />);
-    expect(screen.getByText("Total paid to each agency").parentElement!.textContent).toContain(money(150000));
+    expect(screen.queryByText(adminDicts.en.acAgEmailAfter)).toBeNull(); // form is closed
+    expect(screen.getByText("KH-PV-2026-0001")).toBeTruthy();
+    expect(screen.getByText("KH-PV-2026-0002")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText(adminDicts.en.acAgSearchPh), { target: { value: "ali khan" } });
+    expect(screen.getByText("KH-PV-2026-0001")).toBeTruthy();
+    expect(screen.queryByText("KH-PV-2026-0002")).toBeNull();
+    fireEvent.click(screen.getByText(adminDicts.en.acAgClear));
+    fireEvent.change(screen.getByLabelText(adminDicts.en.acAgSort), { target: { value: "amountAsc" } });
+    const nums = screen.getAllByText(/KH-PV-2026-000/).map((n) => n.textContent);
+    expect(nums).toEqual(["KH-PV-2026-0002", "KH-PV-2026-0001"]);
+  });
+
+  it("fills saved agency details when a known agency is chosen", () => {
+    const withDetails: Accounts = { ...data, agency: data.agency.map((a, i) => (i === 1 ? { ...a, agency_email: "accounts@alnoor.pk", agency_contact: "Imran" } : a)) };
+    wrap(<AgencyTab data={withDetails} reload={async () => {}} />);
+    fireEvent.click(screen.getByText(adminDicts.en.acAgAdd));
+    const name = screen.getByPlaceholderText(adminDicts.en.acAgNamePh);
+    fireEvent.change(name, { target: { value: "al noor visas" } });
+    expect(screen.getByDisplayValue("accounts@alnoor.pk")).toBeTruthy();
+    expect(screen.getByDisplayValue("Imran")).toBeTruthy();
+    fireEvent.change(name, { target: { value: "Another Agency" } });
+    expect(screen.queryByDisplayValue("accounts@alnoor.pk")).toBeNull();
   });
 });
