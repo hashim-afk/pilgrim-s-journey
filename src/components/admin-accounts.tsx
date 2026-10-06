@@ -106,7 +106,7 @@ const sumItems = (items: InvoiceItem[]) => items.reduce((s, i) => s + i.qty * i.
 /* Small UI helpers                                                    */
 /* ------------------------------------------------------------------ */
 function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-lg border border-border bg-background p-5 shadow-sm ${className}`}>{children}</div>;
+  return <div className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</div>;
 }
 function Lbl({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return <label className={`grid gap-1.5 text-sm font-semibold ${className}`}>{label}{children}</label>;
@@ -156,16 +156,16 @@ export function MoneyOverview({ data, onOpen, ctx, reload }: { data: Accounts | 
   const agencyYear = (data?.agency ?? []).filter((p) => p.paid_on.startsWith(y)).reduce((s, p) => s + p.amount, 0);
 
   const card = (icon: ReactNode, label: string, value: number, onClick?: () => void, hint?: string) => (
-    <button type="button" onClick={onClick} disabled={!onClick} title={hint} className="flex items-start gap-3 rounded-lg border border-border bg-background p-5 text-start shadow-sm enabled:hover:border-accent">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary/10 text-secondary">{icon}</span>
-      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className="mt-1 block text-xl font-bold">{data ? <Money n={value} /> : "…"}</span>{hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}</span>
+    <button type="button" onClick={onClick} disabled={!onClick} title={hint} className={`flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-4 text-start shadow-sm transition-[border-color,box-shadow] duration-200 enabled:cursor-pointer enabled:hover:border-accent enabled:hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary sm:flex-row sm:gap-3 md:p-5 ${hint ? "col-span-2 lg:col-span-1" : ""}`}>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent/15 text-primary" aria-hidden="true">{icon}</span>
+      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className={`mt-0.5 block text-lg font-bold tabular-nums sm:text-xl ${value < 0 ? "text-destructive" : ""}`}>{data ? <Money n={value} /> : "…"}</span>{hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}</span>
     </button>
   );
 
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="font-display text-xl">{t.ovMoney}</h3><p className="text-xs text-muted-foreground">{t.ovMoneyNote}</p></div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
         {card(<FileText className="h-5 w-5" />, t.ovSalesMonth, salesMonth, () => onOpen("invoices"))}
         {card(<TrendingUp className="h-5 w-5" />, t.ovSalesYear, salesYear, () => onOpen("invoices"))}
         {card(<Banknote className="h-5 w-5" />, t.ovReceivedMonth, receivedMonth, () => onOpen("invoices"))}
@@ -186,10 +186,10 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
     .filter((r): r is { i: Invoice; paid: number; due: "overdue" | "soon" } => r.due === "overdue" || r.due === "soon")
     .sort((a, b) => (a.i.due_date ?? "").localeCompare(b.i.due_date ?? ""));
   return (
-    <div className="rounded-lg border border-border bg-background p-5 shadow-sm">
+    <div className="rounded-lg border border-border bg-card p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 font-display text-xl"><BellRing className="h-5 w-5 text-accent" /> {t.acRemTitle}</h3>
-        <Button variant="link" size="sm" onClick={onOpen}>{t.ovViewAll}</Button>
+        <Button variant="link" size="sm" onClick={onOpen}>{t.acRemViewAll}</Button>
       </div>
       {!rows.length ? <p className="mt-2 text-sm text-muted-foreground">{t.acRemNone}</p> : (
         <ul className="mt-2 divide-y divide-border text-sm">
@@ -231,13 +231,14 @@ function RemindButton({ invoice, paid, ctx, reload }: { invoice: Invoice; paid: 
 /* ------------------------------------------------------------------ */
 /* Invoices tab                                                        */
 /* ------------------------------------------------------------------ */
-export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx }: { data: Accounts | null; reload: () => Promise<void>; prefill: InvoicePrefill | null; clearPrefill: () => void; ctx: AccountsCtx }) {
+export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSignal = 0 }: { data: Accounts | null; reload: () => Promise<void>; prefill: InvoicePrefill | null; clearPrefill: () => void; ctx: AccountsCtx; newSignal?: number }) {
   const { t, lang } = useAdminI18n();
   const [open, setOpen] = useState<string | "new" | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PayStatus | "all" | "owing" | "overdue" | "soon">("all");
 
   useEffect(() => { if (prefill) setOpen("new"); }, [prefill]);
+  useEffect(() => { if (newSignal) setOpen("new"); }, [newSignal]);
 
   if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
 
@@ -456,7 +457,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         </>
       ) : <p className="text-sm text-muted-foreground">{t.acSaveFirst}</p>}
 
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
+      <div className="sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
         <span className="me-auto text-sm text-muted-foreground">{dirty ? t.unsaved : t.allSaved}</span>
         <Button variant="gold" disabled={!dirty || busy} onClick={() => void save()}>{busy ? t.acSaving : t.acSave}</Button>
       </div>
@@ -584,9 +585,10 @@ export function rememberedAgencyDetails(payments: AgencyPayment[]): Map<string, 
   return map;
 }
 
-export function AgencyTab({ data, reload }: { data: Accounts | null; reload: () => Promise<void> }) {
+export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | null; reload: () => Promise<void>; addSignal?: number }) {
   const { t, lang } = useAdminI18n();
   const [adding, setAdding] = useState(false);
+  useEffect(() => { if (addSignal) setAdding(true); }, [addSignal]);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("newest");
   const [from, setFrom] = useState("");

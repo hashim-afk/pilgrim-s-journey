@@ -74,7 +74,7 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[[t.rpSales, r.totals.sales], [t.rpReceived, r.totals.received], [t.rpCosts, r.totals.costs], [t.rpProfit, r.totals.profit]].map(([label, n], i) => (
-          <div key={String(label)} className="rounded-lg border border-border bg-background p-5 shadow-sm">
+          <div key={String(label)} className="rounded-lg border border-border bg-card p-5 shadow-sm">
             <p className="text-sm text-muted-foreground">{label}</p>
             <p className="mt-1 text-xl font-bold"><M n={Number(n)} tone={i === 3} /></p>
             {i === 3 && <p className="mt-1 text-xs text-muted-foreground">{t.rpMargin}: {margin(r.totals.sales, r.totals.profit)}</p>}
@@ -82,7 +82,7 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-background shadow-sm">
+      <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
         <table className="w-full min-w-[720px] text-sm">
           <thead className="bg-muted/60 text-start text-xs uppercase tracking-wide text-muted-foreground">
             <tr>

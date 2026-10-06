@@ -2,19 +2,19 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowDown, ArrowUp, CalendarDays, CheckCircle2, CircleAlert, ExternalLink, FileText, History, ImagePlus, Inbox, LogOut,
-  MessageCircle, Plus, RefreshCw, Save, Trash2, Users, X,
+  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle2, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
+  Landmark, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plus, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { GALLERY_BUCKET, getSupabase } from "@/lib/supabase";
 import { defaultContent, mergeContent, type ContentKey, type SiteContent } from "@/lib/content";
 import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
-import { AgencyTab, InvoicesTab, MoneyOverview, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
+import { AgencyTab, InvoicesTab, MoneyOverview, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { ProfitReport } from "@/components/admin-reports";
 import logo from "@/assets/logo.png";
 
@@ -67,31 +67,39 @@ function AdminShell() {
   }, [session]);
 
   const ur = lang === "ur";
+  const frame = `min-h-screen bg-muted/50 text-foreground ${ur ? "font-urdu leading-loose" : "font-sans"}`;
+  if (ready && session && isAdmin) {
+    return (
+      <div dir={ur ? "rtl" : "ltr"} lang={lang} className={frame}>
+        <Toaster position="top-center" richColors dir={ur ? "rtl" : "ltr"} />
+        <Dashboard email={session.user.email ?? ""} />
+      </div>
+    );
+  }
+
   return (
-    <div dir={ur ? "rtl" : "ltr"} lang={lang} className={`min-h-screen bg-muted/40 text-foreground ${ur ? "font-urdu leading-loose" : "font-sans"}`}>
+    <div dir={ur ? "rtl" : "ltr"} lang={lang} className={`${frame} relative flex flex-col`}>
       <Toaster position="top-center" richColors dir={ur ? "rtl" : "ltr"} />
-      <header className="border-b border-border bg-background">
-        <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2">
-          <div className="flex items-center gap-3">
-            <img src={logo} alt="" className="h-10 w-10 object-contain" />
-            <div className="leading-tight"><p className="font-display text-lg text-primary">Karwan-e-Hasnat</p><p className="text-xs text-muted-foreground">{t.appSubtitle}</p></div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Language" className="inline-flex rounded-md border border-border bg-card p-1">
-              <button type="button" lang="en" aria-pressed={!ur} onClick={() => setLang("en")} className={`min-h-8 rounded px-3 font-sans text-sm font-semibold ${!ur ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>English</button>
-              <button type="button" lang="ur" aria-pressed={ur} onClick={() => setLang("ur")} className={`min-h-8 rounded px-3 font-urdu text-sm ${ur ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>اردو</button>
-            </div>
-            <Button asChild variant="outline" size="sm"><Link to="/" target="_blank"><ExternalLink /> {t.viewSite}</Link></Button>
-            {session && <Button variant="ghost" size="sm" onClick={() => getSupabase().auth.signOut()}><LogOut className="rtl:-scale-x-100" /> {t.signOut}</Button>}
-          </div>
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-0 h-64 bg-primary" />
+      <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-foreground p-1"><img src={logo} alt="" className="h-full w-full object-contain" /></span>
+          <div className="leading-tight"><p className="font-display text-lg text-primary-foreground">Karwan-e-Hasnat</p><p className="text-xs text-primary-foreground/65">{t.appSubtitle}</p></div>
+        </div>
+        <div role="group" aria-label={t.language} className="inline-flex rounded-md bg-primary-foreground/10 p-1">
+          <button type="button" lang="en" aria-pressed={!ur} onClick={() => setLang("en")} className={`min-h-9 cursor-pointer rounded px-3 font-sans text-sm font-semibold ${!ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80"}`}>English</button>
+          <button type="button" lang="ur" aria-pressed={ur} onClick={() => setLang("ur")} className={`min-h-9 cursor-pointer rounded px-3 font-urdu text-sm ${ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80"}`}>اردو</button>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        {!ready ? <p className="text-muted-foreground">{t.loading}</p>
-          : !session ? <LoginForm />
-          : isAdmin === null ? <p className="text-muted-foreground">{t.checkingAccess}</p>
-          : !isAdmin ? <Card><h1 className="font-display text-2xl">{t.noAccessTitle}</h1><p className="mt-2 text-muted-foreground">{fill(t.noAccessText, { email: session.user.email ?? "" })}</p></Card>
-          : <Dashboard />}
+      <main className="relative z-10 flex flex-1 items-start justify-center px-4 pb-16 pt-6 md:pt-12">
+        <div className="w-full max-w-md">
+          {!ready ? <Card className="text-center text-muted-foreground">{t.loading}</Card>
+            : !session ? <LoginForm />
+            : isAdmin === null ? <Card className="text-center text-muted-foreground">{t.checkingAccess}</Card>
+            : <Card><h1 className="font-display text-2xl">{t.noAccessTitle}</h1><p className="mt-2 text-muted-foreground">{fill(t.noAccessText, { email: session.user.email ?? "" })}</p>
+                <Button variant="outline" className="mt-4" onClick={() => void getSupabase().auth.signOut()}><LogOut className="rtl:-scale-x-100" /> {t.signOut}</Button></Card>}
+          <p className="mt-6 text-center text-sm"><Link to="/" className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline">{t.viewSite}</Link></p>
+        </div>
       </main>
     </div>
   );
@@ -112,7 +120,7 @@ function LoginForm() {
   }
 
   return (
-    <Card className="mx-auto max-w-md">
+    <Card className="p-6 shadow-lg md:p-8">
       <h1 className="font-display text-2xl">{t.signIn}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{t.signInSub}</p>
       <form onSubmit={submit} className="mt-6 grid gap-4">
@@ -131,14 +139,40 @@ function LoginForm() {
 type Enquiry = { id: string; created_at: string; name: string; phone: string; package: string | null; travellers: number | null; preferred_month: string | null; message: string | null; language: string | null; status: string; admin_note: string | null };
 const ENQUIRY_STATUSES = ["new", "contacted", "booked", "closed"] as const;
 
-function Dashboard() {
-  const { t, lang } = useAdminI18n();
-  const [tab, setTab] = useState<TabId>("overview");
+const TAB_IDS: TabId[] = ["overview", "enquiries", "invoices", "agency", "reports", "packages", "departures", "estimator", "payment", "gallery"];
+function readHash(): TabId {
+  if (typeof window === "undefined") return "overview";
+  const h = window.location.hash.replace("#", "") as TabId;
+  return TAB_IDS.includes(h) ? h : "overview";
+}
+
+type NavItem = { id: TabId; label: string; icon: LucideIcon; badge?: number; badgeTone?: "gold" | "red" };
+
+function Dashboard({ email }: { email: string }) {
+  const { t, lang, setLang } = useAdminI18n();
+  const [tab, setTabState] = useState<TabId>("overview");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [newInvoiceSignal, setNewInvoiceSignal] = useState(0);
+  const [addAgencySignal, setAddAgencySignal] = useState(0);
   const [content, setContent] = useState<SiteContent | null>(null);
   const [savedAt, setSavedAt] = useState<Partial<Record<ContentKey, string>>>({});
   const [enquiries, setEnquiries] = useState<Enquiry[] | null>(null);
   const { data: accounts, reload: reloadAccounts } = useAccounts();
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
+
+  // The open section lives in the address (#invoices) so refresh and the back button keep your place.
+  useEffect(() => {
+    setTabState(readHash());
+    const onHash = () => setTabState(readHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const setTab = useCallback((next: TabId) => {
+    setMenuOpen(false);
+    if (window.location.hash !== `#${next}`) window.location.hash = next;
+    else setTabState(next);
+    window.scrollTo({ top: 0 });
+  }, []);
 
   const loadContent = useCallback(async () => {
     const { data, error } = await getSupabase().from("site_content").select("key,value,updated_at");
@@ -164,45 +198,158 @@ function Dashboard() {
     return true;
   }
 
-  if (!content) return <p className="text-muted-foreground">{t.loading}</p>;
-
-  const tabs: Array<[TabId, string]> = [["overview", t.tabOverview], ["enquiries", t.tabEnquiries], ["invoices", t.tabInvoices], ["agency", t.tabAgency], ["reports", t.tabProfit], ["packages", t.tabPackages], ["departures", t.tabDepartures], ["estimator", t.tabEstimator], ["payment", t.tabPayment], ["gallery", t.tabGallery]];
-  const locale = lang === "ur" ? "ur-PK" : "en-GB";
-  const stamp = (key: ContentKey) => savedAt[key] ? fill(t.lastSaved, { when: new Date(savedAt[key]!).toLocaleString(locale) }) : t.neverSaved;
+  const ur = lang === "ur";
+  const locale = ur ? "ur-PK" : "en-GB";
   const newCount = enquiries?.filter((e) => e.status === "new").length ?? 0;
-  const ctx: AccountsCtx = {
-    payment: { bankName: content.payment.bankName, accountTitle: content.payment.accountTitle, accountNumber: content.payment.accountNumber, iban: content.payment.iban, jazzCash: content.payment.jazzCash, easypaisa: content.payment.easypaisa },
-    groups: content.departures.map((d) => d.name.en).filter(Boolean),
-  };
+  const overdueCount = accounts
+    ? accounts.invoices.filter((i) => dueStateOf(i, accounts.payments.filter((p) => p.invoice_id === i.id).reduce((s, p) => s + p.amount, 0)) === "overdue").length
+    : 0;
+
+  const groups: Array<{ label: string; items: NavItem[] }> = [
+    { label: t.navDaily, items: [
+      { id: "overview", label: t.tabOverview, icon: LayoutDashboard },
+      { id: "enquiries", label: t.tabEnquiries, icon: Inbox, badge: newCount, badgeTone: "gold" },
+      { id: "invoices", label: t.tabInvoices, icon: FileText, badge: overdueCount, badgeTone: "red" },
+      { id: "agency", label: t.tabAgency, icon: Building2 },
+      { id: "reports", label: t.tabProfit, icon: TrendingUp },
+    ] },
+    { label: t.navWebsite, items: [
+      { id: "packages", label: t.tabPackages, icon: Package },
+      { id: "departures", label: t.tabDepartures, icon: CalendarDays },
+      { id: "estimator", label: t.tabEstimator, icon: Calculator },
+      { id: "payment", label: t.tabPayment, icon: Landmark },
+      { id: "gallery", label: t.tabGallery, icon: Images },
+    ] },
+  ];
+  const all = groups.flatMap((g) => g.items);
+  const current = all.find((i) => i.id === tab) ?? all[0]!;
+  const bottom = all.filter((i) => ["overview", "enquiries", "invoices", "agency"].includes(i.id));
+
+  let body: ReactNode = <p className="text-muted-foreground">{t.loading}</p>;
+  if (content) {
+    const stamp = (key: ContentKey) => savedAt[key] ? fill(t.lastSaved, { when: new Date(savedAt[key]!).toLocaleString(locale) }) : t.neverSaved;
+    const ctx: AccountsCtx = {
+      payment: { bankName: content.payment.bankName, accountTitle: content.payment.accountTitle, accountNumber: content.payment.accountNumber, iban: content.payment.iban, jazzCash: content.payment.jazzCash, easypaisa: content.payment.easypaisa },
+      groups: content.departures.map((d) => d.name.en).filter(Boolean),
+    };
+    switch (tab) {
+      case "overview": body = <Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccounts} ctx={ctx} go={setTab}
+        quick={(a) => { if (a === "invoice") { setNewInvoiceSignal((n) => n + 1); setTab("invoices"); } else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} />; break;
+      case "enquiries": body = <Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
+        onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${e.preferred_month})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} />; break;
+      case "invoices": body = <InvoicesTab data={accounts} reload={reloadAccounts} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} newSignal={newInvoiceSignal} />; break;
+      case "agency": body = <AgencyTab data={accounts} reload={reloadAccounts} addSignal={addAgencySignal} />; break;
+      case "reports": body = <ProfitReport data={accounts} />; break;
+      case "packages": body = <PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} />; break;
+      case "departures": body = <DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} />; break;
+      case "estimator": body = <EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} />; break;
+      case "payment": body = <PaymentEditor value={content.payment} note={stamp("payment")} onSave={(v) => save("payment", v)} />; break;
+      case "gallery": body = <GalleryEditor value={content.gallery} note={stamp("gallery")} onSave={(v) => save("gallery", v)} />; break;
+    }
+  }
+
+  const navList = (onPick: (id: TabId) => void) => (
+    <nav aria-label={t.navMenu} className="space-y-6">
+      {groups.map((g) => (
+        <div key={g.label}>
+          <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary-foreground/55">{g.label}</p>
+          <ul className="space-y-0.5">
+            {g.items.map((item) => {
+              const active = item.id === tab;
+              const Icon = item.icon;
+              return (
+                <li key={item.id}>
+                  <button type="button" onClick={() => onPick(item.id)} aria-current={active ? "page" : undefined}
+                    className={`group relative flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-start text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? "bg-primary-foreground/12 font-semibold text-primary-foreground" : "text-primary-foreground/75 hover:bg-primary-foreground/8 hover:text-primary-foreground"}`}>
+                    {active && <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-accent" />}
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-accent" : ""}`} aria-hidden="true" />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {!!item.badge && <span className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold ${item.badgeTone === "red" ? "bg-destructive text-destructive-foreground" : "bg-accent text-accent-foreground"}`}>{item.badge}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+
+  const footer = (
+    <div className="space-y-3 border-t border-primary-foreground/15 pt-4">
+      <div role="group" aria-label={t.language} className="grid grid-cols-2 rounded-md bg-primary-foreground/10 p-1">
+        <button type="button" lang="en" aria-pressed={!ur} onClick={() => setLang("en")} className={`min-h-9 cursor-pointer rounded font-sans text-sm font-semibold transition-colors ${!ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80 hover:text-primary-foreground"}`}>English</button>
+        <button type="button" lang="ur" aria-pressed={ur} onClick={() => setLang("ur")} className={`min-h-9 cursor-pointer rounded font-urdu text-sm transition-colors ${ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80 hover:text-primary-foreground"}`}>اردو</button>
+      </div>
+      <a href="/" target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><ExternalLink className="h-4 w-4" aria-hidden="true" /> {t.viewSite}</a>
+      <button type="button" onClick={() => void getSupabase().auth.signOut()} className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-start text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" /> {t.signOut}</button>
+      <p className="truncate px-3 text-xs text-primary-foreground/50" title={email}><bdi dir="ltr">{email}</bdi></p>
+    </div>
+  );
+
+  const brand = (
+    <div className="flex items-center gap-3 px-1">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-foreground p-1"><img src={logo} alt="" className="h-full w-full object-contain" /></span>
+      <span className="min-w-0 leading-tight"><span className="block font-display text-lg text-primary-foreground">Karwan-e-Hasnat</span><span className="block text-xs text-primary-foreground/60">{t.appSubtitle}</span></span>
+    </div>
+  );
 
   return (
-    <Tabs value={tab} onValueChange={(v) => setTab(v as TabId)} dir={lang === "ur" ? "rtl" : "ltr"}>
-      <TabsList className="mb-6 flex h-auto w-full flex-wrap justify-start gap-1 bg-background p-1">
-        {tabs.map(([v, label]) => (
-          <TabsTrigger key={v} value={v} className="min-h-10 gap-2">
-            {label}{v === "enquiries" && newCount > 0 && <span className="rounded-full bg-accent px-2 text-xs font-bold text-accent-foreground">{newCount}</span>}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      <TabsContent value="overview"><Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccounts} ctx={ctx} go={setTab} /></TabsContent>
-      <TabsContent value="enquiries"><Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
-        onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${e.preferred_month})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} /></TabsContent>
-      <TabsContent value="invoices"><InvoicesTab data={accounts} reload={reloadAccounts} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} /></TabsContent>
-      <TabsContent value="agency"><AgencyTab data={accounts} reload={reloadAccounts} /></TabsContent>
-      <TabsContent value="reports"><ProfitReport data={accounts} /></TabsContent>
-      <TabsContent value="packages"><PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} /></TabsContent>
-      <TabsContent value="departures"><DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} /></TabsContent>
-      <TabsContent value="estimator"><EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} /></TabsContent>
-      <TabsContent value="payment"><PaymentEditor value={content.payment} note={stamp("payment")} onSave={(v) => save("payment", v)} /></TabsContent>
-      <TabsContent value="gallery"><GalleryEditor value={content.gallery} note={stamp("gallery")} onSave={(v) => save("gallery", v)} /></TabsContent>
-    </Tabs>
+    <div className="min-h-screen md:flex">
+      <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">{t.skipToContent}</a>
+
+      {/* Desktop sidebar */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-3 py-5 md:flex">
+        {brand}
+        <div className="flex-1">{navList(setTab)}</div>
+        {footer}
+      </aside>
+
+      {/* Phone top bar */}
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur md:hidden">
+        <img src={logo} alt="" className="h-9 w-9 object-contain" />
+        <p className="flex-1 truncate font-semibold">{current.label}</p>
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger asChild><Button variant="outline" size="icon" aria-label={t.navMenu} className="h-11 w-11"><Menu /></Button></SheetTrigger>
+          <SheetContent side={ur ? "left" : "right"} dir={ur ? "rtl" : "ltr"} className={`w-[86%] max-w-xs overflow-y-auto border-0 bg-primary p-4 text-primary-foreground [&>button]:text-primary-foreground [&>button]:opacity-90 ${ur ? "font-urdu leading-loose" : "font-sans"}`}>
+            <SheetHeader className="sr-only"><SheetTitle>{t.navMenu}</SheetTitle></SheetHeader>
+            <div className="flex min-h-full flex-col gap-6 pt-2">{brand}<div className="flex-1">{navList(setTab)}</div>{footer}</div>
+          </SheetContent>
+        </Sheet>
+      </header>
+
+      <main id="admin-main" className="min-w-0 flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">
+        <div className="mx-auto max-w-6xl">{body}</div>
+      </main>
+
+      {/* Phone bottom bar: the four daily sections + menu */}
+      <nav aria-label={t.navMenu} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        {bottom.map((item) => {
+          const active = item.id === tab;
+          const Icon = item.icon;
+          return (
+            <button key={item.id} type="button" onClick={() => setTab(item.id)} aria-current={active ? "page" : undefined}
+              className={`relative flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 px-1 text-[11px] leading-tight transition-colors ${active ? "font-semibold text-primary" : "text-muted-foreground"}`}>
+              {active && <span aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent" />}
+              <span className="relative"><Icon className="h-5 w-5" aria-hidden="true" />
+                {!!item.badge && <span className={`absolute -end-2.5 -top-1.5 min-w-4 rounded-full px-1 text-center text-[10px] font-bold leading-4 ${item.badgeTone === "red" ? "bg-destructive text-destructive-foreground" : "bg-accent text-accent-foreground"}`}>{item.badge}</span>}
+              </span>
+              <span className="max-w-full truncate">{item.label}</span>
+            </button>
+          );
+        })}
+        <button type="button" onClick={() => setMenuOpen(true)} className={`flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 px-1 text-[11px] ${bottom.some((b) => b.id === tab) ? "text-muted-foreground" : "font-semibold text-primary"}`}>
+          <Menu className="h-5 w-5" aria-hidden="true" /><span>{t.navMore}</span>
+        </button>
+      </nav>
+    </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
 /* 1. Overview                                                         */
 /* ------------------------------------------------------------------ */
-function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; reloadAccounts: () => Promise<void>; ctx: AccountsCtx; go: (t: TabId) => void }) {
+function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; reloadAccounts: () => Promise<void>; ctx: AccountsCtx; go: (t: TabId) => void; quick: (a: "invoice" | "agency") => void }) {
   const { t, lang } = useAdminI18n();
   const l = (v: Localized) => (lang === "ur" ? v.ur || v.en : v.en);
   const count = (s: string) => enquiries?.filter((e) => e.status === s).length ?? 0;
@@ -217,25 +364,39 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go }: { c
   const undated = content.departures.filter((d) => !d.exactDate && d.status !== "Full").length;
   if (undated) todos.push({ text: fill(t.todoDates, { n: undated }), tab: "departures" });
 
-  const stat = (icon: ReactNode, label: string, value: ReactNode, onClick?: () => void) => (
-    <button type="button" onClick={onClick} disabled={!onClick} className="flex items-start gap-3 rounded-lg border border-border bg-background p-5 text-start shadow-sm enabled:hover:border-accent">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary/10 text-secondary">{icon}</span>
-      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className="mt-1 block text-2xl font-bold">{value}</span></span>
+  const stat = (icon: ReactNode, label: string, value: ReactNode, onClick?: () => void, wide = false) => (
+    <button type="button" onClick={onClick} disabled={!onClick} className={`group flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-4 text-start shadow-sm sm:flex-row sm:gap-3 ${wide ? "col-span-2 lg:col-span-1" : ""} transition-[border-color,box-shadow] duration-200 enabled:cursor-pointer enabled:hover:border-accent enabled:hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary md:p-5`}>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-secondary/10 text-secondary" aria-hidden="true">{icon}</span>
+      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className="mt-0.5 block text-2xl font-bold tabular-nums">{value}</span></span>
     </button>
   );
+  const today = new Date().toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   return (
-    <div className="space-y-6">
-      <h2 className="font-display text-2xl">{t.ovTitle}</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="space-y-8">
+      <section className="overflow-hidden rounded-xl bg-primary p-5 text-primary-foreground shadow-sm md:p-7">
+        <p className="text-sm text-primary-foreground/65">{today}</p>
+        <h1 className="mt-1 font-display text-3xl md:text-4xl">{t.greeting}</h1>
+        <p className="mt-2 max-w-xl text-primary-foreground/80">{t.ovToday}</p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button variant="gold" onClick={() => quick("invoice")}><FileText /> {t.qaInvoice}</Button>
+          <Button variant="heroOutline" onClick={() => quick("agency")}><Building2 /> {t.qaAgency}</Button>
+          <Button variant="heroOutline" onClick={() => go("enquiries")}><Inbox /> {t.qaEnquiries}</Button>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+      <h3 className="font-display text-xl">{t.ovEnquiriesHead}</h3>
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         {stat(<Inbox className="h-5 w-5" />, t.ovNew, enquiries ? count("new") : "…", () => go("enquiries"))}
         {stat(<MessageCircle className="h-5 w-5" />, t.ovOpen, enquiries ? count("new") + count("contacted") : "…", () => go("enquiries"))}
         {stat(<Users className="h-5 w-5" />, t.ovBooked, enquiries ? count("booked") : "…")}
         {stat(<CalendarDays className="h-5 w-5" />, t.ovNext,
           next ? <span className="text-base font-semibold">{l(next.name)}<span className="block text-sm font-normal text-muted-foreground">{next.exactDate || fill(t.ovApprox, { month: l(next.approxMonth) })}{typeof next.seatsLeft === "number" ? ` · ${fill(t.ovSeats, { n: next.seatsLeft })}` : ""}</span></span>
             : <span className="text-base font-normal text-muted-foreground">{t.ovNoDeparture}</span>,
-          () => go("departures"))}
+          () => go("departures"), true)}
       </div>
+      </section>
 
       <MoneyOverview data={accounts} onOpen={go} ctx={ctx} reload={reloadAccounts} />
 
@@ -676,7 +837,7 @@ function EditorFrame({ contentKey, title, help, note, dirty, onSave, onReset, on
       </div>
       {showHistory && <HistoryPanel contentKey={contentKey} onRestore={onRestore} onClose={() => setShowHistory(false)} />}
       {children}
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
+      <div className="sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
         <span className="me-auto text-sm text-muted-foreground">{dirty ? t.unsaved : t.allSaved}</span>
         <Button variant="ghost" disabled={!dirty || busy} onClick={onReset}>{t.undo}</Button>
         <Button variant="gold" disabled={!dirty || busy} onClick={async () => { setBusy(true); await onSave(); setBusy(false); }}><Save /> {busy ? t.saving : t.save}</Button>
@@ -686,7 +847,7 @@ function EditorFrame({ contentKey, title, help, note, dirty, onSave, onReset, on
 }
 
 function Card({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-lg border border-border bg-background p-5 shadow-sm ${className}`}>{children}</div>;
+  return <div className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</div>;
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string | undefined; children: ReactNode }) {
