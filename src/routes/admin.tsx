@@ -17,6 +17,7 @@ import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLa
 import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { ProfitReport } from "@/components/admin-reports";
 import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
+import { DemoBanner } from "@/components/admin-demo";
 import { AgencyTab } from "@/components/admin-agencies";
 import { PackageBuilder, TicketsTab, usePackagesData } from "@/components/admin-packages";
 import logo from "@/assets/logo.png";
@@ -401,6 +402,7 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
         </div>
       </section>
 
+      <DemoBanner data={accounts} reload={reloadAccounts} />
       <OverviewDashboard data={accounts} ctx={ctx} reload={reloadAccounts} strip={strip} go={go} />
 
       {todos.length > 0 && (

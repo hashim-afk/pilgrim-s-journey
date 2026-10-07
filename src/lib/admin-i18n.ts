@@ -669,6 +669,13 @@ const en = {
   dbProfitEach: "Profit each period",
   dbWebsiteTodo: "Website: {n} thing(s) to finish",
   dbSeeList: "See list",
+
+  demoTitle: "Demo data is loaded.",
+  demoHelp: "Records with “(demo)” in the name are examples for trying the admin panel. Remove them before you start using it for real.",
+  demoRemove: "Remove demo data",
+  demoConfirm: "Yes, remove all demo records",
+  demoRemoving: "Removing…",
+  demoRemoved: "Demo data removed.",
 };
 
 export type AdminDict = typeof en;
@@ -1333,6 +1340,13 @@ const ur: AdminDict = {
   dbProfitEach: "ہر مدت کا منافع",
   dbWebsiteTodo: "ویب سائٹ: {n} کام باقی",
   dbSeeList: "فہرست دیکھیں",
+
+  demoTitle: "نمونے کا ڈیٹا موجود ہے۔",
+  demoHelp: "جن ریکارڈز کے نام میں “(demo)” ہے وہ ایڈمن پینل آزمانے کے لیے مثالیں ہیں۔ اصل کام شروع کرنے سے پہلے انہیں ہٹا دیں۔",
+  demoRemove: "نمونے کا ڈیٹا ہٹائیں",
+  demoConfirm: "ہاں، تمام نمونہ ریکارڈز ہٹا دیں",
+  demoRemoving: "ہٹایا جا رہا ہے…",
+  demoRemoved: "نمونے کا ڈیٹا ہٹا دیا گیا۔",
 };
 
 export type AdminLang = "en" | "ur";
