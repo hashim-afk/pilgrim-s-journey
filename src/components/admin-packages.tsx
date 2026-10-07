@@ -11,6 +11,7 @@ import {
 } from "@/lib/package-pricing";
 import type { Accounts } from "@/components/admin-accounts";
 import { FilterChips, MoreMenu } from "@/components/admin-ui";
+import { normaliseStops } from "@/lib/ticket-info";
 
 /* ------------------------------------------------------------------ */
 /* Data                                                                */
@@ -30,6 +31,7 @@ export type TicketSale = {
   flight_from: string; flight_to: string; travel_date: string | null; sell_price: number; total_sell: number;
   agency: string; buy_price: number; total_buy: number; notes: string; created_at: string;
   agency_id: string | null; invoice_id: string | null;
+  trip_type: "oneway" | "return"; stops: string[]; return_date: string | null; return_stops: string[];
 };
 export type PackagesData = { hotels: HotelRate[]; quotes: PackageQuote[]; tickets: TicketSale[] };
 /** What the builder hands to the invoice screen. */
@@ -54,7 +56,7 @@ export function usePackagesData() {
     setData({
       hotels: (h.data ?? []).map((r) => ({ ...r, rates: Object.fromEntries(Object.entries(r.rates ?? {}).map(([k, v]) => [k, num(v)])) }) as HotelRate),
       quotes: (q.data ?? []).map((r) => ({ ...r, status: r.status === "approved" ? "approved" : "draft", ticket_mode: r.ticket_mode ?? "none", approved_riyal: r.approved_riyal == null ? null : num(r.approved_riyal), inputs: normalisePackageInputs(r.inputs), per_person_pkr: num(r.per_person_pkr), total_pkr: num(r.total_pkr) }) as PackageQuote),
-      tickets: (t.data ?? []).map((r) => ({ ...r, sell_price: num(r.sell_price), total_sell: num(r.total_sell), buy_price: num(r.buy_price), total_buy: num(r.total_buy) }) as TicketSale),
+      tickets: (t.data ?? []).map((r) => ({ ...r, sell_price: num(r.sell_price), total_sell: num(r.total_sell), buy_price: num(r.buy_price), total_buy: num(r.total_buy), trip_type: r.trip_type === "return" ? "return" : "oneway", stops: normaliseStops(r.stops), return_stops: normaliseStops(r.return_stops), return_date: r.return_date ?? null }) as TicketSale),
     });
   }, []);
   useEffect(() => { void reload(); }, [reload]);

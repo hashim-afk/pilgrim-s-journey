@@ -129,3 +129,11 @@ begin
   update public.agency_payment_allocations set amount = p_amount, bill_id = v_bill where payment_id = p_payment_id;
   return p_payment_id;
 end; $$;
+
+-- 7. Return tickets and stops (layovers). stops / return_stops are lists of city names in travel order.
+alter table public.tickets
+  add column if not exists trip_type text not null default 'oneway' check (trip_type in ('oneway','return')),
+  add column if not exists stops jsonb not null default '[]'::jsonb check (jsonb_typeof(stops) = 'array' and jsonb_array_length(stops) <= 5),
+  add column if not exists return_date date,
+  add column if not exists return_stops jsonb not null default '[]'::jsonb check (jsonb_typeof(return_stops) = 'array' and jsonb_array_length(return_stops) <= 5);
+alter table public.tickets add constraint tickets_return_needs_date check (trip_type = 'oneway' or return_date is not null);

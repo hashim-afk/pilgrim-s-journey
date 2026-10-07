@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildTicketRows, checkPayment, emptyFilters, filterRows, overMessage, payState, rs, sortRows, summarize, type TicketPayment, type TicketRecord } from "./ticket-info";
+import { buildTicketRows, checkPayment, emptyFilters, filterRows, normaliseStops, outboundCities, overMessage, payState, returnCities, routeOf, rs, sortRows, summarize, type TicketPayment, type TicketRecord } from "./ticket-info";
 
 const ali: TicketRecord = {
   id: "t1", customer_name: "Ali Ahmed", customer_phone: "0300-1234567", tickets: 5, purchase_date: "2026-10-01",
   flight_from: "Islamabad", flight_to: "Jeddah", travel_date: "2026-11-10", sell_price: 100000, buy_price: 90000,
   agency: "Sky Travels", agency_id: "a1", invoice_id: null, notes: "", created_at: "2026-10-01T10:00:00Z",
+  trip_type: "oneway", stops: [], return_date: null, return_stops: [],
 };
 const pay = (id: string, amount: number): TicketPayment => ({ id, ticket_id: "t1", paid_on: "2026-10-02", amount, method: "cash", note: "", created_at: "", updated_at: "" });
 const rows = (payments: TicketPayment[], agencyPaid: number, t: TicketRecord = ali) => buildTicketRows([t], payments, new Map([["t1", agencyPaid]]), (x) => x.agency);
@@ -71,5 +72,20 @@ describe("ticket information", () => {
     expect(sortRows(all, "profit", "desc").map((r) => r.ticket.id)).toEqual(["t1", "t2"]);
     expect(sortRows(all, "name", "asc").map((r) => r.ticket.id)).toEqual(["t1", "t2"]);
     expect(payState(0, 0)).toBe("paid");
+  });
+
+  it("handles return tickets and stops", () => {
+    const rt: TicketRecord = { ...ali, trip_type: "return", stops: ["Dubai"], return_date: "2026-11-30", return_stops: [] };
+    expect(outboundCities(rt)).toEqual(["Islamabad", "Dubai", "Jeddah"]);
+    expect(returnCities(rt)).toEqual(["Jeddah", "Islamabad"]);
+    expect(returnCities(ali)).toEqual([]);
+    expect(routeOf(rt)).toBe("Islamabad ⇄ Jeddah");
+    const all = buildTicketRows([rt], [], new Map(), (x) => x.agency);
+    expect(filterRows(all, { ...emptyFilters(), query: "dubai" })).toHaveLength(1);
+    // The return date counts for the travelling-date filter.
+    expect(filterRows(all, { ...emptyFilters(), travelFrom: "2026-11-25", travelTo: "2026-12-05" })).toHaveLength(1);
+    expect(filterRows(buildTicketRows([ali], [], new Map(), (x) => x.agency), { ...emptyFilters(), travelFrom: "2026-11-25" })).toHaveLength(0);
+    expect(normaliseStops([" Doha ", "", null, "Muscat"])).toEqual(["Doha", "Muscat"]);
+    expect(normaliseStops("x")).toEqual([]);
   });
 });
