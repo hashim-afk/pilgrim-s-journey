@@ -248,7 +248,7 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
   );
 }
 
-function RemindButton({ invoice, paid, ctx, reload }: { invoice: Invoice; paid: number; ctx: AccountsCtx; reload: () => Promise<void> }) {
+export function RemindButton({ invoice, paid, ctx, reload }: { invoice: Invoice; paid: number; ctx: AccountsCtx; reload: () => Promise<void> }) {
   const { t, lang } = useAdminI18n();
   const [msgLang, setMsgLang] = useState<"en" | "ur">(lang);
   if (!invoice.customer_phone) return <span className="text-xs text-muted-foreground">{t.acRemNoPhone}</span>;

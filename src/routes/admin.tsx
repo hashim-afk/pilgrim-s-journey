@@ -2,8 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle2, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
-  Landmark, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
+  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
+  Landmark, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,9 @@ import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
-import { InvoicesTab, MoneyOverview, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
+import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { ProfitReport } from "@/components/admin-reports";
+import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
 import { AgencyTab } from "@/components/admin-agencies";
 import { PackageBuilder, TicketsTab, usePackagesData } from "@/components/admin-packages";
 import logo from "@/assets/logo.png";
@@ -373,12 +374,18 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
   const undated = content.departures.filter((d) => !d.exactDate && d.status !== "Full").length;
   if (undated) todos.push({ text: fill(t.todoDates, { n: undated }), tab: "departures" });
 
-  const stat = (icon: ReactNode, label: string, value: ReactNode, onClick?: () => void, wide = false) => (
-    <button type="button" onClick={onClick} disabled={!onClick} className={`group flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-4 text-start shadow-sm sm:flex-row sm:gap-3 ${wide ? "col-span-2 lg:col-span-1" : ""} transition-[border-color,box-shadow] duration-200 enabled:cursor-pointer enabled:hover:border-accent enabled:hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary md:p-5`}>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-secondary/10 text-secondary" aria-hidden="true">{icon}</span>
-      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className="mt-0.5 block text-2xl font-bold tabular-nums">{value}</span></span>
-    </button>
-  );
+  const newOnes = enquiries?.filter((e) => e.status === "new") ?? [];
+  const oldestNew = newOnes.reduce<string | null>((m, e) => (!m || e.created_at < m ? e.created_at : m), null);
+  const strip: StripData = {
+    newCount: enquiries ? newOnes.length : null,
+    oldestNewDays: oldestNew ? Math.max(0, Math.floor((Date.now() - new Date(oldestNew).getTime()) / 86_400_000)) : null,
+    waiting: enquiries ? count("new") + count("contacted") : null,
+    next: next ? {
+      name: l(next.name),
+      when: next.exactDate ? new Date(next.exactDate + "T00:00:00").toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", { day: "numeric", month: "short" }) : l(next.approxMonth),
+      seats: typeof next.seatsLeft === "number" ? fill(t.ovSeats, { n: next.seatsLeft }) : "",
+    } : null,
+  };
   const today = new Date().toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   return (
@@ -394,57 +401,25 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
         </div>
       </section>
 
-      <section className="space-y-3">
-      <h3 className="font-display text-xl">{t.ovEnquiriesHead}</h3>
-      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        {stat(<Inbox className="h-5 w-5" />, t.ovNew, enquiries ? count("new") : "…", () => go("enquiries"))}
-        {stat(<MessageCircle className="h-5 w-5" />, t.ovOpen, enquiries ? count("new") + count("contacted") : "…", () => go("enquiries"))}
-        {stat(<Users className="h-5 w-5" />, t.ovBooked, enquiries ? count("booked") : "…")}
-        {stat(<CalendarDays className="h-5 w-5" />, t.ovNext,
-          next ? <span className="text-base font-semibold">{l(next.name)}<span className="block text-sm font-normal text-muted-foreground">{next.exactDate || fill(t.ovApprox, { month: l(next.approxMonth) })}{typeof next.seatsLeft === "number" ? ` · ${fill(t.ovSeats, { n: next.seatsLeft })}` : ""}</span></span>
-            : <span className="text-base font-normal text-muted-foreground">{t.ovNoDeparture}</span>,
-          () => go("departures"), true)}
-      </div>
-      </section>
+      <OverviewDashboard data={accounts} ctx={ctx} reload={reloadAccounts} strip={strip} go={go} />
 
-      <MoneyOverview data={accounts} onOpen={go} ctx={ctx} reload={reloadAccounts} />
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <div className="flex items-center justify-between gap-2"><h3 className="font-display text-xl">{t.ovLatest}</h3><Button variant="link" size="sm" onClick={() => go("enquiries")}>{t.ovViewAll}</Button></div>
-          {!enquiries ? <p className="mt-3 text-muted-foreground">{t.loading}</p>
-            : !enquiries.length ? <p className="mt-3 text-muted-foreground">{t.ovNoEnquiries}</p>
-            : <ul className="mt-3 divide-y divide-border">{enquiries.slice(0, 5).map((e) => (
-                <li key={e.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="min-w-0"><span className="block truncate font-semibold">{e.name}</span><span className="block truncate text-xs text-muted-foreground">{e.package || "—"} · {new Date(e.created_at).toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB")}</span></span>
-                  <StatusPill status={e.status} />
-                </li>))}</ul>}
-        </Card>
-        <Card>
-          <h3 className="font-display text-xl">{t.ovTodo}</h3>
-          {!todos.length ? <p className="mt-3 flex items-center gap-2 text-success"><CheckCircle2 className="h-5 w-5" /> {t.ovAllDone}</p>
-            : <ul className="mt-3 divide-y divide-border">{todos.map((td) => (
-                <li key={td.text} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="flex min-w-0 items-start gap-2"><CircleAlert className="mt-1 h-4 w-4 shrink-0 text-accent" /><span>{td.text}</span></span>
-                  <Button variant="outline" size="sm" onClick={() => go(td.tab)}>{t.fixThis}</Button>
-                </li>))}</ul>}
-        </Card>
-      </div>
+      {todos.length > 0 && (
+        <details className="group rounded-xl border border-border bg-card px-5 py-3 shadow-sm">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2 font-semibold"><CircleAlert className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />{fill(t.dbWebsiteTodo, { n: todos.length })}</span>
+            <span className="text-sm font-semibold text-secondary group-open:hidden">{t.dbSeeList}</span>
+          </summary>
+          <ul className="mt-2 divide-y divide-border">{todos.map((td) => (
+            <li key={td.text} className="flex items-center justify-between gap-3 py-2.5">
+              <span>{td.text}</span>
+              <Button variant="outline" size="sm" onClick={() => go(td.tab)}>{t.fixThis}</Button>
+            </li>))}</ul>
+        </details>
+      )}
     </div>
   );
 }
 
-function StatusPill({ status }: { status: string }) {
-  const { t } = useAdminI18n();
-  const styles: Record<string, string> = {
-    new: "bg-accent/15 text-primary border-accent/50",
-    contacted: "bg-secondary/10 text-primary border-secondary/30",
-    booked: "bg-success/12 text-success border-success/30",
-    closed: "bg-muted text-muted-foreground border-border",
-  };
-  const label = t[`st_${status}` as keyof AdminDict] ?? status;
-  return <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-bold ${styles[status] ?? styles["closed"]}`}>{label}</span>;
-}
 
 /* ------------------------------------------------------------------ */
 /* Enquiries (2. ready-made WhatsApp replies)                          */
