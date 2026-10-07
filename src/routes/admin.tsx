@@ -20,7 +20,8 @@ import { OverviewDashboard, type StripData } from "@/components/admin-dashboard"
 import { DemoBanner } from "@/components/admin-demo";
 import { FilterChips, ago, type Chip } from "@/components/admin-ui";
 import { AgencyTab } from "@/components/admin-agencies";
-import { PackageBuilder, TicketsTab, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
+import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
+import { TicketsTab } from "@/components/admin-tickets";
 import logo from "@/assets/logo.png";
 
 export const Route = createFileRoute("/admin")({

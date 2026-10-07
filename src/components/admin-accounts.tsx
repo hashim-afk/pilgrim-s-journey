@@ -30,7 +30,7 @@ export type AgencyPayment = {
   id: string; voucher_number: string; agency: string; agency_contact: string; agency_phone: string; agency_email: string; agency_address: string;
   invoice_id: string | null; paid_on: string; amount: number; method: Method; reference: string; paid_from: string; description: string;
   created_at: string; emailed_at: string | null; emailed_to: string | null;
-  agency_id: string | null; legacy: boolean;
+  agency_id: string | null; legacy: boolean; ticket_id: string | null;
 };
 /** The parts of a ticket sale the money screens need. */
 export type TicketLite = { id: string; customer_name: string; agency_id: string | null; invoice_id: string | null; purchase_date: string; total_sell: number; total_buy: number };
@@ -82,7 +82,7 @@ export function useAccounts() {
     setData({
       invoices: (inv.data ?? []).map(normaliseInvoice),
       payments: (pay.data ?? []).map((p) => ({ ...p, amount: num(p.amount) }) as InvoicePayment),
-      agency: (ag.data ?? []).map((p) => ({ ...p, amount: num(p.amount), legacy: !!p.legacy, agency_id: p.agency_id ?? null }) as AgencyPayment),
+      agency: (ag.data ?? []).map((p) => ({ ...p, amount: num(p.amount), legacy: !!p.legacy, agency_id: p.agency_id ?? null, ticket_id: p.ticket_id ?? null }) as AgencyPayment),
       attachments: (att.data ?? []) as Attachment[],
       agencies: (agencies.data ?? []) as Agency[],
       bills: (bills.data ?? []).map((b) => ({ ...b, amount: num(b.amount) }) as AgencyBill),

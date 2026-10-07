@@ -20,8 +20,8 @@ const data: Accounts = {
     { id: "p2", receipt_number: "KH-RC-2026-0002", created_at: "2026-01-01T00:00:00Z", invoice_id: "b", paid_on: `${ym}-05`, amount: 250000, method: "cash", reference: "" },
   ],
   agency: [
-    { id: "g1", voucher_number: "KH-PV-2026-0001", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: "a", paid_on: `${ym}-06`, amount: 100000, method: "bank", reference: "", description: "2 visas" },
-    { id: "g2", voucher_number: "KH-PV-2026-0002", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: null, paid_on: `${ym}-07`, amount: 50000, method: "bank", reference: "", description: "" },
+    { ticket_id: null, id: "g1", voucher_number: "KH-PV-2026-0001", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: "a", paid_on: `${ym}-06`, amount: 100000, method: "bank", reference: "", description: "2 visas" },
+    { ticket_id: null, id: "g2", voucher_number: "KH-PV-2026-0002", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: null, paid_on: `${ym}-07`, amount: 50000, method: "bank", reference: "", description: "" },
   ],
   attachments: [],
   agencies: [
