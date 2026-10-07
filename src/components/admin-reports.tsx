@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import { fill, useAdminI18n } from "@/lib/admin-i18n";
 import { money, type Accounts } from "@/components/admin-accounts";
 import { buildProfit } from "@/lib/profit";
+import { Download, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SalesProfit } from "@/components/admin-dashboard";
 
 export { buildProfit };
 
@@ -13,6 +16,22 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
   if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
   const r = buildProfit(data, year);
   const rows = view === "groups" ? r.groups : r.bookings;
+  const noGroup = r.groups.find((g) => !g.label);
+
+  function download() {
+    const cell = (v: string | number) => (typeof v === "number" ? String(Math.round(v)) : `"${v.replace(/"/g, '""')}"`);
+    const head = [view === "groups" ? t.rpGroup : t.rpBooking, ...(view === "groups" ? [t.rpBookings] : [t.rpInvoiceNo]), t.rpSales, t.rpReceived, t.rpCosts, t.rpProfit];
+    const lines = rows.map((g) => [g.label || t.rpNoGroup, ...(view === "groups" ? [g.bookings] : [g.sub]), g.sales, g.received, g.costs, g.sales - g.costs]);
+    if (r.tickets.count) lines.push([t.rpTickets, view === "groups" ? r.tickets.count : "", r.tickets.sales, "", r.tickets.costs, r.tickets.sales - r.tickets.costs]);
+    if (r.totals.unlinked) lines.push([t.rpUnlinked, "", "", "", r.totals.unlinked, -r.totals.unlinked]);
+    lines.push([t.rpTotal, view === "groups" ? r.totals.bookings : "", r.totals.sales, r.totals.received, r.totals.costs, r.totals.profit]);
+    const csv = "\uFEFF" + [head, ...lines].map((l) => l.map((v) => cell(v as string | number)).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `karwan-e-hasnat-profit-${year || "all-years"}-${view}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const M = ({ n, strong, tone }: { n: number; strong?: boolean; tone?: boolean }) => (
     <bdi dir="ltr" className={`whitespace-nowrap ${strong ? "font-semibold" : ""} ${tone ? (n < 0 ? "text-destructive" : "text-success") : ""}`}>{money(n)}</bdi>
@@ -30,6 +49,7 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
               {Array.from(new Set([String(new Date().getFullYear()), ...years])).map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
           </label>
+          <Button variant="outline" className="h-10" onClick={download}><Download /> {t.rpDownload}</Button>
           <div role="group" className="inline-flex rounded-md border border-border bg-card p-1">
             {(["groups", "bookings"] as const).map((v) => (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`min-h-8 rounded px-3 text-sm font-semibold ${view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{v === "groups" ? t.rpByGroup : t.rpByBooking}</button>
@@ -47,6 +67,15 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
           </div>
         ))}
       </div>
+
+      <SalesProfit data={data} today={new Date().toLocaleDateString("en-CA")} />
+
+      {noGroup && view === "groups" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/60 bg-accent/10 p-4 text-sm">
+          <span className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0 text-[#8a5a12]" aria-hidden="true" />{fill(t.rpNoGroupNote, { n: noGroup.bookings })}</span>
+          <Button variant="outline" size="sm" onClick={() => setView("bookings")}>{t.rpShowBookings}</Button>
+        </div>
+      )}
 
       <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
         <table className="w-full min-w-[720px] text-sm">

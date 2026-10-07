@@ -11,6 +11,7 @@ import {
 } from "@/lib/package-pricing";
 import { BillStatusBadge, type Accounts } from "@/components/admin-accounts";
 import { createAgency, useLedgers } from "@/components/admin-agencies";
+import { FilterChips, MoreMenu, PhoneFilters } from "@/components/admin-ui";
 import type { AgencyKind, BillStatus } from "@/lib/agency-ledger";
 
 /* ------------------------------------------------------------------ */
@@ -87,7 +88,11 @@ const roomLabel = (t: AdminDict, r: RoomType) => ({ sharing: t.rt_sharing, quint
 /* ------------------------------------------------------------------ */
 /* Package builder                                                     */
 /* ------------------------------------------------------------------ */
-export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency }: { data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void>; onInvoice: (q: QuoteToInvoice) => void; onOpenAgency?: () => void }) {
+/** Details passed in when "Make a quote" is pressed on an enquiry. */
+export type QuotePrefill = { customer_name: string; customer_phone: string; travellers: number; title: string; key: number };
+type BuilderView = "quotes" | "edit" | "hotels";
+
+export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency, prefill }: { data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void>; onInvoice: (q: QuoteToInvoice) => void; onOpenAgency?: () => void; prefill?: QuotePrefill | null }) {
   const { t, lang } = useAdminI18n();
   const [inp, setInp] = useState<PackageInputs>(emptyPackage);
   const [quoteId, setQuoteId] = useState<string | null>(null);
@@ -97,9 +102,18 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
   const [travellers, setTravellers] = useState(1);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
-  const [showHotels, setShowHotels] = useState(false);
+  const [view, setView] = useState<BuilderView | null>(null);
   const [msgLang, setMsgLang] = useState<"en" | "ur">(lang);
   const [approving, setApproving] = useState<string | null>(null);
+
+  // Open on the quote list when there are quotes, otherwise straight on a new quote.
+  useEffect(() => { if (data && view === null) setView(data.quotes.length ? "quotes" : "edit"); }, [data, view]);
+  // "Make a quote" from an enquiry: start a new quote with the customer filled in.
+  useEffect(() => {
+    if (!prefill) return;
+    setQuoteId(null); setCustomer(prefill.customer_name); setPhone(prefill.customer_phone);
+    setTravellers(Math.max(1, prefill.travellers)); setTitle(prefill.title); setNotes(""); setView("edit");
+  }, [prefill?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Start a new quote with the last riyal rate used, so it doesn't have to be typed every time.
   useEffect(() => {
@@ -129,17 +143,17 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
 
   function load(q: PackageQuote, asCopy = false) {
     setInp(q.inputs); setTitle(q.title); setCustomer(q.customer_name); setPhone(q.customer_phone);
-    setTravellers(q.travellers); setNotes(q.notes); setQuoteId(asCopy ? null : q.id);
+    setTravellers(q.travellers); setNotes(q.notes); setQuoteId(asCopy ? null : q.id); setView("edit");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function reset() {
     const rate = inp.riyal_rate, visa = inp.visa_sar;
     setInp({ ...emptyPackage(), riyal_rate: rate, visa_sar: visa }); setQuoteId(null);
-    setTitle(""); setCustomer(""); setPhone(""); setTravellers(1); setNotes("");
+    setTitle(""); setCustomer(""); setPhone(""); setTravellers(1); setNotes(""); setView("edit");
   }
 
   async function save() {
-    if (b.perPersonPkr <= 0) { toast.error(t.pbNeedPrice); return; }
+    if (!hasHotels || b.perPersonPkr <= 0) { toast.error(t.pbNeedPrice); return; }
     setBusy(true);
     const row = { title: title.trim(), customer_name: customer.trim(), customer_phone: phone.trim(), travellers: Math.max(1, Math.floor(travellers) || 1), inputs: inp, per_person_pkr: b.perPersonPkr, total_pkr: b.totalPkr, notes: notes.trim() };
     const sb = getSupabase();
@@ -152,6 +166,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
     await reload();
   }
 
+  const hasHotels = b.makkahSar + b.madinahSar > 0;
   const summaryName = title.trim() || `${b.totalNights} ${t.pbDaysUmrah}`;
   const quoteText = buildQuoteMessage(msgLang, { title: summaryName, customer, travellers, inp, perPerson: b.perPersonPkr, total: b.totalPkr });
   const current = quoteId ? data.quotes.find((q) => q.id === quoteId) : null;
@@ -209,19 +224,36 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.pbTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.pbHelp}</p></div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setShowHotels((v) => !v)} aria-expanded={showHotels}><BedDouble /> {t.pbHotelRates}</Button>
-          <Button variant="outline" onClick={reset}><Plus /> {t.pbNew}</Button>
-        </div>
+        <Button variant="gold" onClick={reset}><Plus /> {t.pbNew}</Button>
       </div>
 
-      {showHotels && <HotelRates hotels={data.hotels} reload={reload} onClose={() => setShowHotels(false)} />}
+      <div role="tablist" aria-label={t.pbTitle} className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1 sm:inline-flex">
+        {([["quotes", `${t.pbTabQuotes} (${data.quotes.length})`, <Copy key="i" className="h-4 w-4" />], ["edit", quoteId ? fill(t.pbTabEditing, { n: current?.quote_number ?? "" }) : t.pbTabNew, <Calculator key="i" className="h-4 w-4" />], ["hotels", `${t.pbHotelRates} (${data.hotels.length})`, <BedDouble key="i" className="h-4 w-4" />]] as const).map(([v, label, icon]) => (
+          <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => setView(v)}
+            className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md px-4 text-sm font-semibold ${view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{icon}{label}</button>
+        ))}
+      </div>
 
+      {approvingQuote && accounts && <ApprovePanel key={approvingQuote.id} quote={approvingQuote} data={data} accounts={accounts} reload={reload} onClose={() => setApproving(null)} />}
+
+      {view === "hotels" && <HotelRates hotels={data.hotels} reload={reload} />}
+      {view === "quotes" && <SavedQuotes quotes={data.quotes} accounts={accounts} activeId={quoteId} onLoad={load} reload={reload} onApprove={startApprove} />}
+
+      {view === "edit" && <>
       {current && !locked && <p className="rounded-md border border-accent/50 bg-accent/10 px-4 py-2 text-sm">{fill(t.pbEditing, { n: current.quote_number })}</p>}
       {current && locked && accounts && <ApprovedSummary quote={current} accounts={accounts} reload={reload} onOpenAgency={onOpenAgency} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
+          <Panel>
+            <h3 className="font-display text-lg">{t.pbQuoteDetails}</h3>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Lbl label={t.acCustomer}><input dir="auto" className="field" value={customer} onChange={(e) => setCustomer(e.target.value)} /></Lbl>
+              <Lbl label={t.acPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={phone} onChange={(e) => setPhone(e.target.value)} /></Lbl>
+              <Lbl label={t.pbTravellers}><NumberInput value={travellers} label={t.pbTravellers} onChange={(v) => setTravellers(Math.max(1, Math.floor(v) || 1))} /></Lbl>
+              <Lbl label={t.pbQuoteTitle}><input dir="auto" className="field" placeholder={t.pbQuoteTitlePh} value={title} onChange={(e) => setTitle(e.target.value)} /></Lbl>
+            </div>
+          </Panel>
           {stayCard("makkah")}
           {stayCard("madinah")}
           <Panel>
@@ -240,14 +272,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
             </div>
           </Panel>
           <Panel>
-            <h3 className="font-display text-lg">{t.pbQuoteDetails}</h3>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Lbl label={t.pbQuoteTitle} className="sm:col-span-2"><input dir="auto" className="field" placeholder={t.pbQuoteTitlePh} value={title} onChange={(e) => setTitle(e.target.value)} /></Lbl>
-              <Lbl label={t.acCustomer}><input dir="auto" className="field" value={customer} onChange={(e) => setCustomer(e.target.value)} /></Lbl>
-              <Lbl label={t.acPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={phone} onChange={(e) => setPhone(e.target.value)} /></Lbl>
-              <Lbl label={t.pbTravellers}><NumberInput value={travellers} label={t.pbTravellers} onChange={(v) => setTravellers(Math.max(1, Math.floor(v) || 1))} /></Lbl>
-              <Lbl label={t.notesOpt} className="sm:col-span-2"><textarea dir="auto" className="field min-h-20" value={notes} onChange={(e) => setNotes(e.target.value)} /></Lbl>
-            </div>
+            <Lbl label={t.notesOpt}><textarea dir="auto" className="field min-h-20" value={notes} onChange={(e) => setNotes(e.target.value)} /></Lbl>
           </Panel>
         </div>
 
@@ -257,8 +282,10 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
             <div className="p-5">
               <p className="flex items-center gap-2 text-sm text-primary-foreground/70"><Calculator className="h-4 w-4" aria-hidden="true" /> {t.pbResult}</p>
               <p className="mt-2 text-sm text-primary-foreground/70">{t.pbPerPersonLabel}</p>
-              <p className="text-3xl font-bold tabular-nums"><bdi dir="ltr">{pkr(b.perPersonPkr)}</bdi></p>
-              <p className="mt-1 text-sm text-primary-foreground/80">{fill(t.pbTotalFor, { n: travellers })}: <bdi dir="ltr" className="font-semibold">{pkr(b.totalPkr)}</bdi></p>
+              {hasHotels ? <>
+                <p className="text-3xl font-bold tabular-nums"><bdi dir="ltr">{pkr(b.perPersonPkr)}</bdi></p>
+                <p className="mt-1 text-sm text-primary-foreground/80">{fill(t.pbTotalFor, { n: travellers })}: <bdi dir="ltr" className="font-semibold">{pkr(b.totalPkr)}</bdi></p>
+              </> : <p className="mt-1 text-lg font-semibold text-primary-foreground/85">{t.pbEnterHotels}</p>}
             </div>
             <dl dir="ltr" className="space-y-1.5 border-t border-primary-foreground/15 bg-primary-foreground/5 p-5 text-sm tabular-nums">
               <Row label={t.pbMakkah} value={sar(b.makkahSar)} />
@@ -268,7 +295,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
               <Row label={`× ${inp.riyal_rate || 0} (${t.pbRiyalShort})`} value={pkr(b.subtotalPkr)} />
               <Row label={`+ ${t.pbTicketShort}`} value={pkr(b.ticketPkr)} />
               {b.extraPkr > 0 && <Row label={`+ ${t.pbExtraShort}`} value={pkr(b.extraPkr)} />}
-              <div className="mt-2 flex justify-between border-t border-primary-foreground/20 pt-2 text-base font-bold"><span>= {t.pbPerPersonShort}</span><span>{pkr(b.perPersonPkr)}</span></div>
+              <div className="mt-2 flex justify-between border-t border-primary-foreground/20 pt-2 text-base font-bold"><span>= {t.pbPerPersonShort}</span><span>{hasHotels ? pkr(b.perPersonPkr) : "—"}</span></div>
             </dl>
             <p className="px-5 pb-4 pt-3 text-xs text-primary-foreground/60">{t.pbFormula}</p>
           </div>
@@ -276,20 +303,18 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
           <div className="mt-4 grid gap-2">
             <Button variant="gold" disabled={busy || locked} onClick={() => void save()}><Save /> {busy ? t.acSaving : quoteId ? t.pbUpdate : t.pbSave}</Button>
             {current && !locked && <Button variant="navy" onClick={() => startApprove(current)}><BadgeCheck /> {t.paApprove}</Button>}
-            <Button variant="outline" disabled={b.perPersonPkr <= 0 || locked} onClick={() => onInvoice({ customer_name: customer.trim(), customer_phone: phone.trim(), description: summaryName, qty: Math.max(1, travellers), unit_price: b.perPersonPkr })}><FilePlus2 /> {t.pbToInvoice}</Button>
+            <Button variant="outline" disabled={!hasHotels || locked} onClick={() => onInvoice({ customer_name: customer.trim(), customer_phone: phone.trim(), description: summaryName, qty: Math.max(1, travellers), unit_price: b.perPersonPkr })}><FilePlus2 /> {t.pbToInvoice}</Button>
             <div className="flex gap-2">
               <select aria-label={t.replyLanguage} className="field h-11 w-24" value={msgLang} onChange={(e) => setMsgLang(e.target.value as "en" | "ur")}><option value="en">EN</option><option value="ur">اردو</option></select>
               {phone.trim()
-                ? <Button asChild variant="whatsapp" className="flex-1"><a href={whatsappReplyUrl(phone, quoteText)} target="_blank" rel="noreferrer"><MessageCircle /> {t.pbSendQuote}</a></Button>
-                : <Button variant="outline" className="flex-1" disabled={b.perPersonPkr <= 0} onClick={() => { void navigator.clipboard?.writeText(quoteText).then(() => toast.success(t.pbCopied)); }}><Copy /> {t.pbCopyQuote}</Button>}
+                ? (hasHotels ? <Button asChild variant="whatsapp" className="flex-1"><a href={whatsappReplyUrl(phone, quoteText)} target="_blank" rel="noreferrer"><MessageCircle /> {t.pbSendQuote}</a></Button>
+                  : <Button variant="whatsapp" className="flex-1" disabled><MessageCircle /> {t.pbSendQuote}</Button>)
+                : <Button variant="outline" className="flex-1" disabled={!hasHotels} onClick={() => { void navigator.clipboard?.writeText(quoteText).then(() => toast.success(t.pbCopied)); }}><Copy /> {t.pbCopyQuote}</Button>}
             </div>
           </div>
         </aside>
       </div>
-
-      {approvingQuote && accounts && <ApprovePanel key={approvingQuote.id} quote={approvingQuote} data={data} accounts={accounts} reload={reload} onClose={() => setApproving(null)} />}
-
-      <SavedQuotes quotes={data.quotes} accounts={accounts} activeId={quoteId} onLoad={load} reload={reload} onApprove={startApprove} />
+      </>}
     </div>
   );
 }
@@ -331,8 +356,10 @@ export function buildQuoteMessage(lang: "en" | "ur", q: { title: string; custome
 function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: { quotes: PackageQuote[]; accounts: Accounts | null; activeId: string | null; onLoad: (q: PackageQuote, asCopy?: boolean) => void; reload: () => Promise<void>; onApprove: (q: PackageQuote) => void }) {
   const { t, lang } = useAdminI18n();
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "draft" | "approved">("all");
+  const [deleting, setDeleting] = useState<PackageQuote | null>(null);
   const q = query.trim().toLowerCase();
-  const rows = quotes.filter((x) => !q || [x.quote_number, x.title, x.customer_name, x.customer_phone, x.inputs.makkah.hotel_name, x.inputs.madinah.hotel_name].some((v) => v.toLowerCase().includes(q)));
+  const rows = quotes.filter((x) => status === "all" || x.status === status).filter((x) => !q || [x.quote_number, x.title, x.customer_name, x.customer_phone, x.inputs.makkah.hotel_name, x.inputs.madinah.hotel_name].some((v) => v.toLowerCase().includes(q)));
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
   async function remove(id: string) {
     const { error } = await getSupabase().from("package_quotes").delete().eq("id", id);
@@ -341,13 +368,23 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
   }
   return (
     <Panel className="p-0">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border p-4">
-        <h3 className="font-display text-xl">{t.pbSavedQuotes}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
+        <FilterChips label={t.filterLabel} value={status} onChange={setStatus} chips={[
+          { value: "all", label: t.filterAll, count: quotes.length },
+          { value: "draft", label: t.pbDraft, count: quotes.filter((x) => x.status === "draft").length, tone: "gold" },
+          { value: "approved", label: t.paApproved, count: quotes.filter((x) => x.status === "approved").length, tone: "green" },
+        ]} />
         <label className="relative min-w-56 flex-1 sm:max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <input type="search" dir="auto" aria-label={t.pbSearchQuotes} placeholder={t.pbSearchQuotes} className="field ps-9" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       </div>
+      {deleting && (
+        <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <span>{fill(t.pbDeleteConfirm, { n: deleting.quote_number })}</span>
+          <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { void remove(deleting.id); setDeleting(null); }}>{t.confirmDelete}</Button><Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t.close}</Button></span>
+        </div>
+      )}
       {!rows.length ? <p className="p-5 text-muted-foreground">{t.pbNoQuotes}</p> : (
         <ul className="divide-y divide-border">
           {rows.map((x) => (
@@ -363,8 +400,10 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
                 <span className="text-end"><bdi dir="ltr" className="block font-semibold">{pkr(x.per_person_pkr)}</bdi><span className="block text-xs text-muted-foreground">{t.pbPerPersonShort}</span></span>
                 <Button variant="outline" size="sm" onClick={() => onLoad(x)}><Pencil /> {t.pbOpen}</Button>
                 {x.status === "draft" && <Button variant="navy" size="sm" onClick={() => onApprove(x)}><BadgeCheck /> {t.paApprove}</Button>}
-                <Button variant="ghost" size="sm" onClick={() => onLoad(x, true)}><Copy /> {t.pbDuplicate}</Button>
-                {x.status === "draft" && <ArmedDelete label={t.del} onConfirm={() => void remove(x.id)} />}
+                <MoreMenu size="icon" actions={[
+                  { label: t.pbDuplicate, icon: <Copy className="h-4 w-4" />, onSelect: () => onLoad(x, true) },
+                  ...(x.status === "draft" ? [{ label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setDeleting(x), danger: true }] : []),
+                ]} />
               </span>
             </li>
           ))}
@@ -377,7 +416,7 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
 /* ------------------------------------------------------------------ */
 /* Hotel rate list                                                     */
 /* ------------------------------------------------------------------ */
-function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: () => Promise<void>; onClose: () => void }) {
+function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: () => Promise<void>; onClose?: () => void }) {
   const { t } = useAdminI18n();
   const blank = { id: "", city: "makkah" as "makkah" | "madinah", name: "", distance: "", rate_basis: "room" as RateBasis, rates: {} as Partial<Record<RoomType, number>>, notes: "" };
   const [f, setF] = useState(blank);
@@ -404,7 +443,7 @@ function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: 
     <Panel>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div><h3 className="font-display text-xl">{t.pbHotelRates}</h3><p className="mt-1 text-sm text-muted-foreground">{t.pbHotelRatesHelp}</p></div>
-        <Button variant="ghost" size="sm" onClick={onClose}><X /> {t.close}</Button>
+        {onClose && <Button variant="ghost" size="sm" onClick={onClose}><X /> {t.close}</Button>}
       </div>
 
       <div className="mt-4 grid gap-4 rounded-md border border-dashed border-border p-4 md:grid-cols-4">
@@ -469,6 +508,9 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [sort, setSort] = useState<TicketSort>("newest");
+  const [chip, setChip] = useState<"all" | "soon" | "unpaid">("all");
+  const [deleting, setDeleting] = useState<TicketSale | null>(null);
+  useEffect(() => { if (editing) window.scrollTo({ top: 0, behavior: "smooth" }); }, [editing]);
   const ledgers = useLedgers(accounts);
   const billStatus = useMemo(() => {
     const m = new Map<string, BillStatus>();
@@ -480,7 +522,13 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
   const date = (d: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString(locale) : "—");
 
   const q = query.trim().toLowerCase();
+  const todayIso = today();
+  const in14 = new Date(Date.now() + 14 * 86_400_000).toLocaleDateString("en-CA");
+  const flyingSoon = (x: TicketSale) => !!x.travel_date && x.travel_date >= todayIso && x.travel_date <= in14;
+  const agencyUnpaid = (x: TicketSale) => { const st = billStatus.get(x.id); return st === "unpaid" || st === "partly"; };
+  const agencyName = (x: TicketSale) => accounts?.agencies.find((a) => a.id === x.agency_id)?.name ?? x.agency;
   const rows = data.tickets
+    .filter((x) => chip === "all" || (chip === "soon" ? flyingSoon(x) : agencyUnpaid(x)))
     .filter((x) => (!from || x.purchase_date >= from) && (!to || x.purchase_date <= to))
     .filter((x) => !q || [x.customer_name, x.customer_phone, accounts?.agencies.find((a) => a.id === x.agency_id)?.name ?? x.agency, x.flight_from, x.flight_to, x.notes].some((v) => v.toLowerCase().includes(q)))
     .sort((a, b) => {
@@ -517,8 +565,14 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
         ))}
       </div>
 
-      <Panel className="p-0">
-        <div className="grid gap-3 border-b border-border p-4 md:grid-cols-[1fr_auto_auto_auto] md:items-end">
+      <FilterChips label={t.filterLabel} value={chip} onChange={(v) => { setChip(v); if (v === "soon") setSort("travel"); }} chips={[
+        { value: "all", label: t.filterAll, count: data.tickets.length },
+        { value: "soon", label: t.tkFlyingSoon, count: data.tickets.filter(flyingSoon).length, tone: "gold" },
+        { value: "unpaid", label: t.tkAgencyUnpaid, count: data.tickets.filter(agencyUnpaid).length, tone: "red" },
+      ]} />
+
+      <PhoneFilters active={!!(q || from || to || sort !== "newest")}>
+        <div className="grid gap-3 rounded-xl border border-border bg-card p-4 shadow-sm md:grid-cols-[1fr_auto_auto_auto] md:items-end">
           <Lbl label={t.acAgSearch}><input type="search" dir="auto" className="field" placeholder={t.tkSearchPh} value={query} onChange={(e) => setQuery(e.target.value)} /></Lbl>
           <Lbl label={t.tkFrom}><input type="date" dir="ltr" className="field text-start" value={from} onChange={(e) => setFrom(e.target.value)} /></Lbl>
           <Lbl label={t.tkTo}><input type="date" dir="ltr" className="field text-start" value={to} onChange={(e) => setTo(e.target.value)} /></Lbl>
@@ -529,44 +583,76 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
             </select>
           </Lbl>
         </div>
-        {!rows.length ? <p className="p-5 text-muted-foreground">{q || from || to ? t.acAgNoMatch : t.tkEmpty}</p> : (
-          <ul className="divide-y divide-border">
-            {rows.map((x) => {
-              const profit = x.total_sell - x.total_buy;
-              return (
-                <li key={x.id} className="grid gap-3 px-5 py-4 text-sm md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] md:items-center">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 font-semibold">
-                      <Ticket className="h-4 w-4 text-secondary" aria-hidden="true" /> {x.customer_name}
-                      <span className="rounded-full bg-secondary/10 px-2 py-0.5 text-xs font-bold text-secondary">{fill(t.tkTicketsN, { n: x.tickets })}</span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {(x.flight_from || x.flight_to) && <><bdi dir="auto">{x.flight_from || "?"} → {x.flight_to || "?"}</bdi> · </>}
-                      {t.tkTravel}: {date(x.travel_date)} · {t.tkBought}: {date(x.purchase_date)}
-                      {x.customer_phone && <> · <bdi dir="ltr">{x.customer_phone}</bdi></>}
-                    </p>
-                    {(x.agency_id || x.agency) && (
-                      <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{t.tkAgency}: {accounts?.agencies.find((a) => a.id === x.agency_id)?.name ?? x.agency}
-                        {billStatus.get(x.id) && <BillStatusBadge status={billStatus.get(x.id)!} />}</p>
-                    )}
-                    {!x.agency_id && x.buy_price > 0 && <p className="text-xs font-semibold text-destructive">{t.tkNoAgencyWarn}</p>}
-                    {x.invoice_id && accounts && <p className="text-xs text-muted-foreground">{fill(t.tkInBooking, { n: accounts.invoices.find((i) => i.id === x.invoice_id)?.number ?? "" })}</p>}
-                  </div>
-                  <dl className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-                    <div><dt className="text-muted-foreground">{t.tkSellShort}</dt><dd><bdi dir="ltr" className="font-semibold">{pkr(x.total_sell)}</bdi></dd><dd className="text-muted-foreground"><bdi dir="ltr">{x.tickets} × {pkr(x.sell_price)}</bdi></dd></div>
-                    <div><dt className="text-muted-foreground">{t.tkBuyShort}</dt><dd><bdi dir="ltr" className="font-semibold">{pkr(x.total_buy)}</bdi></dd><dd className="text-muted-foreground"><bdi dir="ltr">{x.tickets} × {pkr(x.buy_price)}</bdi></dd></div>
-                    <div><dt className="text-muted-foreground">{t.tkProfit}</dt><dd><bdi dir="ltr" className={`font-semibold ${profit < 0 ? "text-destructive" : "text-success"}`}>{pkr(profit)}</bdi></dd></div>
-                  </dl>
-                  <div className="flex flex-wrap items-center gap-1 md:justify-end">
-                    <Button variant="outline" size="sm" onClick={() => setEditing(x)}><Pencil /> {t.pbEdit}</Button>
-                    <ArmedDelete label={t.del} onConfirm={() => void remove(x.id)} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Panel>
+      </PhoneFilters>
+
+      {deleting && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <span>{fill(t.tkDeleteConfirm, { name: deleting.customer_name })}</span>
+          <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { void remove(deleting.id); setDeleting(null); }}>{t.confirmDelete}</Button><Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t.close}</Button></span>
+        </div>
+      )}
+
+      {!rows.length ? <Panel><p className="text-muted-foreground">{q || from || to || chip !== "all" ? t.acAgNoMatch : t.tkEmpty}</p></Panel> : <>
+        {/* Computer: one table */}
+        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-sm md:block">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3 text-start">{t.acCustomer}</th>
+                <th className="px-3 py-3 text-start">{t.tkRoute}</th>
+                <th className="px-3 py-3 text-start">{t.tkTravel}</th>
+                <th className="px-3 py-3 text-end">{t.tkSellShort}</th>
+                <th className="px-3 py-3 text-end">{t.tkBuyShort}</th>
+                <th className="px-3 py-3 text-end">{t.tkProfit}</th>
+                <th className="px-3 py-3 text-start">{t.tkAgency}</th>
+                <th className="px-3 py-3"><span className="sr-only">{t.uiMore}</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((x) => {
+                const profit = x.total_sell - x.total_buy;
+                const st = billStatus.get(x.id);
+                return (
+                  <tr key={x.id} className="align-top hover:bg-muted/30">
+                    <td className="px-4 py-3">
+                      <button type="button" onClick={() => setEditing(x)} className="cursor-pointer text-start font-semibold hover:underline">{x.customer_name}</button>
+                      <span className="block text-xs text-muted-foreground">{fill(t.tkTicketsN, { n: x.tickets })}{x.customer_phone && <> · <bdi dir="ltr">{x.customer_phone}</bdi></>}</span>
+                      {x.invoice_id && accounts && <span className="block text-xs text-muted-foreground">{fill(t.tkInBooking, { n: accounts.invoices.find((i) => i.id === x.invoice_id)?.number ?? "" })}</span>}
+                    </td>
+                    <td className="px-3 py-3"><bdi dir="auto">{x.flight_from || "?"} → {x.flight_to || "?"}</bdi></td>
+                    <td className="whitespace-nowrap px-3 py-3">{date(x.travel_date)}{flyingSoon(x) && <span className="mt-0.5 block text-xs font-bold text-[#8a5a12]">{t.tkSoonLabel}</span>}<span className="block text-xs text-muted-foreground">{t.tkBought}: {date(x.purchase_date)}</span></td>
+                    <td className="whitespace-nowrap px-3 py-3 text-end tabular-nums"><bdi dir="ltr" className="font-semibold">{pkr(x.total_sell)}</bdi><span className="block text-xs text-muted-foreground"><bdi dir="ltr">{x.tickets} × {pkr(x.sell_price)}</bdi></span></td>
+                    <td className="whitespace-nowrap px-3 py-3 text-end tabular-nums"><bdi dir="ltr">{pkr(x.total_buy)}</bdi><span className="block text-xs text-muted-foreground"><bdi dir="ltr">{x.tickets} × {pkr(x.buy_price)}</bdi></span></td>
+                    <td className={`whitespace-nowrap px-3 py-3 text-end font-semibold tabular-nums ${profit < 0 ? "text-destructive" : "text-success"}`}><bdi dir="ltr">{pkr(profit)}</bdi></td>
+                    <td className="px-3 py-3">{agencyName(x) || <span className="text-xs font-semibold text-destructive">{t.tkNoAgencyShort}</span>}{st && <span className="mt-1 block"><BillStatusBadge status={st} /></span>}</td>
+                    <td className="px-3 py-3 text-end"><MoreMenu size="icon" actions={[{ label: t.pbEdit, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing(x) }, { label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setDeleting(x), danger: true }]} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="border-t-2 border-primary font-bold">
+              <tr className="whitespace-nowrap"><td className="px-4 py-3" colSpan={3}>{fill(t.tkShown, { n: sum.n })}</td><td className="px-3 py-3 text-end"><bdi dir="ltr">{pkr(sum.sell)}</bdi></td><td className="px-3 py-3 text-end"><bdi dir="ltr">{pkr(sum.buy)}</bdi></td><td className="px-3 py-3 text-end text-success"><bdi dir="ltr">{pkr(sum.sell - sum.buy)}</bdi></td><td colSpan={2} /></tr>
+            </tfoot>
+          </table>
+        </div>
+        {/* Phone: short cards */}
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm md:hidden">
+          {rows.map((x) => {
+            const profit = x.total_sell - x.total_buy;
+            const st = billStatus.get(x.id);
+            return (
+              <li key={x.id} className="flex items-start gap-3 px-4 py-3 text-sm">
+                <button type="button" onClick={() => setEditing(x)} className="min-w-0 flex-1 cursor-pointer text-start">
+                  <span className="flex flex-wrap items-center gap-2 font-semibold">{x.customer_name}<span className="rounded-full bg-secondary/10 px-2 py-0.5 text-xs font-bold text-secondary">{fill(t.tkTicketsN, { n: x.tickets })}</span></span>
+                  <span className="block text-xs text-muted-foreground"><bdi dir="auto">{x.flight_from || "?"} → {x.flight_to || "?"}</bdi> · {date(x.travel_date)}{flyingSoon(x) && <b className="text-[#8a5a12]"> · {t.tkSoonLabel}</b>}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"><span><bdi dir="ltr" className="font-semibold">{pkr(x.total_sell)}</bdi></span><span className={profit < 0 ? "text-destructive" : "text-success"}>{t.tkProfit} <bdi dir="ltr" className="font-semibold">{pkr(profit)}</bdi></span>{st && <BillStatusBadge status={st} />}</span>
+                </button>
+                <MoreMenu size="icon" actions={[{ label: t.pbEdit, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing(x) }, { label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setDeleting(x), danger: true }]} />
+              </li>
+            );
+          })}
+        </ul>
+      </>}
     </div>
   );
 }

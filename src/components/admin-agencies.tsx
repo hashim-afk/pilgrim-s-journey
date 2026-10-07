@@ -9,7 +9,7 @@ import { agencyLedger, suggestAllocation, totalOwed, type Agency, type AgencyKin
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles } from "@/components/admin-attachments";
 import {
   ArmedDelete, BillStatusBadge, EMAIL_RE, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
-  type Accounts, type AgencyPayment, type Method,
+  money, type Accounts, type AgencyPayment, type Method,
 } from "@/components/admin-accounts";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -79,7 +79,7 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
       </div>
 
       {addingAgency && <AgencyForm onCancel={() => setAddingAgency(false)} onSaved={async (id) => { setAddingAgency(false); await reload(); setView({ kind: "agency", id }); }} />}
-      {paying !== null && <PaymentForm data={data} ledgers={ledgers} agencyId={paying} reload={reload} onDone={() => setPaying(null)} />}
+      {paying !== null && <PaymentForm key={paying || "any"} data={data} ledgers={ledgers} agencyId={paying} reload={reload} onDone={() => setPaying(null)} />}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Stat icon={<Wallet className="h-5 w-5" />} label={t.agWeOwe} value={<Money n={totalOwed(ledgers)} />} strong />
@@ -105,25 +105,39 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
             </select>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={owingOnly} onChange={(e) => setOwingOnly(e.target.checked)} /> {t.agOnlyOwing}</label>
           </div>
-          {!rows.length ? <Panel><p className="text-muted-foreground">{ledgers.length ? t.agNoMatch : t.agNone}</p></Panel> : (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {rows.map((l) => {
-                const open = l.bills.filter((b) => b.balance > 0).length;
-                return (
-                  <button key={l.agency.id} type="button" onClick={() => setView({ kind: "agency", id: l.agency.id })} className="rounded-lg border border-border bg-card p-4 text-start shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-accent hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
-                    <span className="flex items-start justify-between gap-2"><span className="min-w-0 font-semibold"><bdi dir="auto">{l.agency.name}</bdi></span><KindBadge kind={l.agency.kind} /></span>
-                    {l.agency.contact && <span className="block truncate text-xs text-muted-foreground">{l.agency.contact}</span>}
-                    <span className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                      <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={l.owed} className="font-semibold" /></span>
-                      <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={l.paid} className="font-semibold" /></span>
-                      <span><span className="block text-muted-foreground">{l.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(l.balance)} className={`font-bold ${l.balance > 0 ? "text-destructive" : "text-success"}`} /></span>
-                    </span>
-                    {open > 0 && <span className="mt-2 block text-xs font-semibold text-destructive">{fill(t.agOpenBills, { n: open })}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {!rows.length ? <Panel><p className="text-muted-foreground">{ledgers.length ? t.agNoMatch : t.agNone}</p></Panel> : <>
+            {[{ key: "owe", title: t.agToPay, list: rows.filter((l) => l.balance > 0) }, { key: "settled", title: t.agSettled, list: rows.filter((l) => l.balance <= 0) }].filter((g) => g.list.length).map((g) => (
+              <section key={g.key} className="space-y-2">
+                <h3 className="px-1 font-display text-lg">{g.title} <span className="font-sans text-sm text-muted-foreground">({g.list.length})</span></h3>
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {g.list.map((l) => {
+                    const openBills = l.bills.filter((b) => b.balance > 0);
+                    const oldest = openBills.reduce<string | null>((m, b) => (!m || b.bill.bill_date < m ? b.bill.bill_date : m), null);
+                    const days = oldest ? Math.max(0, Math.round((Date.parse(today() + "T00:00:00Z") - Date.parse(oldest + "T00:00:00Z")) / 86_400_000)) : 0;
+                    return (
+                      <div key={l.agency.id} className="flex flex-col rounded-lg border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-accent hover:shadow-md">
+                        <button type="button" onClick={() => setView({ kind: "agency", id: l.agency.id })} className="flex-1 cursor-pointer p-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary">
+                          <span className="flex items-start justify-between gap-2"><span className="min-w-0 font-semibold"><bdi dir="auto">{l.agency.name}</bdi></span><KindBadge kind={l.agency.kind} /></span>
+                          {l.agency.contact && <span className="block truncate text-xs text-muted-foreground">{l.agency.contact}</span>}
+                          <span className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                            <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={l.owed} className="font-semibold" /></span>
+                            <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={l.paid} className="font-semibold" /></span>
+                            <span><span className="block text-muted-foreground">{l.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(l.balance)} className={`font-bold ${l.balance > 0 ? "text-destructive" : "text-success"}`} /></span>
+                          </span>
+                          {openBills.length > 0 && <span className={`mt-2 block text-xs font-semibold ${days >= 14 ? "text-destructive" : "text-muted-foreground"}`}>{fill(t.agOpenBills, { n: openBills.length })} · {fill(t.agOldestDays, { n: days })}</span>}
+                        </button>
+                        {l.balance > 0 && (
+                          <div className="border-t border-border p-3">
+                            <Button variant="gold" size="sm" className="w-full" onClick={() => { setAddingAgency(false); setPaying(l.agency.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}><HandCoins /> {fill(t.agPayNamed, { amount: money(l.balance) })}</Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </>}
         </>
       )}
     </div>

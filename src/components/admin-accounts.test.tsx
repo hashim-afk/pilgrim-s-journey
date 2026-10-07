@@ -66,7 +66,7 @@ describe("admin accounts", () => {
 
   it("filters invoices that still owe money", () => {
     wrap(<InvoicesTab data={data} reload={async () => {}} prefill={null} clearPrefill={() => {}} ctx={ctx} />);
-    fireEvent.change(screen.getByLabelText(adminDicts.en.filterLabel), { target: { value: "owing" } });
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(adminDicts.en.acChipCollect) }));
     expect(screen.queryByText("Sara Ahmed")).toBeNull();
     expect(screen.getByText("Ali Khan")).toBeTruthy();
   });
@@ -109,6 +109,20 @@ describe("admin accounts", () => {
     fireEvent.click(screen.getByText(adminDicts.en.acAgClear));
     fireEvent.change(screen.getByLabelText(adminDicts.en.acAgSort), { target: { value: "amountAsc" } });
     expect(screen.getAllByText(/KH-PV-2026-000/).map((n) => n.textContent)).toEqual(["KH-PV-2026-0002", "KH-PV-2026-0001"]);
+  });
+
+  it("shows paid invoices as paid in full and groups invoices by month", () => {
+    wrap(<InvoicesTab data={data} reload={async () => {}} prefill={null} clearPrefill={() => {}} ctx={ctx} />);
+    expect(screen.getAllByText(adminDicts.en.acPaidInFull)).toHaveLength(1); // Sara Ahmed
+    expect(screen.getByText(new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }))).toBeTruthy();
+  });
+
+  it("opens an invoice on a summary, with the form behind Edit details", () => {
+    wrap(<InvoicesTab data={data} reload={async () => {}} prefill={null} clearPrefill={() => {}} ctx={ctx} />);
+    fireEvent.click(screen.getByText("Ali Khan"));
+    expect(screen.queryByDisplayValue("Ali Khan")).toBeNull(); // not editing yet
+    fireEvent.click(screen.getAllByText(adminDicts.en.acEditDetails)[0]!);
+    expect(screen.getByDisplayValue("Ali Khan")).toBeTruthy();
   });
 
   it("works out overdue and due-soon invoices", () => {

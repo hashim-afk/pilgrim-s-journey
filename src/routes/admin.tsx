@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
+  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
   Landmark, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
@@ -18,8 +18,9 @@ import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, 
 import { ProfitReport } from "@/components/admin-reports";
 import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
 import { DemoBanner } from "@/components/admin-demo";
+import { FilterChips, ago, type Chip } from "@/components/admin-ui";
 import { AgencyTab } from "@/components/admin-agencies";
-import { PackageBuilder, TicketsTab, usePackagesData } from "@/components/admin-packages";
+import { PackageBuilder, TicketsTab, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import logo from "@/assets/logo.png";
 
 export const Route = createFileRoute("/admin")({
@@ -163,6 +164,7 @@ function Dashboard({ email }: { email: string }) {
   const [enquiries, setEnquiries] = useState<Enquiry[] | null>(null);
   const { data: accounts, reload: reloadAccounts } = useAccounts();
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
+  const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
   const { data: pkgData, reload: reloadPkg } = usePackagesData();
   // Tickets and approved packages change what we owe agencies, so these screens refresh both.
   const reloadAll = useCallback(async () => { await Promise.all([reloadAccounts(), reloadPkg()]); }, [reloadAccounts, reloadPkg]);
@@ -245,11 +247,12 @@ function Dashboard({ email }: { email: string }) {
       case "overview": body = <Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccounts} ctx={ctx} go={setTab}
         quick={(a) => { if (a === "invoice") { setNewInvoiceSignal((n) => n + 1); setTab("invoices"); } else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} />; break;
       case "enquiries": body = <Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
+        onQuote={(e) => { setQuotePrefill({ customer_name: e.name, customer_phone: e.phone, travellers: e.travellers && e.travellers > 0 ? e.travellers : 1, title: [e.package && e.package !== "Not sure yet" ? e.package : "", e.preferred_month ?? ""].filter(Boolean).join(" – "), key: Date.now() }); setTab("builder"); }}
         onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${e.preferred_month})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} />; break;
       case "invoices": body = <InvoicesTab data={accounts} reload={reloadAll} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} newSignal={newInvoiceSignal} />; break;
       case "agency": body = <AgencyTab data={accounts} reload={reloadAll} addSignal={addAgencySignal} />; break;
       case "reports": body = <ProfitReport data={accounts} />; break;
-      case "builder": body = <PackageBuilder data={pkgData} accounts={accounts} reload={reloadAll} onOpenAgency={() => setTab("agency")} onInvoice={(q) => { setPrefill({ enquiry_id: null, customer_name: q.customer_name, customer_phone: q.customer_phone, description: q.description, qty: q.qty, unit_price: q.unit_price }); setTab("invoices"); }} />; break;
+      case "builder": body = <PackageBuilder data={pkgData} accounts={accounts} prefill={quotePrefill} reload={reloadAll} onOpenAgency={() => setTab("agency")} onInvoice={(q) => { setPrefill({ enquiry_id: null, customer_name: q.customer_name, customer_phone: q.customer_phone, description: q.description, qty: q.qty, unit_price: q.unit_price }); setTab("invoices"); }} />; break;
       case "tickets": body = <TicketsTab data={pkgData} accounts={accounts} reload={reloadAll} />; break;
       case "packages": body = <PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} />; break;
       case "departures": body = <DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} />; break;
@@ -426,9 +429,14 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
 /* ------------------------------------------------------------------ */
 /* Enquiries (2. ready-made WhatsApp replies)                          */
 /* ------------------------------------------------------------------ */
-function Enquiries({ rows, setRows, reload, packages, onInvoice }: { rows: Enquiry[] | null; setRows: (fn: (r: Enquiry[] | null) => Enquiry[] | null) => void; reload: () => Promise<void>; packages: SiteContent["packages"]; onInvoice: (e: Enquiry) => void }) {
+type EnquiryFilter = "open" | "new" | "contacted" | "booked" | "closed" | "all";
+const STATUS_DOT: Record<string, string> = { new: "bg-accent", contacted: "bg-secondary", booked: "bg-success", closed: "bg-muted-foreground/40" };
+
+function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { rows: Enquiry[] | null; setRows: (fn: (r: Enquiry[] | null) => Enquiry[] | null) => void; reload: () => Promise<void>; packages: SiteContent["packages"]; onInvoice: (e: Enquiry) => void; onQuote: (e: Enquiry) => void }) {
   const { t, lang } = useAdminI18n();
-  const [filter, setFilter] = useState<string>("open");
+  const [filter, setFilter] = useState<EnquiryFilter>("open");
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
 
   async function update(id: string, patch: Partial<Enquiry>) {
     const { error } = await getSupabase().from("enquiries").update(patch).eq("id", id);
@@ -443,47 +451,97 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice }: { rows: Enqui
   }
 
   if (!rows) return <p className="text-muted-foreground">{t.loading}</p>;
-  const visible = rows.filter((r) => filter === "all" || (filter === "open" ? r.status === "new" || r.status === "contacted" : r.status === filter));
-  const counts = Object.fromEntries(ENQUIRY_STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]));
+  const counts = Object.fromEntries(ENQUIRY_STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length])) as Record<string, number>;
   const statusLabel = (s: string) => t[`st_${s}` as keyof AdminDict] ?? s;
+  const q = query.trim().toLowerCase();
+  const visible = rows
+    .filter((r) => filter === "all" || (filter === "open" ? r.status === "new" || r.status === "contacted" : r.status === filter))
+    .filter((r) => !q || [r.name, r.phone, r.package ?? "", r.message ?? "", r.preferred_month ?? ""].some((v) => v.toLowerCase().includes(q)));
+  const chips: Array<Chip<EnquiryFilter>> = [
+    { value: "open", label: t.filterOpenShort, count: (counts["new"] ?? 0) + (counts["contacted"] ?? 0), tone: "gold" },
+    { value: "new", label: statusLabel("new"), count: counts["new"] ?? 0, tone: "gold" },
+    { value: "contacted", label: statusLabel("contacted"), count: counts["contacted"] ?? 0 },
+    { value: "booked", label: statusLabel("booked"), count: counts["booked"] ?? 0, tone: "green" },
+    { value: "closed", label: statusLabel("closed"), count: counts["closed"] ?? 0 },
+    { value: "all", label: t.filterAll, count: rows.length },
+  ];
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="font-display text-2xl">{t.enqTitle}</h2><p className="text-sm text-muted-foreground">{t.enqHelp} {fill(t.enqCounts, { new: counts["new"] ?? 0, contacted: counts["contacted"] ?? 0, booked: counts["booked"] ?? 0 })}</p></div>
-        <div className="flex items-center gap-2">
-          <select aria-label={t.filterLabel} className="field h-10 py-0" value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="open">{t.filterOpen}</option><option value="all">{t.filterAll}</option>
-            {ENQUIRY_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
-          </select>
-          <Button variant="outline" size="sm" onClick={() => void reload()}><RefreshCw /> {t.refresh}</Button>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.enqTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p></div>
+        <Button variant="outline" onClick={() => void reload()}><RefreshCw /> {t.refresh}</Button>
+      </div>
+      <FilterChips chips={chips} value={filter} onChange={(v) => { setFilter(v); setOpenId(null); }} label={t.filterLabel} />
+      <input type="search" dir="auto" className="field h-11" placeholder={t.enqSearch} aria-label={t.enqSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
+
+      {!visible.length ? <Card><p className="text-muted-foreground">{q ? t.enqNoMatch : t.enqEmpty}</p></Card> : (
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          {visible.map((r) => {
+            const open = openId === r.id;
+            const facts = [r.package && r.package !== "Not sure yet" ? r.package : null, r.travellers ? fill(t.enqPeople, { n: r.travellers }) : null, r.preferred_month].filter(Boolean).join(" · ");
+            return (
+              <li key={r.id} className={open ? "bg-muted/30" : ""}>
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[r.status] ?? "bg-muted"}`} aria-hidden="true" />
+                  <button type="button" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open} className="min-w-0 flex-1 cursor-pointer text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <span className={`truncate ${r.status === "new" ? "font-bold" : "font-semibold"}`}><bdi dir="auto">{r.name}</bdi></span>
+                      <span className="text-xs text-muted-foreground">{ago(r.created_at, lang)}{r.language === "ur" ? ` · ${t.sentInUrdu}` : ""}</span>
+                    </span>
+                    <span className="block truncate text-sm text-muted-foreground">{facts || t.enqNoDetails}{r.message ? ` — ${r.message}` : ""}</span>
+                  </button>
+                  <span className="hidden shrink-0 rounded-full border border-border px-2.5 py-0.5 text-xs font-bold text-muted-foreground sm:inline">{statusLabel(r.status)}</span>
+                  {r.phone && <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0" aria-label={fill(t.enqCall, { name: r.name })}><a href={`tel:${r.phone.replace(/[^+0-9]/g, "")}`}><Phone /></a></Button>}
+                  <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+                </div>
+                {open && <EnquiryDetail r={r} packages={packages} statusLabel={statusLabel} update={update} remove={remove} onInvoice={onInvoice} onQuote={onQuote} />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, onQuote }: {
+  r: Enquiry; packages: SiteContent["packages"]; statusLabel: (s: string) => string; update: (id: string, p: Partial<Enquiry>) => Promise<void>; remove: (id: string) => Promise<void>;
+  onInvoice: (e: Enquiry) => void; onQuote: (e: Enquiry) => void;
+}) {
+  const { t, lang } = useAdminI18n();
+  const [replying, setReplying] = useState(false);
+  return (
+    <div className="space-y-4 border-t border-border px-4 pb-4 pt-3 sm:ps-10">
+      <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
+        <div><dt className="text-xs text-muted-foreground">{t.acPhone}</dt><dd><bdi dir="ltr">{r.phone || "—"}</bdi></dd></div>
+        <div><dt className="text-xs text-muted-foreground">{t.package}</dt><dd>{r.package || "—"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{t.travellers}</dt><dd>{r.travellers ?? "—"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{t.month}</dt><dd>{r.preferred_month || "—"}</dd></div>
+      </dl>
+      {r.message && <p className="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm" dir="auto">{r.message}</p>}
+      <p className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB")}</p>
+
+      <div>
+        <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.statusLabel}</p>
+        <div role="group" aria-label={t.statusLabel} className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-background p-1">
+          {ENQUIRY_STATUSES.map((s) => (
+            <button key={s} type="button" aria-pressed={r.status === s} onClick={() => void update(r.id, { status: s })}
+              className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${r.status === s ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+              <span className={`h-2 w-2 rounded-full ${STATUS_DOT[s]}`} aria-hidden="true" />{statusLabel(s)}
+            </button>
+          ))}
         </div>
       </div>
-      {!visible.length ? <Card><p className="text-muted-foreground">{t.enqEmpty}</p></Card> : visible.map((r) => (
-        <Card key={r.id} className={r.status === "new" ? "border-accent" : ""}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="font-semibold">{r.name} <span className="font-normal text-muted-foreground">· <bdi dir="ltr">{r.phone}</bdi></span></p>
-              <p className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB")}{r.language === "ur" ? ` · ${t.sentInUrdu}` : ""}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select aria-label={t.statusLabel} className="field h-9 w-auto py-0 text-sm" value={r.status} onChange={(e) => void update(r.id, { status: e.target.value })}>
-                {ENQUIRY_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
-              </select>
-              <Button variant="outline" size="sm" onClick={() => onInvoice(r)}><FileText /> {t.acFromEnquiry}</Button>
-              <ConfirmDelete onConfirm={() => void remove(r.id)} />
-            </div>
-          </div>
-          <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
-            <div><dt className="inline text-muted-foreground">{t.package}: </dt><dd className="inline">{r.package || "—"}</dd></div>
-            <div><dt className="inline text-muted-foreground">{t.travellers}: </dt><dd className="inline">{r.travellers ?? "—"}</dd></div>
-            <div><dt className="inline text-muted-foreground">{t.month}: </dt><dd className="inline">{r.preferred_month || "—"}</dd></div>
-          </dl>
-          {r.message && <p className="mt-3 whitespace-pre-wrap rounded-md bg-muted p-3 text-sm" dir="auto">{r.message}</p>}
-          <ReplyBar enquiry={r} packages={packages} onSent={() => { if (r.status === "new") void update(r.id, { status: "contacted" }); }} />
-          <NoteField initial={r.admin_note ?? ""} onSave={(admin_note) => update(r.id, { admin_note: admin_note || null })} />
-        </Card>
-      ))}
+
+      <div className="flex flex-wrap gap-2">
+        {r.phone && <Button variant="whatsapp" onClick={() => setReplying((v) => !v)} aria-expanded={replying}><MessageCircle /> {t.enqReply}</Button>}
+        <Button variant="gold" onClick={() => onQuote(r)}><Calculator /> {t.enqMakeQuote}</Button>
+        <Button variant="outline" onClick={() => onInvoice(r)}><FileText /> {t.acFromEnquiry}</Button>
+        <ConfirmDelete onConfirm={() => void remove(r.id)} />
+      </div>
+      {replying && <ReplyBar enquiry={r} packages={packages} onSent={() => { if (r.status === "new") void update(r.id, { status: "contacted" }); }} />}
+      <NoteField initial={r.admin_note ?? ""} onSave={(admin_note) => update(r.id, { admin_note: admin_note || null })} />
     </div>
   );
 }
@@ -495,7 +553,7 @@ function ReplyBar({ enquiry, packages, onSent }: { enquiry: Enquiry; packages: S
   const text = buildReply(kind, replyLang, enquiry, packages);
 
   return (
-    <div className="mt-4 rounded-md border border-border bg-muted/50 p-3">
+    <div className="rounded-md border border-border bg-muted/50 p-3">
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-48 flex-1 gap-1 text-xs font-semibold">{t.replyTemplate}
           <select className="field h-9 py-0 text-sm font-normal" value={kind} onChange={(e) => setKind(e.target.value as ReplyKind)}>
@@ -518,7 +576,7 @@ function NoteField({ initial, onSave }: { initial: string; onSave: (v: string) =
   const { t } = useAdminI18n();
   const [v, setV] = useState(initial);
   return (
-    <div className="mt-3 flex gap-2">
+    <div className="flex gap-2">
       <input aria-label={t.notePh} dir="auto" className="field h-9 py-0 text-sm" placeholder={t.notePh} value={v} onChange={(e) => setV(e.target.value)} />
       <Button variant="outline" size="sm" disabled={v === initial} onClick={() => void onSave(v.trim())}>{t.saveNote}</Button>
     </div>
@@ -541,14 +599,31 @@ function ConfirmDelete({ onConfirm, label }: { onConfirm: () => void; label?: st
 function PackagesEditor({ value, note, onSave }: EditorProps<SiteContent["packages"]>) {
   const { t } = useAdminI18n();
   const [items, setItems] = useDraft(value);
+  const [open, setOpen] = useState<number | null>(null);
   const set = (i: number, patch: Patch<SiteContent["packages"][number]>) => setItems(items.map((p, j) => (j === i ? applyPatch(p, patch) : p)));
 
   return (
     <EditorFrame contentKey="packages" title={t.pkTitle} help={t.pkHelp} note={note} dirty={items !== value} onSave={() => onSave(items)} onReset={() => setItems(value)}
       onRestore={(v) => setItems(Array.isArray(v) ? (v as SiteContent["packages"]) : items)}>
-      {items.map((p, i) => (
+      <div className={open === null ? "grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "space-y-4"}>
+      {items.map((p, i) => open !== i ? (open === null && (
+        <Card key={p.id} className={`flex flex-col ${p.featured ? "border-accent" : ""}`}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0"><h3 className="font-display text-xl">{p.name.en || p.id}</h3><p dir="rtl" className="font-urdu text-sm text-muted-foreground">{p.name.ur}</p></div>
+            {p.badge?.en && <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-foreground">{p.badge.en}</span>}
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">{p.duration.en}</p>
+          <p className={`mt-1 text-lg font-bold ${/enquiry/i.test(p.price.en) || !p.price.en.trim() ? "text-[#8a5a12]" : ""}`}>{p.price.en || "—"}</p>
+          {(/enquiry/i.test(p.price.en) || !p.price.en.trim()) && <p className="text-xs text-[#8a5a12]">{t.pkNoPrice}</p>}
+          <ul className="mt-3 flex-1 space-y-1 text-sm">{p.features.filter((f) => f.en).map((f, k) => <li key={k} className="flex gap-2"><CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />{f.en}</li>)}</ul>
+          <Button variant="outline" className="mt-4" onClick={() => setOpen(i)}><Pencil /> {t.pbEdit}</Button>
+        </Card>
+      )) : (
         <Card key={p.id}>
-          <h3 className="font-display text-xl">{p.name.en || p.id}</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-xl">{p.name.en || p.id}</h3>
+            <Button variant="outline" size="sm" onClick={() => setOpen(null)}><ChevronUp /> {t.pkDoneEditing}</Button>
+          </div>
           <div className="mt-4 grid gap-4">
             <Bilingual label={t.fName} value={p.name} onChange={(name) => set(i, { name })} />
             <Bilingual label={t.fDuration} value={p.duration} onChange={(duration) => set(i, { duration })} />
@@ -562,6 +637,7 @@ function PackagesEditor({ value, note, onSave }: EditorProps<SiteContent["packag
           </div>
         </Card>
       ))}
+      </div>
     </EditorFrame>
   );
 }
@@ -584,22 +660,39 @@ const blankDeparture = (): Departure => ({
 function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
   const { t, lang } = useAdminI18n();
   const [items, setItems] = useDraft(value);
+  const [open, setOpen] = useState<number | null>(null);
   const set = (i: number, patch: Patch<Departure>) => setItems(items.map((d, j) => (j === i ? applyPatch(d, patch) : d)));
-  const move = (i: number, by: number) => { const j = i + by; if (j < 0 || j >= items.length) return; const next = [...items]; [next[i], next[j]] = [next[j]!, next[i]!]; setItems(next); };
+  const move = (i: number, by: number) => { const j = i + by; if (j < 0 || j >= items.length) return; const next = [...items]; [next[i], next[j]] = [next[j]!, next[i]!]; setItems(next); if (open === i) setOpen(j); };
+  const statusTone: Record<DepartureStatus, string> = { "Booking open": "bg-success/12 text-success border-success/30", "Few seats left": "bg-accent/20 text-[#8a5a12] border-accent/50", Full: "bg-destructive/10 text-destructive border-destructive/30", "Dates to be announced": "bg-muted text-muted-foreground border-border" };
 
   return (
     <EditorFrame contentKey="departures" title={t.depTitle} help={t.depHelp} note={note} dirty={items !== value} onSave={() => onSave(items)} onReset={() => setItems(value)}
       onRestore={(v) => setItems(Array.isArray(v) ? (v as Departure[]) : items)}
-      extra={<Button variant="outline" onClick={() => setItems([...items, blankDeparture()])}><Plus /> {t.addGroup}</Button>}>
+      extra={<Button variant="outline" onClick={() => { setItems([...items, blankDeparture()]); setOpen(items.length); }}><Plus /> {t.addGroup}</Button>}>
       {!items.length && <Card><p className="text-muted-foreground">{t.noGroups}</p></Card>}
-      {items.map((d, i) => (
-        <Card key={i}>
+      {items.map((d, i) => open !== i ? (
+        <div key={i} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
+          <span className="w-6 text-center font-display text-lg text-muted-foreground">{i + 1}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}{i < 3 && <span className="ms-2 rounded-full bg-secondary/10 px-2 py-0.5 text-[11px] font-bold text-secondary">{t.depOnHome}</span>}</span>
+            <span className="block text-sm text-muted-foreground">{d.exactDate || (lang === "ur" ? d.approxMonth.ur || d.approxMonth.en : d.approxMonth.en) || "—"}{typeof d.seatsLeft === "number" ? ` · ${fill(t.ovSeats, { n: d.seatsLeft })}` : ""}{d.durations.length ? ` · ${d.durations.join(" / ")} ${t.depDays}` : ""}</span>
+          </span>
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusTone[d.status]}`}>{t[STATUSES.find(([st]) => st === d.status)?.[1] ?? "ds_tba"]}</span>
+          <span className="flex gap-1">
+            <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
+            <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
+            <Button variant="outline" size="sm" onClick={() => setOpen(i)}><Pencil /> {t.pbEdit}</Button>
+          </span>
+        </div>
+      ) : (
+        <Card key={i} className="border-accent">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-xl">{i + 1}. {(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}</h3>
             <div className="flex gap-1">
               <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
               <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
-              <ConfirmDelete label={t.remove} onConfirm={() => setItems(items.filter((_, j) => j !== i))} />
+              <ConfirmDelete label={t.remove} onConfirm={() => { setItems(items.filter((_, j) => j !== i)); setOpen(null); }} />
+              <Button variant="outline" size="sm" onClick={() => setOpen(null)}><ChevronUp /> {t.pkDoneEditing}</Button>
             </div>
           </div>
           <div className="mt-4 grid gap-4">
@@ -639,6 +732,7 @@ function EstimatorEditor({ value, note, onSave }: EditorProps<SiteContent["estim
   return (
     <EditorFrame contentKey="estimator" title={t.estTitle} help={t.estHelp} note={note} dirty={est !== value} onSave={() => onSave(est)} onReset={() => setEst(value)}
       onRestore={(v) => setEst({ ...value, ...(v as object) } as SiteContent["estimator"])}>
+      <EstimatorExample est={est} />
       <Card><h3 className="font-display text-xl">{fill(t.estBase, { cur: est.currency })}</h3><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("baseRates", "standard", t.estStandard)}{num("baseRates", "extended", t.estExtended)}{num("baseRates", "family", t.estFamily)}
       </div></Card>
@@ -659,6 +753,37 @@ function EstimatorEditor({ value, note, onSave }: EditorProps<SiteContent["estim
   );
 }
 
+function EstimatorExample({ est }: { est: SiteContent["estimator"] }) {
+  const { t } = useAdminI18n();
+  const [pkg, setPkg] = useState<"standard" | "extended" | "family">("extended");
+  const [hotel, setHotel] = useState<"close" | "walking" | "shuttle">("close");
+  const [room, setRoom] = useState<"double" | "triple" | "quad">("double");
+  const [season, setSeason] = useState<"normal" | "ramadan" | "winter">("normal");
+  const factors = [est.baseRates?.[pkg], est.hotelMultiplier?.[hotel], est.roomMultiplier?.[room], est.seasonMultiplier?.[season]];
+  const per = factors.every((f) => typeof f === "number" && f > 0) ? (factors as number[]).reduce((a, b) => a * b, 1) : null;
+  const spread = typeof est.rangeSpread === "number" ? est.rangeSpread : 0.08;
+  const fmt = (n: number) => `${est.currency} ${(Math.round(n / 1000) * 1000).toLocaleString("en-IN")}`;
+  const sel = <T extends string>(label: string, v: T, set: (x: T) => void, opts: Array<[T, string]>) => (
+    <Field label={label}><select className="field" value={v} onChange={(e) => set(e.target.value as T)}>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+  );
+  return (
+    <Card className="border-secondary/40 bg-secondary/5">
+      <h3 className="font-display text-xl">{t.estExample}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{t.estExampleHelp}</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {sel(t.estPkg, pkg, setPkg, [["standard", t.estStandard], ["extended", t.estExtended], ["family", t.estFamily]])}
+        {sel(t.estHotel, hotel, setHotel, [["close", t.estClose], ["walking", t.estWalking], ["shuttle", t.estShuttle]])}
+        {sel(t.estRoom, room, setRoom, [["double", t.estDouble], ["triple", t.estTriple], ["quad", t.estQuad]])}
+        {sel(t.estSeason, season, setSeason, [["normal", t.estNormal], ["ramadan", t.estRamadan], ["winter", t.estWinter]])}
+      </div>
+      <div className="mt-4 rounded-lg bg-card p-4">
+        {per ? <><p className="text-sm text-muted-foreground">{t.estVisitorSees}</p><p className="text-2xl font-extrabold tabular-nums"><bdi dir="ltr">{fmt(per * (1 - spread))} – {fmt(per * (1 + spread))}</bdi></p><p className="text-xs text-muted-foreground">{t.estPerPerson}</p></>
+          : <p className="font-semibold text-[#8a5a12]">{t.estVisitorQuote}</p>}
+      </div>
+    </Card>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Payment                                                             */
 /* ------------------------------------------------------------------ */
@@ -670,6 +795,7 @@ function PaymentEditor({ value, note, onSave }: EditorProps<SiteContent["payment
   return (
     <EditorFrame contentKey="payment" title={t.payTitle} help={t.payHelp} note={note} dirty={pay !== value} onSave={() => onSave(pay)} onReset={() => setPay(value)}
       onRestore={(v) => setPay({ ...value, ...(v as object) } as SiteContent["payment"])}>
+      {!PAYMENT_FIELDS.some((k) => String(pay[k] ?? "").trim()) && <p role="status" className="rounded-lg border border-accent/60 bg-accent/10 p-4 text-sm"><b>{t.payEmptyTitle}</b> {t.payEmptyHelp}</p>}
       <Card><div className="grid gap-4 sm:grid-cols-2">
         {PAYMENT_FIELDS.map((key) => <Field key={key} label={t[key]}><input dir={key === "bankName" || key === "accountTitle" ? "auto" : "ltr"} className="field text-start" value={pay[key]} onChange={(e) => setPay({ ...pay, [key]: e.target.value })} /></Field>)}
       </div></Card>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlarmClock, ArrowLeft, Ban, Banknote, BellRing, Building2, FileText, HandCoins, Mail, MessageCircle, Plus, Printer, Receipt, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
+import { AlarmClock, ArrowLeft, Ban, Banknote, BellRing, Building2, FileText, HandCoins, Mail, MessageCircle, Pencil, Plus, Printer, Receipt, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { buildReceiptHtml, openPrintWindow, receiptMessage, receiptSubject, remi
 import { agencyLedger, totalOwed, type Agency, type AgencyBill, type Allocation } from "@/lib/agency-ledger";
 import { buildProfit } from "@/lib/profit";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attachment } from "@/components/admin-attachments";
+import { FilterChips, MoreMenu, type Chip } from "@/components/admin-ui";
 import logo from "@/assets/logo.png";
 
 /* ------------------------------------------------------------------ */
@@ -296,11 +297,29 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
   }
 
   const q = query.trim().toLowerCase();
-  const rows = data.invoices
-    .map((i) => { const paid = paidFor(i.id, data.payments); return { i, paid, status: statusOf(i, paid), due: dueStateOf(i, paid) }; })
+  const all = data.invoices.map((i) => { const paid = paidFor(i.id, data.payments); return { i, paid, status: statusOf(i, paid), due: dueStateOf(i, paid) }; });
+  const match = (r: (typeof all)[number], f: typeof filter) => f === "all" || (f === "owing" ? r.status === "unpaid" || r.status === "partly" : f === "overdue" || f === "soon" ? r.due === f : r.status === f);
+  const rows = all
     .filter(({ i }) => !q || [i.number, i.customer_name, i.customer_phone, i.group_name].some((v) => v.toLowerCase().includes(q)))
-    .filter(({ status, due }) => filter === "all" || (filter === "owing" ? status === "unpaid" || status === "partly" : filter === "overdue" || filter === "soon" ? due === filter : status === filter));
+    .filter((r) => match(r, filter))
+    .sort((x, y) => (y.i.issue_date + y.i.created_at).localeCompare(x.i.issue_date + x.i.created_at));
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
+  const count = (f: typeof filter) => all.filter((r) => match(r, f)).length;
+  const chips: Array<Chip<typeof filter>> = [
+    { value: "all", label: t.acFilterAll, count: all.length },
+    { value: "owing", label: t.acChipCollect, count: count("owing"), tone: "gold" },
+    { value: "overdue", label: t.acFilterOverdue, count: count("overdue"), tone: "red" },
+    { value: "soon", label: t.acFilterSoon, count: count("soon"), tone: "gold" },
+    { value: "paid", label: t.acSt_paid, count: count("paid"), tone: "green" },
+    { value: "cancelled", label: t.acSt_cancelled, count: count("cancelled") },
+  ];
+  // Group by the month the invoice was issued, newest first.
+  const months: Array<{ key: string; items: typeof rows }> = [];
+  for (const r of rows) {
+    const key = r.i.issue_date.slice(0, 7);
+    const last = months[months.length - 1];
+    if (last && last.key === key) last.items.push(r); else months.push({ key, items: [r] });
+  }
 
   return (
     <div className="space-y-4">
@@ -308,39 +327,39 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
         <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.acInvTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.acInvHelp}</p></div>
         <Button variant="gold" onClick={() => setOpen("new")}><Plus /> {t.acNew}</Button>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <input type="search" dir="auto" className="field h-10 min-w-56 flex-1 py-0" placeholder={t.acSearch} aria-label={t.acSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="field h-10 w-auto py-0" aria-label={t.filterLabel} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-          <option value="all">{t.acFilterAll}</option>
-          <option value="owing">{t.acSt_unpaid} + {t.acSt_partly}</option>
-          <option value="unpaid">{t.acSt_unpaid}</option><option value="partly">{t.acSt_partly}</option>
-          <option value="overdue">{t.acFilterOverdue}</option><option value="soon">{t.acFilterSoon}</option>
-          <option value="paid">{t.acSt_paid}</option><option value="cancelled">{t.acSt_cancelled}</option>
-        </select>
-      </div>
-      {!rows.length ? <Panel><p className="text-muted-foreground">{t.acEmpty}</p></Panel> : (
-        <Panel className="p-0">
-          <ul className="divide-y divide-border">
-            {rows.map(({ i, paid, status, due }) => (
-              <li key={i.id}>
-                <button type="button" onClick={() => setOpen(i.id)} className="grid w-full gap-2 px-5 py-3 text-start hover:bg-muted/60 sm:grid-cols-[1fr_auto] sm:items-center">
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="font-mono text-sm font-bold">{i.number}</bdi><span className="truncate font-semibold">{i.customer_name}</span><StatusBadge status={status} />
-                      {due === "overdue" && <span className="inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold text-destructive-foreground"><AlarmClock className="h-3 w-3" />{t.acFilterOverdue}</span>}
-                      {due === "soon" && <span className="inline-flex items-center gap-1 rounded-full border border-accent/60 px-2 py-0.5 text-[11px] font-bold text-primary"><AlarmClock className="h-3 w-3" />{t.acFilterSoon}</span>}</span>
-                    <span className="block text-xs text-muted-foreground">{new Date(i.issue_date + "T00:00:00").toLocaleDateString(locale)}{i.group_name && <> · {i.group_name}</>}{i.customer_phone && <> · <bdi dir="ltr">{i.customer_phone}</bdi></>}{i.due_date && !i.cancelled && <> · {fill(t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale) })}</>}</span>
-                  </span>
-                  <span className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                    <span><span className="text-muted-foreground">{t.acTotal}: </span><Money n={i.total} className="font-semibold" /></span>
-                    <span><span className="text-muted-foreground">{t.acPaid}: </span><Money n={paid} /></span>
-                    {!i.cancelled && <span><span className="text-muted-foreground">{t.acBalance}: </span><Money n={Math.max(0, i.total - paid)} className={i.total - paid > 0 ? "font-semibold text-destructive" : ""} /></span>}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
+      <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
+      <input type="search" dir="auto" className="field h-11" placeholder={t.acSearch} aria-label={t.acSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
+      {!rows.length ? <Panel><p className="text-muted-foreground">{t.acEmpty}</p></Panel> : months.map((m) => {
+        const sales = m.items.filter((r) => !r.i.cancelled).reduce((sum, r) => sum + r.i.total, 0);
+        return (
+          <section key={m.key} className="space-y-2">
+            <h3 className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+              <span className="font-display text-lg">{new Date(m.key + "-01T00:00:00").toLocaleDateString(locale, { month: "long", year: "numeric" })}</span>
+              <span className="text-sm text-muted-foreground">{fill(t.acMonthSummary, { n: m.items.length })} · <Money n={sales} className="font-semibold text-foreground" /></span>
+            </h3>
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+              {m.items.map(({ i, paid, status, due }) => (
+                <li key={i.id}>
+                  <button type="button" onClick={() => setOpen(i.id)} className="grid w-full cursor-pointer gap-2 px-4 py-3 text-start hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center sm:px-5">
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{i.customer_name}</span><StatusBadge status={status} />
+                        {due === "overdue" && <span className="inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold text-destructive-foreground"><AlarmClock className="h-3 w-3" />{t.acFilterOverdue}</span>}
+                        {due === "soon" && <span className="inline-flex items-center gap-1 rounded-full border border-accent/60 px-2 py-0.5 text-[11px] font-bold text-primary"><AlarmClock className="h-3 w-3" />{t.acFilterSoon}</span>}</span>
+                      <span className="block truncate text-xs text-muted-foreground"><bdi dir="ltr" className="font-mono">{i.number}</bdi> · {new Date(i.issue_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" })}{i.group_name && <> · {i.group_name}</>}{i.due_date && !i.cancelled && status !== "paid" && <> · {fill(t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" }) })}</>}</span>
+                    </span>
+                    <span className="text-sm sm:text-end">
+                      {i.cancelled ? <span className="text-muted-foreground line-through"><Money n={i.total} /></span>
+                        : status === "paid" ? <span className="text-success"><span className="font-semibold">{t.acPaidInFull}</span> · <Money n={i.total} /></span>
+                        : <><Money n={i.total - paid} className="font-bold text-destructive" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(i.total) })}</span>
+                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.round((paid / Math.max(1, i.total)) * 100))}%` }} /></span></>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -359,6 +378,8 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   const [discount, setDiscount] = useState(invoice?.discount ?? 0);
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(!invoice);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const subtotal = sumItems(items);
   const total = Math.max(0, subtotal - discount);
@@ -387,6 +408,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
     if (res.error) { toast.error(fill(t.notSaved, { msg: res.error.message })); return null; }
     await reload();
     toast.success(t.acSaved);
+    setEditing(false);
     const id = String((res.data as { id: string }).id);
     onSaved(id);
     return id;
@@ -418,18 +440,57 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" onClick={onClose}><ArrowLeft className="rtl:-scale-x-100" /> {t.acBack}</Button>
         {invoice && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={dirty} onClick={() => printInvoice(invoice, payments)}><Printer /> {t.acPrint}</Button>
-            {invoice.customer_phone && <Button asChild variant="whatsapp"><a href={whatsappReplyUrl(invoice.customer_phone, waText)} target="_blank" rel="noreferrer"><MessageCircle /> {t.acWhatsApp}</a></Button>}
+          <div className="flex flex-wrap items-center gap-2">
+            {!invoice.cancelled && invoice.total - paid > 0 && <Button variant="navy" onClick={() => { document.getElementById("pay-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => document.getElementById("pay-amount")?.focus(), 350); }}><Plus /> {t.acPayAdd}</Button>}
             {dueStateOf(invoice, paid) && <RemindButton invoice={invoice} paid={paid} ctx={ctx} reload={reload} />}
-            {invoice.cancelled
-              ? <Button variant="outline" onClick={() => void setCancelled(false)}><RotateCcw /> {t.acUncancel}</Button>
-              : <Button variant="outline" onClick={() => void setCancelled(true)}><Ban /> {t.acCancel}</Button>}
-            <ArmedDelete label={t.del} onConfirm={() => void remove()} />
+            <MoreMenu actions={[
+              { label: t.acEditDetails, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing(true), disabled: editing },
+              { label: t.acPrint, icon: <Printer className="h-4 w-4" />, onSelect: () => printInvoice(invoice, payments), disabled: dirty },
+              ...(invoice.customer_phone ? [{ label: t.acWhatsApp, icon: <MessageCircle className="h-4 w-4" />, onSelect: () => { window.open(whatsappReplyUrl(invoice.customer_phone, waText), "_blank", "noopener"); } }] : []),
+              invoice.cancelled
+                ? { label: t.acUncancel, icon: <RotateCcw className="h-4 w-4" />, onSelect: () => void setCancelled(false), separatorBefore: true }
+                : { label: t.acCancel, icon: <Ban className="h-4 w-4" />, onSelect: () => void setCancelled(true), separatorBefore: true },
+              { label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setConfirmingDelete(true), danger: true },
+            ]} />
           </div>
         )}
       </div>
 
+      {confirmingDelete && invoice && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <span>{fill(t.acDeleteConfirm, { n: invoice.number })}</span>
+          <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => void remove()}>{t.confirmDelete}</Button><Button variant="ghost" size="sm" onClick={() => setConfirmingDelete(false)}>{t.close}</Button></span>
+        </div>
+      )}
+
+      {invoice && !editing && (
+        <Panel>
+          <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="font-mono text-sm text-muted-foreground">{invoice.number}</bdi><StatusBadge status={statusOf(invoice, paid)} /></div>
+              <h2 className="mt-1 font-display text-3xl">{invoice.customer_name}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{[invoice.customer_phone && <bdi key="p" dir="ltr">{invoice.customer_phone}</bdi>, invoice.customer_email && <bdi key="e" dir="ltr">{invoice.customer_email}</bdi>, invoice.group_name].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t.acIssue}: {new Date(invoice.issue_date + "T00:00:00").toLocaleDateString(locale)}{invoice.due_date && <> · {t.acDueShort}: {new Date(invoice.due_date + "T00:00:00").toLocaleDateString(locale)}</>}</p>
+              {invoice.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
+              <ul className="mt-4 divide-y divide-border rounded-md border border-border text-sm">
+                {invoice.items.map((it, i) => <li key={i} className="flex justify-between gap-3 px-3 py-2"><span className="min-w-0"><bdi dir="auto">{it.description}</bdi> <span className="text-muted-foreground">× {it.qty}</span></span><Money n={it.qty * it.unit_price} /></li>)}
+                {invoice.discount > 0 && <li className="flex justify-between gap-3 px-3 py-2 text-muted-foreground"><span>{t.acDiscount}</span><span>-<Money n={invoice.discount} /></span></li>}
+              </ul>
+              {invoice.notes && <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground" dir="auto">{invoice.notes}</p>}
+              {invoice.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale) })}</p>}
+              <Button variant="link" className="mt-2 h-auto px-0" onClick={() => setEditing(true)}><Pencil /> {t.acEditDetails}</Button>
+            </div>
+            <div className="space-y-2 self-start rounded-lg bg-muted/60 p-4 text-sm">
+              <div className="flex justify-between gap-4"><span>{t.acTotal}</span><Money n={invoice.total} className="font-semibold" /></div>
+              <div className="flex justify-between gap-4"><span>{t.acPaid}</span><Money n={paid} /></div>
+              <div className="border-t border-border pt-2"><span className="block text-muted-foreground">{t.acBalance}</span><Money n={Math.max(0, invoice.total - paid)} className={`text-2xl font-extrabold ${invoice.total - paid > 0 && !invoice.cancelled ? "text-destructive" : "text-success"}`} /></div>
+              <span className="block h-2 overflow-hidden rounded-full bg-background" aria-hidden="true"><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.round((paid / Math.max(1, invoice.total)) * 100))}%` }} /></span>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {editing && <>
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-2xl">{invoice ? <bdi dir="ltr">{invoice.number}</bdi> : t.acNew}</h2>
@@ -473,6 +534,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
           </div>
         </div>
       </Panel>
+      </>}
 
       {invoice ? (
         <>
@@ -500,10 +562,16 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         </>
       ) : <p className="text-sm text-muted-foreground">{t.acSaveFirst}</p>}
 
-      <div className="sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
-        <span className="me-auto text-sm text-muted-foreground">{dirty ? t.unsaved : t.allSaved}</span>
-        <Button variant="gold" disabled={!dirty || busy} onClick={() => void save()}>{busy ? t.acSaving : t.acSave}</Button>
-      </div>
+      {editing && (
+        <div className="sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
+          <span className="me-auto text-sm text-muted-foreground">{dirty ? t.unsaved : t.allSaved}</span>
+          {invoice && <Button variant="ghost" disabled={busy} onClick={() => {
+            setName(invoice.customer_name); setPhone(invoice.customer_phone); setEmail(invoice.customer_email); setGroup(invoice.group_name);
+            setIssue(invoice.issue_date); setDue(invoice.due_date ?? ""); setItems(invoice.items); setDiscount(invoice.discount); setNotes(invoice.notes); setEditing(false);
+          }}>{t.acStopEditing}</Button>}
+          <Button variant="gold" disabled={!dirty || busy} onClick={() => void save()}>{busy ? t.acSaving : t.acSave}</Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -555,9 +623,9 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale }: { inv
           ))}
         </ul>
       )}
-      <div className="mt-4 grid gap-3 rounded-md border border-dashed border-border p-3 sm:grid-cols-[9rem_10rem_10rem_1fr_auto] sm:items-end">
+      <div id="pay-form" className="mt-4 grid gap-3 rounded-md border border-dashed border-border p-3 sm:grid-cols-[9rem_10rem_10rem_1fr_auto] sm:items-end">
         <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
-        <Lbl label={t.acPayAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
+        <Lbl label={t.acPayAmount}><input id="pay-amount" type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
         <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
         <Lbl label={t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={ref} onChange={(e) => setRef(e.target.value)} /></Lbl>
         <Button variant="navy" disabled={busy} onClick={() => void add()}><Plus /> {t.acPayAdd}</Button>

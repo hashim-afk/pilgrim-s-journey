@@ -164,7 +164,7 @@ export function niceAxis(max: number): { top: number; step: number; unit: number
   return { top: best.top * unit, step: best.step * unit, unit };
 }
 
-function SalesProfit({ data, today }: { data: Accounts; today: string }) {
+export function SalesProfit({ data, today }: { data: Accounts; today: string }) {
   const { t, lang } = useAdminI18n();
   const [view, setView] = useState<"months" | "years">("months");
   const [table, setTable] = useState(false);
