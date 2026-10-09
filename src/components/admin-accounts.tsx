@@ -12,8 +12,9 @@ import { buildReceiptHtml, openPrintWindow, receiptMessage, receiptSubject, remi
 import { agencyLedger, totalOwed, type Agency, type AgencyBill, type Allocation } from "@/lib/agency-ledger";
 import { buildProfit } from "@/lib/profit";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attachment } from "@/components/admin-attachments";
-import { FilterChips, MoreMenu, type Chip } from "@/components/admin-ui";
+import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
 import logo from "@/assets/logo.png";
+import { DATE, DATE_TIME } from "@/lib/admin-format";
 
 /* ------------------------------------------------------------------ */
 /* Types and data                                                      */
@@ -202,7 +203,7 @@ export function MoneyOverview({ data, onOpen, ctx, reload }: { data: Accounts | 
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="font-display text-xl">{t.ovMoney}</h3><p className="text-xs text-muted-foreground">{t.ovMoneyNote}</p></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-xl">{t.ovMoney}</h2><p className="text-xs text-muted-foreground">{t.ovMoneyNote}</p></div>
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
         {card(<FileText className="h-5 w-5" />, t.ovSalesMonth, salesMonth, () => onOpen("invoices"))}
         {card(<TrendingUp className="h-5 w-5" />, t.ovSalesYear, salesYear, () => onOpen("invoices"))}
@@ -226,7 +227,7 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
   return (
     <div className="rounded-lg border border-border bg-card p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-display text-xl"><BellRing className="h-5 w-5 text-accent" /> {t.acRemTitle}</h3>
+        <h2 className="flex items-center gap-2 font-display text-xl"><BellRing className="h-5 w-5 text-accent" /> {t.acRemTitle}</h2>
         <Button variant="link" size="sm" onClick={onOpen}>{t.acRemViewAll}</Button>
       </div>
       {!rows.length ? <p className="mt-2 text-sm text-muted-foreground">{t.acRemNone}</p> : (
@@ -236,8 +237,8 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
               <span className="min-w-0">
                 <span className="block font-semibold">{i.customer_name} <bdi dir="ltr" className="font-mono text-xs font-normal text-muted-foreground">{i.number}</bdi></span>
                 <span className={`block text-xs ${due === "overdue" ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
-                  {fill(due === "overdue" ? t.acRemOverdue : t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale) })} · {t.acBalance}: <Money n={i.total - paid} />
-                  {i.last_reminded_at && <> · {fill(t.acRemLast, { when: new Date(i.last_reminded_at).toLocaleDateString(locale) })}</>}
+                  {fill(due === "overdue" ? t.acRemOverdue : t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale, DATE) })} · {t.acBalance}: <Money n={i.total - paid} />
+                  {i.last_reminded_at && <> · {fill(t.acRemLast, { when: new Date(i.last_reminded_at).toLocaleDateString(locale, DATE) })}</>}
                 </span>
               </span>
               <RemindButton invoice={i} paid={paid} ctx={ctx} reload={reload} />
@@ -250,19 +251,12 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
 }
 
 export function RemindButton({ invoice, paid, ctx, reload }: { invoice: Invoice; paid: number; ctx: AccountsCtx; reload: () => Promise<void> }) {
-  const { t, lang } = useAdminI18n();
-  const [msgLang, setMsgLang] = useState<"en" | "ur">(lang);
+  const { t } = useAdminI18n();
   if (!invoice.customer_phone) return <span className="text-xs text-muted-foreground">{t.acRemNoPhone}</span>;
-  const text = reminderMessage({ customer_name: invoice.customer_name, invoice_number: invoice.number, total: invoice.total, paid, due_date: invoice.due_date }, ctx.payment, voucherBusiness(), msgLang);
+  const text = (l: "en" | "ur") => reminderMessage({ customer_name: invoice.customer_name, invoice_number: invoice.number, total: invoice.total, paid, due_date: invoice.due_date }, ctx.payment, voucherBusiness(), l);
   return (
-    <span className="flex items-center gap-1">
-      <select aria-label={t.replyLanguage} className="field h-9 w-auto py-0 text-xs" value={msgLang} onChange={(e) => setMsgLang(e.target.value as "en" | "ur")}>
-        <option value="en">EN</option><option value="ur">اردو</option>
-      </select>
-      <Button asChild variant="whatsapp" size="sm"><a href={whatsappReplyUrl(invoice.customer_phone, text)} target="_blank" rel="noreferrer"
-        onClick={() => { void getSupabase().from("invoices").update({ last_reminded_at: new Date().toISOString() }).eq("id", invoice.id).then(() => reload()); }}>
-        <MessageCircle /> {t.acRemSend}</a></Button>
-    </span>
+    <WhatsAppMenu label={t.acRemSend} link={(l) => whatsappReplyUrl(invoice.customer_phone, text(l))}
+      onSent={() => { void getSupabase().from("invoices").update({ last_reminded_at: new Date().toISOString() }).eq("id", invoice.id).then(() => reload()); }} />
   );
 }
 
@@ -324,7 +318,7 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.acInvTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.acInvHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.acInvTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.acInvHelp}</p></div>
         <Button variant="gold" onClick={() => setOpen("new")}><Plus /> {t.acNew}</Button>
       </div>
       <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
@@ -333,10 +327,10 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
         const sales = m.items.filter((r) => !r.i.cancelled).reduce((sum, r) => sum + r.i.total, 0);
         return (
           <section key={m.key} className="space-y-2">
-            <h3 className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+            <h2 className="flex flex-wrap items-baseline justify-between gap-2 px-1">
               <span className="font-display text-lg">{new Date(m.key + "-01T00:00:00").toLocaleDateString(locale, { month: "long", year: "numeric" })}</span>
               <span className="text-sm text-muted-foreground">{fill(t.acMonthSummary, { n: m.items.length })} · <Money n={sales} className="font-semibold text-foreground" /></span>
-            </h3>
+            </h2>
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
               {m.items.map(({ i, paid, status, due }) => (
                 <li key={i.id}>
@@ -380,6 +374,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(!invoice);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
 
   const subtotal = sumItems(items);
   const total = Math.max(0, subtotal - discount);
@@ -441,7 +436,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         <Button variant="ghost" onClick={onClose}><ArrowLeft className="rtl:-scale-x-100" /> {t.acBack}</Button>
         {invoice && (
           <div className="flex flex-wrap items-center gap-2">
-            {!invoice.cancelled && invoice.total - paid > 0 && <Button variant="navy" onClick={() => { document.getElementById("pay-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => document.getElementById("pay-amount")?.focus(), 350); }}><Plus /> {t.acPayAdd}</Button>}
+            {!invoice.cancelled && invoice.total - paid > 0 && <Button variant="navy" onClick={() => { setPayOpen(true); setTimeout(() => { document.getElementById("pay-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); document.getElementById("pay-amount")?.focus({ preventScroll: true }); }, 50); }}><Plus /> {t.acPayAdd}</Button>}
             {dueStateOf(invoice, paid) && <RemindButton invoice={invoice} paid={paid} ctx={ctx} reload={reload} />}
             <MoreMenu actions={[
               { label: t.acEditDetails, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing(true), disabled: editing },
@@ -468,16 +463,16 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
           <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="font-mono text-sm text-muted-foreground">{invoice.number}</bdi><StatusBadge status={statusOf(invoice, paid)} /></div>
-              <h2 className="mt-1 font-display text-3xl">{invoice.customer_name}</h2>
+              <h1 className="mt-1 font-display text-3xl">{invoice.customer_name}</h1>
               <p className="mt-1 text-sm text-muted-foreground">{[invoice.customer_phone && <bdi key="p" dir="ltr">{invoice.customer_phone}</bdi>, invoice.customer_email && <bdi key="e" dir="ltr">{invoice.customer_email}</bdi>, invoice.group_name].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t.acIssue}: {new Date(invoice.issue_date + "T00:00:00").toLocaleDateString(locale)}{invoice.due_date && <> · {t.acDueShort}: {new Date(invoice.due_date + "T00:00:00").toLocaleDateString(locale)}</>}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t.acIssue}: {new Date(invoice.issue_date + "T00:00:00").toLocaleDateString(locale, DATE)}{invoice.due_date && <> · {t.acDueShort}: {new Date(invoice.due_date + "T00:00:00").toLocaleDateString(locale, DATE)}</>}</p>
               {invoice.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
               <ul className="mt-4 divide-y divide-border rounded-md border border-border text-sm">
                 {invoice.items.map((it, i) => <li key={i} className="flex justify-between gap-3 px-3 py-2"><span className="min-w-0"><bdi dir="auto">{it.description}</bdi> <span className="text-muted-foreground">× {it.qty}</span></span><Money n={it.qty * it.unit_price} /></li>)}
                 {invoice.discount > 0 && <li className="flex justify-between gap-3 px-3 py-2 text-muted-foreground"><span>{t.acDiscount}</span><span>-<Money n={invoice.discount} /></span></li>}
               </ul>
               {invoice.notes && <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground" dir="auto">{invoice.notes}</p>}
-              {invoice.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale) })}</p>}
+              {invoice.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale, DATE_TIME) })}</p>}
               <Button variant="link" className="mt-2 h-auto px-0" onClick={() => setEditing(true)}><Pencil /> {t.acEditDetails}</Button>
             </div>
             <div className="space-y-2 self-start rounded-lg bg-muted/60 p-4 text-sm">
@@ -493,11 +488,11 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       {editing && <>
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-2xl">{invoice ? <bdi dir="ltr">{invoice.number}</bdi> : t.acNew}</h2>
+          <h1 className="font-display text-2xl">{invoice ? <bdi dir="ltr">{invoice.number}</bdi> : t.acNew}</h1>
           {invoice ? <StatusBadge status={statusOf(invoice, paid)} /> : <span className="text-sm text-muted-foreground">{t.acNewNumber}</span>}
         </div>
         {invoice?.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
-        {invoice?.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale) })}</p>}
+        {invoice?.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale, DATE_TIME) })}</p>}
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <Lbl label={t.acCustomer}><input dir="auto" className="field" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
           <Lbl label={t.acPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={phone} onChange={(e) => setPhone(e.target.value)} /></Lbl>
@@ -538,16 +533,16 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
 
       {invoice ? (
         <>
-          <PaymentsPanel invoice={invoice} payments={payments} attachments={data.attachments} reload={reload} locale={locale} />
+          <PaymentsPanel invoice={invoice} payments={payments} attachments={data.attachments} reload={reload} locale={locale} formOpen={payOpen} setFormOpen={setPayOpen} />
           <Panel>
-            <h3 className="font-display text-xl">{t.acAgOnInvoice}</h3>
+            <h2 className="font-display text-xl">{t.acAgOnInvoice}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t.agOnInvoiceHelp}</p>
             {!costs.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agOnInvoiceNone}</p> : (
               <ul className="mt-2 divide-y divide-border text-sm">
                 {costs.map((c) => (
                   <li key={c.key} className="flex flex-wrap justify-between gap-2 py-2">
                     <span className="min-w-0"><strong>{c.agency || "—"}</strong>{c.description && <span className="text-muted-foreground"> · <bdi dir="auto">{c.description}</bdi></span>}</span>
-                    <span className="flex items-center gap-2 text-muted-foreground">{new Date(c.date + "T00:00:00").toLocaleDateString(locale)} · <Money n={c.amount} className="font-semibold text-foreground" />{c.status && <BillStatusBadge status={c.status} />}</span>
+                    <span className="flex items-center gap-2 text-muted-foreground">{new Date(c.date + "T00:00:00").toLocaleDateString(locale, DATE)} · <Money n={c.amount} className="font-semibold text-foreground" />{c.status && <BillStatusBadge status={c.status} />}</span>
                   </li>
                 ))}
               </ul>
@@ -555,7 +550,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
             <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-border pt-3 text-sm font-semibold"><span>{t.acAgLeft}</span><Money n={invoice.total - agencyTotal} /></div>
           </Panel>
           <Panel>
-            <h3 className="font-display text-xl">{t.acDocs}</h3>
+            <h2 className="font-display text-xl">{t.acDocs}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t.acDocsHelp}</p>
             <Attachments owner={{ invoice_id: invoice.id }} all={data.attachments} reload={reload} />
           </Panel>
@@ -576,7 +571,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   );
 }
 
-function PaymentsPanel({ invoice, payments, attachments, reload, locale }: { invoice: Invoice; payments: InvoicePayment[]; attachments: Attachment[]; reload: () => Promise<void>; locale: string }) {
+function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpen, setFormOpen }: { invoice: Invoice; payments: InvoicePayment[]; attachments: Attachment[]; reload: () => Promise<void>; locale: string; formOpen: boolean; setFormOpen: (v: boolean) => void }) {
   const { t } = useAdminI18n();
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("");
@@ -591,10 +586,11 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale }: { inv
     const { error } = await getSupabase().from("invoice_payments").insert({ invoice_id: invoice.id, paid_on: date || today(), amount: n, method, reference: ref.trim() });
     setBusy(false);
     if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return; }
-    setAmount(""); setRef("");
+    setAmount(""); setRef(""); setFormOpen(false);
     await reload();
     toast.success(t.acPayAdded);
   }
+  const balanceLeft = Math.max(0, Math.round((invoice.total - payments.reduce((x, p) => x + p.amount, 0)) * 100) / 100);
   async function remove(id: string) {
     await removeStoredFiles(attachmentsFor(attachments, { invoice_payment_id: id }));
     const { error } = await getSupabase().from("invoice_payments").delete().eq("id", id);
@@ -604,32 +600,34 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale }: { inv
 
   return (
     <Panel>
-      <h3 className="font-display text-xl">{t.acPayments}</h3>
+      <h2 className="font-display text-xl">{t.acPayments}</h2>
       {!!payments.length && <p className="mt-1 text-sm text-muted-foreground">{t.acReceiptHelp}</p>}
       {!payments.length ? <p className="mt-2 text-sm text-muted-foreground">{t.acPayNone}</p> : (
         <ul className="mt-2 divide-y divide-border text-sm">
           {[...payments].sort((a, b) => (a.paid_on + a.created_at).localeCompare(b.paid_on + b.created_at)).map((p) => (
-            <li key={p.id} className="py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{p.receipt_number}</bdi><ProofBadge count={attachmentsFor(attachments, { invoice_payment_id: p.id }).length} /></span>
-                  <span className="block">{new Date(p.paid_on + "T00:00:00").toLocaleDateString(locale)} · {methodLabel(t, p.method)}{p.reference && <span className="text-muted-foreground"> · <bdi dir="auto">{p.reference}</bdi></span>}</span>
-                </span>
-                <span className="flex items-center gap-2"><Money n={p.amount} className="font-semibold" /><ArmedDelete label={t.del} onConfirm={() => void remove(p.id)} /></span>
-              </div>
-              <ReceiptActions invoice={invoice} payment={p} payments={payments} />
-              <Attachments owner={{ invoice_payment_id: p.id }} all={attachments} reload={reload} compact />
-            </li>
+            <PaymentItem key={p.id} invoice={invoice} payment={p} payments={payments} attachments={attachments} reload={reload} onDelete={() => void remove(p.id)} />
           ))}
         </ul>
       )}
-      <div id="pay-form" className="mt-4 grid gap-3 rounded-md border border-dashed border-border p-3 sm:grid-cols-[9rem_10rem_10rem_1fr_auto] sm:items-end">
-        <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
-        <Lbl label={t.acPayAmount}><input id="pay-amount" type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
-        <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
-        <Lbl label={t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={ref} onChange={(e) => setRef(e.target.value)} /></Lbl>
-        <Button variant="navy" disabled={busy} onClick={() => void add()}><Plus /> {t.acPayAdd}</Button>
-      </div>
+      {formOpen ? (
+        <div id="pay-form" className="mt-4 rounded-md border border-dashed border-border p-3">
+          <div className="grid gap-3 sm:grid-cols-[9rem_10rem_10rem_1fr] sm:items-end">
+            <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
+            <Lbl label={t.acPayAmount}><input id="pay-amount" type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
+            <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
+            <Lbl label={t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={ref} onChange={(e) => setRef(e.target.value)} /></Lbl>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            {balanceLeft > 0 ? <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setAmount(String(balanceLeft))}>{fill(t.acPayFull, { amount: money(balanceLeft) })}</Button> : <span />}
+            <span className="flex gap-2">
+              <Button variant="ghost" onClick={() => setFormOpen(false)}>{t.close}</Button>
+              <Button variant="navy" disabled={busy} onClick={() => void add()}><Plus /> {t.acPayAdd}</Button>
+            </span>
+          </div>
+        </div>
+      ) : !invoice.cancelled && balanceLeft > 0 && (
+        <Button variant="outline" className="mt-4" onClick={() => { setFormOpen(true); setTimeout(() => document.getElementById("pay-amount")?.focus(), 50); }}><Plus /> {t.acPayAdd}</Button>
+      )}
     </Panel>
   );
 }
@@ -642,37 +640,56 @@ function toReceiptData(invoice: Invoice, p: InvoicePayment, payments: InvoicePay
   };
 }
 
-function ReceiptActions({ invoice, payment, payments }: { invoice: Invoice; payment: InvoicePayment; payments: InvoicePayment[] }) {
+/** One payment: amount and details, with everything you can do with its receipt in one menu. */
+function PaymentItem({ invoice, payment: p, payments, attachments, reload, onDelete }: { invoice: Invoice; payment: InvoicePayment; payments: InvoicePayment[]; attachments: Attachment[]; reload: () => Promise<void>; onDelete: () => void }) {
   const { t, lang } = useAdminI18n();
-  const [msgLang, setMsgLang] = useState<"en" | "ur">(lang);
+  const locale = lang === "ur" ? "ur-PK" : "en-GB";
   const [emailing, setEmailing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [to, setTo] = useState(invoice.customer_email);
   const [busy, setBusy] = useState(false);
-  const r = toReceiptData(invoice, payment, payments);
+  const r = toReceiptData(invoice, p, payments);
   const b = voucherBusiness();
+  const wa = (l: "en" | "ur") => () => { window.open(whatsappReplyUrl(invoice.customer_phone, receiptMessage(r, b, l)), "_blank", "noopener"); };
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" onClick={() => { if (!openPrintWindow(buildReceiptHtml(r, b, { forPrint: true }))) toast.error(t.acPopups); }}><Receipt /> {t.acReceipt}</Button>
-      {invoice.customer_phone && (
-        <span className="flex items-center gap-1">
-          <select aria-label={t.replyLanguage} className="field h-9 w-auto py-0 text-xs" value={msgLang} onChange={(e) => setMsgLang(e.target.value as "en" | "ur")}><option value="en">EN</option><option value="ur">اردو</option></select>
-          <Button asChild variant="whatsapp" size="sm"><a href={whatsappReplyUrl(invoice.customer_phone, receiptMessage(r, b, msgLang))} target="_blank" rel="noreferrer"><MessageCircle /> {t.acReceiptWa}</a></Button>
+    <li className="py-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <span className="min-w-0">
+          <Money n={p.amount} className="text-base font-bold" />
+          <span className="block">{new Date(p.paid_on + "T00:00:00").toLocaleDateString(locale, DATE)} · {methodLabel(t, p.method)}{p.reference && <span className="text-muted-foreground"> · <bdi dir="auto">{p.reference}</bdi></span>}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{t.acReceipt} <bdi dir="ltr" className="font-mono">{p.receipt_number}</bdi><ProofBadge count={attachmentsFor(attachments, { invoice_payment_id: p.id }).length} /></span>
         </span>
+        <MoreMenu label={t.acShareReceipt} actions={[
+          { label: t.acPrintReceipt, icon: <Receipt className="h-4 w-4" />, onSelect: () => { if (!openPrintWindow(buildReceiptHtml(r, b, { forPrint: true }))) toast.error(t.acPopups); } },
+          ...(invoice.customer_phone ? [
+            { label: `${t.acReceiptWa} – ${t.uiMsgEnglish}`, icon: <MessageCircle className="h-4 w-4" />, onSelect: wa("en") },
+            { label: `${t.acReceiptWa} – ${t.uiMsgUrdu}`, icon: <MessageCircle className="h-4 w-4" />, onSelect: wa("ur") },
+          ] : []),
+          { label: t.acReceiptEmail, icon: <Mail className="h-4 w-4" />, onSelect: () => setEmailing(true) },
+          { label: t.acDeletePayment, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setDeleting(true), danger: true, separatorBefore: true },
+        ]} />
+      </div>
+      {deleting && (
+        <div role="alert" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3">
+          <span>{fill(t.acDeletePayConfirm, { amount: money(p.amount), n: p.receipt_number })}</span>
+          <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { setDeleting(false); onDelete(); }}><Trash2 /> {t.acDeletePayment}</Button><Button variant="outline" size="sm" onClick={() => setDeleting(false)}>{t.close}</Button></span>
+        </div>
       )}
-      {!emailing ? <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setEmailing(true)}><Mail /> {t.acReceiptEmail}</Button> : (
-        <span className="flex flex-wrap items-center gap-1">
-          <input type="email" dir="ltr" aria-label={t.acEmailTo} placeholder={t.acEmailTo} className="field h-9 w-56 py-0 text-start" value={to} onChange={(e) => setTo(e.target.value)} />
-          <Button variant="navy" size="sm" className="h-9" disabled={busy} onClick={async () => {
+      {emailing && (
+        <span className="mt-2 flex flex-wrap items-center gap-2">
+          <input type="email" dir="ltr" aria-label={t.acEmailTo} placeholder={t.acEmailTo} className="field h-10 w-64 py-0 text-start" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Button variant="navy" size="sm" className="h-10" disabled={busy} onClick={async () => {
             if (!EMAIL_RE.test(to.trim())) { toast.error(t.acEmailBad); return; }
             setBusy(true);
             const ok = await sendEmail({ to: to.trim(), subject: receiptSubject(r, b), html: buildReceiptHtml(r, b), text: receiptMessage(r, b, "en"), filename: `${r.receipt_number}.html` }, t);
             setBusy(false);
             if (ok) setEmailing(false);
           }}><Mail /> {busy ? t.acSending : t.acSend}</Button>
-          <Button variant="ghost" size="sm" className="h-9" aria-label={t.close} onClick={() => setEmailing(false)}><X /></Button>
+          <Button variant="ghost" size="sm" className="h-10" aria-label={t.close} onClick={() => setEmailing(false)}><X /></Button>
         </span>
       )}
-    </div>
+      <Attachments owner={{ invoice_payment_id: p.id }} all={attachments} reload={reload} compact />
+    </li>
   );
 }
 

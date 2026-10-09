@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, MessageCircle, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAdminI18n } from "@/lib/admin-i18n";
@@ -69,4 +69,24 @@ export function ago(iso: string, lang: "en" | "ur", now = Date.now()): string {
   const days = Math.round(hrs / 24);
   if (days < 30) return rtf.format(-days, "day");
   return rtf.format(-Math.round(days / 30), "month");
+}
+
+/**
+ * One WhatsApp button that asks which language to write in, instead of a separate "EN" box next to it.
+ * `link(lang)` builds the wa.me link for that language.
+ */
+export function WhatsAppMenu({ label, link, onSent, size = "sm", className = "" }: { label: string; link: (lang: "en" | "ur") => string; onSent?: (() => void) | undefined; size?: "sm" | "default"; className?: string }) {
+  const { t } = useAdminI18n();
+  const send = (l: "en" | "ur") => { window.open(link(l), "_blank", "noopener"); onSent?.(); };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="whatsapp" size={size} className={className}><MessageCircle /> {label} <ChevronDown className="opacity-80" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-52">
+        <DropdownMenuItem onSelect={() => send("en")} className="min-h-11 cursor-pointer gap-2"><MessageCircle className="h-4 w-4" /> {t.uiMsgEnglish}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => send("ur")} className="min-h-11 cursor-pointer gap-2"><MessageCircle className="h-4 w-4" /> <span lang="ur">{t.uiMsgUrdu}</span></DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }

@@ -23,6 +23,7 @@ import { AgencyTab } from "@/components/admin-agencies";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { TicketsTab } from "@/components/admin-tickets";
 import logo from "@/assets/logo.png";
+import { DATE_TIME } from "@/lib/admin-format";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -239,7 +240,7 @@ function Dashboard({ email }: { email: string }) {
 
   let body: ReactNode = <p className="text-muted-foreground">{t.loading}</p>;
   if (content) {
-    const stamp = (key: ContentKey) => savedAt[key] ? fill(t.lastSaved, { when: new Date(savedAt[key]!).toLocaleString(locale) }) : t.neverSaved;
+    const stamp = (key: ContentKey) => savedAt[key] ? fill(t.lastSaved, { when: new Date(savedAt[key]!).toLocaleString(locale, DATE_TIME) }) : t.neverSaved;
     const ctx: AccountsCtx = {
       payment: { bankName: content.payment.bankName, accountTitle: content.payment.accountTitle, accountNumber: content.payment.accountNumber, iban: content.payment.iban, jazzCash: content.payment.jazzCash, easypaisa: content.payment.easypaisa },
       groups: content.departures.map((d) => d.name.en).filter(Boolean),
@@ -298,19 +299,19 @@ function Dashboard({ email }: { email: string }) {
       </div>
       <a href="/" target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><ExternalLink className="h-4 w-4" aria-hidden="true" /> {t.viewSite}</a>
       <button type="button" onClick={() => void getSupabase().auth.signOut()} className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-start text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" /> {t.signOut}</button>
-      <p className="truncate px-3 text-xs text-primary-foreground/50" title={email}><bdi dir="ltr">{email}</bdi></p>
+      <p className="truncate px-3 text-xs text-primary-foreground/75" title={email}><bdi dir="ltr">{email}</bdi></p>
     </div>
   );
 
   const brand = (
     <div className="flex items-center gap-3 px-1">
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-foreground p-1"><img src={logo} alt="" className="h-full w-full object-contain" /></span>
-      <span className="min-w-0 leading-tight"><span className="block font-display text-lg text-primary-foreground">Karwan-e-Hasnat</span><span className="block text-xs text-primary-foreground/60">{t.appSubtitle}</span></span>
+      <span className="min-w-0 leading-tight"><span className="block font-display text-lg text-primary-foreground">Karwan-e-Hasnat</span><span className="block text-xs text-primary-foreground/75">{t.appSubtitle}</span></span>
     </div>
   );
 
   return (
-    <div className="min-h-screen md:flex">
+    <div className="admin-ui min-h-screen md:flex">
       <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">{t.skipToContent}</a>
 
       {/* Desktop sidebar */}
@@ -470,7 +471,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.enqTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p></div>
+        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.enqTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p></div>
         <Button variant="outline" onClick={() => void reload()}><RefreshCw /> {t.refresh}</Button>
       </div>
       <FilterChips chips={chips} value={filter} onChange={(v) => { setFilter(v); setOpenId(null); }} label={t.filterLabel} />
@@ -521,7 +522,7 @@ function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, on
         <div><dt className="text-xs text-muted-foreground">{t.month}</dt><dd>{r.preferred_month || "—"}</dd></div>
       </dl>
       {r.message && <p className="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm" dir="auto">{r.message}</p>}
-      <p className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB")}</p>
+      <p className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB", DATE_TIME)}</p>
 
       <div>
         <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.statusLabel}</p>
@@ -610,7 +611,7 @@ function PackagesEditor({ value, note, onSave }: EditorProps<SiteContent["packag
       {items.map((p, i) => open !== i ? (open === null && (
         <Card key={p.id} className={`flex flex-col ${p.featured ? "border-accent" : ""}`}>
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0"><h3 className="font-display text-xl">{p.name.en || p.id}</h3><p dir="rtl" className="font-urdu text-sm text-muted-foreground">{p.name.ur}</p></div>
+            <div className="min-w-0"><h2 className="font-display text-xl">{p.name.en || p.id}</h2><p dir="rtl" className="font-urdu text-sm text-muted-foreground">{p.name.ur}</p></div>
             {p.badge?.en && <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-foreground">{p.badge.en}</span>}
           </div>
           <p className="mt-2 text-sm text-muted-foreground">{p.duration.en}</p>
@@ -622,7 +623,7 @@ function PackagesEditor({ value, note, onSave }: EditorProps<SiteContent["packag
       )) : (
         <Card key={p.id}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-xl">{p.name.en || p.id}</h3>
+            <h2 className="font-display text-xl">{p.name.en || p.id}</h2>
             <Button variant="outline" size="sm" onClick={() => setOpen(null)}><ChevronUp /> {t.pkDoneEditing}</Button>
           </div>
           <div className="mt-4 grid gap-4">
@@ -688,7 +689,7 @@ function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
       ) : (
         <Card key={i} className="border-accent">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-xl">{i + 1}. {(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}</h3>
+            <h2 className="font-display text-xl">{i + 1}. {(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}</h2>
             <div className="flex gap-1">
               <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
               <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
@@ -734,16 +735,16 @@ function EstimatorEditor({ value, note, onSave }: EditorProps<SiteContent["estim
     <EditorFrame contentKey="estimator" title={t.estTitle} help={t.estHelp} note={note} dirty={est !== value} onSave={() => onSave(est)} onReset={() => setEst(value)}
       onRestore={(v) => setEst({ ...value, ...(v as object) } as SiteContent["estimator"])}>
       <EstimatorExample est={est} />
-      <Card><h3 className="font-display text-xl">{fill(t.estBase, { cur: est.currency })}</h3><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="font-display text-xl">{fill(t.estBase, { cur: est.currency })}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("baseRates", "standard", t.estStandard)}{num("baseRates", "extended", t.estExtended)}{num("baseRates", "family", t.estFamily)}
       </div></Card>
-      <Card><h3 className="font-display text-xl">{t.estHotel}</h3><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="font-display text-xl">{t.estHotel}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("hotelMultiplier", "close", t.estClose, t.usually1)}{num("hotelMultiplier", "walking", t.estWalking)}{num("hotelMultiplier", "shuttle", t.estShuttle)}
       </div></Card>
-      <Card><h3 className="font-display text-xl">{t.estRoom}</h3><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="font-display text-xl">{t.estRoom}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("roomMultiplier", "double", t.estDouble, t.usually1)}{num("roomMultiplier", "triple", t.estTriple)}{num("roomMultiplier", "quad", t.estQuad)}
       </div></Card>
-      <Card><h3 className="font-display text-xl">{t.estSeason}</h3><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="font-display text-xl">{t.estSeason}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("seasonMultiplier", "normal", t.estNormal, t.usually1)}{num("seasonMultiplier", "ramadan", t.estRamadan)}{num("seasonMultiplier", "winter", t.estWinter)}
       </div></Card>
       <Card><div className="grid gap-4 sm:grid-cols-2">
@@ -769,7 +770,7 @@ function EstimatorExample({ est }: { est: SiteContent["estimator"] }) {
   );
   return (
     <Card className="border-secondary/40 bg-secondary/5">
-      <h3 className="font-display text-xl">{t.estExample}</h3>
+      <h2 className="font-display text-xl">{t.estExample}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{t.estExampleHelp}</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {sel(t.estPkg, pkg, setPkg, [["standard", t.estStandard], ["extended", t.estExtended], ["family", t.estFamily]])}
@@ -894,7 +895,7 @@ function HistoryPanel({ contentKey, onRestore, onClose }: { contentKey: ContentK
   return (
     <Card className="border-secondary/40">
       <div className="flex items-start justify-between gap-3">
-        <div><h3 className="font-display text-xl">{t.historyTitle}</h3><p className="mt-1 text-sm text-muted-foreground">{t.historyHelp}</p></div>
+        <div><h2 className="font-display text-xl">{t.historyTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.historyHelp}</p></div>
         <Button variant="ghost" size="sm" onClick={onClose} aria-label={t.close}><X /></Button>
       </div>
       {!rows ? <p className="mt-3 text-muted-foreground">{t.loading}</p>
@@ -902,7 +903,7 @@ function HistoryPanel({ contentKey, onRestore, onClose }: { contentKey: ContentK
         : <ul className="mt-3 divide-y divide-border">{rows.map((r, i) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
               <span className="text-sm">
-                <span className="font-semibold">{new Date(r.saved_at).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB")}</span>
+                <span className="font-semibold">{new Date(r.saved_at).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB", DATE_TIME)}</span>
                 {r.saved_by_email && <span className="text-muted-foreground"> · {fill(t.byWho, { email: r.saved_by_email })}</span>}
                 {i === 0 && <span className="ms-2 rounded-full bg-success/12 px-2 py-0.5 text-xs font-bold text-success">{t.current}</span>}
               </span>
@@ -942,7 +943,7 @@ function EditorFrame({ contentKey, title, help, note, dirty, onSave, onReset, on
   return (
     <div className="space-y-4 pb-24">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h2 className="font-display text-2xl">{title}</h2><p className="mt-1 text-sm text-muted-foreground">{help}</p><p className="mt-1 text-xs text-muted-foreground">{note}</p></div>
+        <div className="max-w-3xl"><h1 className="font-display text-2xl">{title}</h1><p className="mt-1 text-sm text-muted-foreground">{help}</p><p className="mt-1 text-xs text-muted-foreground">{note}</p></div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setShowHistory((s) => !s)} aria-expanded={showHistory}><History /> {t.history}</Button>
           {extra}

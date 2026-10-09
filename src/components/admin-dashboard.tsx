@@ -177,7 +177,7 @@ export function SalesProfit({ data, today }: { data: Accounts; today: string }) 
   return (
     <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0"><h3 className="font-display text-xl">{t.dbSalesTitle}</h3><p className="mt-0.5 text-sm text-muted-foreground">{view === "months" ? t.dbSalesHelpMonths : t.dbSalesHelpYears}</p></div>
+        <div className="min-w-0"><h2 className="font-display text-xl">{t.dbSalesTitle}</h2><p className="mt-0.5 text-sm text-muted-foreground">{view === "months" ? t.dbSalesHelpMonths : t.dbSalesHelpYears}</p></div>
         <div className="flex flex-wrap items-center gap-3">
           <div role="group" aria-label={t.dbPeriod} className="inline-flex rounded-md border border-border bg-background p-1">
             {(["months", "years"] as const).map((v) => (
@@ -199,7 +199,7 @@ export function SalesProfit({ data, today }: { data: Accounts; today: string }) 
       </dl>
 
       {!hasAny ? <p className="mt-6 rounded-md bg-muted/60 p-4 text-sm text-muted-foreground">{t.dbNoSales}</p> : table ? (
-        <div className="mt-4 overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label={t.dbSalesTitle} className="mt-4 overflow-x-auto focus-visible:ring-2 focus-visible:ring-secondary">
           <table className="w-full min-w-[480px] text-sm">
             <thead className="text-xs uppercase tracking-wide text-muted-foreground"><tr>
               <th className="py-2 text-start">{view === "months" ? t.dbMonth : t.dbYear}</th><th className="py-2 text-end">{t.dbSalesShort}</th><th className="py-2 text-end">{t.dbCosts}</th><th className="py-2 text-end">{t.dbProfit}</th><th className="py-2 text-end">{t.dbBookings}</th>
@@ -261,7 +261,7 @@ function BarCharts({ points, label, active, setActive, t, lang }: {
     <div ref={ref} className="relative mt-2" dir="ltr">
       {W > 0 && <>
         <p className="text-xs text-muted-foreground">{fill(t.dbAxisUnit, { unit: unitWord(sales.unit) })}</p>
-        <svg width={W} height={H1} className="block overflow-visible text-[12px]" role="img" aria-label={t.dbSalesTitle}>
+        <svg width={W} height={H1} className="block overflow-visible text-[12px]" role="group" aria-label={t.dbSalesTitle}>
           {ticks(sales.top, sales.step).map((v) => <g key={v}><line x1={left} x2={W - right} y1={y1(v)} y2={y1(v)} stroke="var(--border)" /><text x={left - 6} y={y1(v) + 4} textAnchor="end" fill="var(--muted-foreground)">{fmt(v, sales.unit)}</text></g>)}
           {points.map((p, i) => {
             const cost = Math.min(p.costs, p.sales), gain = Math.max(0, p.sales - p.costs);
@@ -278,7 +278,7 @@ function BarCharts({ points, label, active, setActive, t, lang }: {
           {points.map((_, i) => hit(i, H1))}
         </svg>
         <p className="mt-3 text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">{t.dbProfitEach} <span className="font-normal normal-case tracking-normal">({unitWord(prof.unit)})</span></p>
-        <svg width={W} height={H2} className="block overflow-visible text-[12px]" role="img" aria-label={t.dbProfitEach}>
+        <svg width={W} height={H2} className="block overflow-visible text-[12px]" role="group" aria-label={t.dbProfitEach}>
           {[pTop, 0, pBottom].filter((v, i, a) => a.indexOf(v) === i).map((v) => <g key={v}><line x1={left} x2={W - right} y1={y2(v)} y2={y2(v)} stroke="var(--border)" /><text x={left - 6} y={y2(v) + 4} textAnchor="end" fill="var(--muted-foreground)">{fmt(v, prof.unit)}</text></g>)}
           {points.map((p, i) => {
             const top = y2(Math.max(p.profit, 0)), bottom = y2(Math.min(p.profit, 0));

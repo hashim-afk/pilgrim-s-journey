@@ -198,7 +198,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.tkTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.tkHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.tkTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.tkHelp}</p></div>
         <Button variant="gold" onClick={() => setView({ kind: "form", id: null, back: { kind: "list" } })}><Plus /> {t.tkAdd}</Button>
       </div>
 
@@ -274,18 +274,18 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
         {/* Computer: the full table, scrolls sideways; the customer column stays put. */}
         <div className="hidden rounded-xl border border-border bg-card shadow-sm md:block">
           <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiScrollHint}</p>
-          <div className="relative overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label={t.tkTitle} className="relative overflow-x-auto focus-visible:ring-2 focus-visible:ring-secondary">
             <table className="w-full min-w-[2300px] text-sm">
               <thead className="bg-muted/60 text-xs text-muted-foreground">
                 <tr className="border-b border-border text-[11px] uppercase tracking-wide">
-                  <th className="sticky start-0 z-10 bg-muted px-4 py-2 text-start" />
+                  <th className="sticky start-0 z-10 bg-muted px-4 py-2 text-start"><span className="sr-only">{t.tiSecCustomer}</span></th>
                   <th colSpan={6} className="px-3 py-2 text-start">{t.tiSecTicket}</th>
                   <th colSpan={2} className="border-s border-border px-3 py-2 text-start">{t.tiSecSelling}</th>
                   <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecPurchasing}</th>
                   <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecCustomer}</th>
                   <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecAgency}</th>
-                  <th className="border-s border-border px-3 py-2" />
-                  <th className="px-3 py-2" />
+                  <th className="border-s border-border px-3 py-2"><span className="sr-only">{t.tiGrossProfit}</span></th>
+                  <th className="px-3 py-2"><span className="sr-only">{t.tiActions}</span></th>
                 </tr>
                 <tr>
                   <th className={`sticky start-0 z-10 bg-muted ${th} px-4`}>{t.acCustomer}</th>
@@ -464,7 +464,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
         </div>
       </div>
       <div>
-        <h2 className="font-display text-2xl">{x.customer_name}</h2>
+        <h1 className="font-display text-2xl">{x.customer_name}</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <bdi dir="auto">{routeOf(x)}</bdi> · {x.trip_type === "return" ? t.tiReturn : t.tiOneWay} · {date(x.travel_date)}{x.trip_type === "return" && <> – {date(x.return_date)}</>} · {fill(t.tkTicketsN, { n: x.tickets })}
           <span className="inline-flex items-center gap-1">{t.tiSecCustomer}: <StateBadge state={row.custStatus} /></span>
@@ -720,7 +720,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button type="button" variant="ghost" onClick={onCancel}><ArrowLeft className="rtl:rotate-180" /> {t.tiBack}</Button>
       </div>
-      <div><h2 className="font-display text-2xl">{ticket ? t.tkEdit : t.tkAdd}</h2><p className="mt-1 text-sm text-muted-foreground">{ticket ? t.tiEditHelp : t.tiAllRequired}</p></div>
+      <div><h1 className="font-display text-2xl">{ticket ? t.tkEdit : t.tkAdd}</h1><p className="mt-1 text-sm text-muted-foreground">{ticket ? t.tiEditHelp : t.tiAllRequired}</p></div>
 
       <Panel>
         <h3 className="font-display text-lg">{t.tiSecTicketDetails}</h3>

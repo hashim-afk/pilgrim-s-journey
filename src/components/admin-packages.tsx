@@ -10,8 +10,9 @@ import {
   type HotelStay, type PackageInputs, type RateBasis, type RoomType,
 } from "@/lib/package-pricing";
 import type { Accounts } from "@/components/admin-accounts";
-import { FilterChips, MoreMenu } from "@/components/admin-ui";
+import { FilterChips, MoreMenu, WhatsAppMenu } from "@/components/admin-ui";
 import { normaliseStops } from "@/lib/ticket-info";
+import { DATE } from "@/lib/admin-format";
 
 /* ------------------------------------------------------------------ */
 /* Data                                                                */
@@ -168,7 +169,8 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
 
   const hasHotels = b.makkahSar + b.madinahSar > 0;
   const summaryName = title.trim() || `${b.totalNights} ${t.pbDaysUmrah}`;
-  const quoteText = buildQuoteMessage(msgLang, { title: summaryName, customer, travellers, inp, perPerson: b.perPersonPkr, total: b.totalPkr });
+  const quoteFor = (l: "en" | "ur") => buildQuoteMessage(l, { title: summaryName, customer, travellers, inp, perPerson: b.perPersonPkr, total: b.totalPkr });
+  const quoteText = quoteFor(msgLang);
   const current = quoteId ? data.quotes.find((q) => q.id === quoteId) : null;
   const locked = current?.status === "approved";
   const dirty = !current || JSON.stringify([inp, title.trim(), customer.trim(), phone.trim(), travellers, notes.trim()]) !== JSON.stringify([current.inputs, current.title, current.customer_name, current.customer_phone, current.travellers, current.notes]);
@@ -223,7 +225,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.pbTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.pbHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.pbTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.pbHelp}</p></div>
         <Button variant="gold" onClick={reset}><Plus /> {t.pbNew}</Button>
       </div>
 
@@ -304,13 +306,13 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
             <Button variant="gold" disabled={busy || locked} onClick={() => void save()}><Save /> {busy ? t.acSaving : quoteId ? t.pbUpdate : t.pbSave}</Button>
             {current && !locked && <Button variant="navy" onClick={() => startApprove(current)}><BadgeCheck /> {t.paApprove}</Button>}
             <Button variant="outline" disabled={!hasHotels || locked} onClick={() => onInvoice({ customer_name: customer.trim(), customer_phone: phone.trim(), description: summaryName, qty: Math.max(1, travellers), unit_price: b.perPersonPkr })}><FilePlus2 /> {t.pbToInvoice}</Button>
-            <div className="flex gap-2">
-              <select aria-label={t.replyLanguage} className="field h-11 w-24" value={msgLang} onChange={(e) => setMsgLang(e.target.value as "en" | "ur")}><option value="en">EN</option><option value="ur">اردو</option></select>
-              {phone.trim()
-                ? (hasHotels ? <Button asChild variant="whatsapp" className="flex-1"><a href={whatsappReplyUrl(phone, quoteText)} target="_blank" rel="noreferrer"><MessageCircle /> {t.pbSendQuote}</a></Button>
-                  : <Button variant="whatsapp" className="flex-1" disabled><MessageCircle /> {t.pbSendQuote}</Button>)
-                : <Button variant="outline" className="flex-1" disabled={!hasHotels} onClick={() => { void navigator.clipboard?.writeText(quoteText).then(() => toast.success(t.pbCopied)); }}><Copy /> {t.pbCopyQuote}</Button>}
-            </div>
+            {phone.trim()
+              ? (hasHotels ? <WhatsAppMenu size="default" className="w-full" label={t.pbSendQuote} link={(l) => whatsappReplyUrl(phone, quoteFor(l))} />
+                : <Button variant="whatsapp" disabled><MessageCircle /> {t.pbSendQuote}</Button>)
+              : <div className="flex gap-2">
+                  <select aria-label={t.replyLanguage} className="field h-11 w-auto" value={msgLang} onChange={(e) => setMsgLang(e.target.value as "en" | "ur")}><option value="en">English</option><option value="ur">اردو</option></select>
+                  <Button variant="outline" className="flex-1" disabled={!hasHotels} onClick={() => { void navigator.clipboard?.writeText(quoteText).then(() => toast.success(t.pbCopied)); }}><Copy /> {t.pbCopyQuote}</Button>
+                </div>}
           </div>
         </aside>
       </div>
@@ -393,7 +395,7 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
                 <span className="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{x.quote_number}</bdi> {x.title || `${x.inputs.makkah.nights + x.inputs.madinah.nights} ${t.pbDaysUmrah}`}
                   {x.status === "approved" && <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/12 px-2 py-0.5 text-[11px] font-bold text-success"><BadgeCheck className="h-3 w-3" aria-hidden="true" />{t.paApproved}{accounts && x.agency_id && <> · {accounts.agencies.find((a) => a.id === x.agency_id)?.name}</>}</span>}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {new Date(x.created_at).toLocaleDateString(locale)}{x.customer_name && <> · {x.customer_name}</>} · {[x.inputs.makkah.hotel_name, x.inputs.madinah.hotel_name].filter(Boolean).join(" / ") || "—"} · {fill(t.pbPeople, { n: x.travellers })}
+                  {new Date(x.created_at).toLocaleDateString(locale, DATE)}{x.customer_name && <> · {x.customer_name}</>} · {[x.inputs.makkah.hotel_name, x.inputs.madinah.hotel_name].filter(Boolean).join(" / ") || "—"} · {fill(t.pbPeople, { n: x.travellers })}
                 </span>
               </span>
               <span className="flex flex-wrap items-center gap-2">
@@ -442,7 +444,7 @@ function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: 
   return (
     <Panel>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div><h3 className="font-display text-xl">{t.pbHotelRates}</h3><p className="mt-1 text-sm text-muted-foreground">{t.pbHotelRatesHelp}</p></div>
+        <div><h2 className="font-display text-xl">{t.pbHotelRates}</h2><p className="mt-1 text-sm text-muted-foreground">{t.pbHotelRatesHelp}</p></div>
         {onClose && <Button variant="ghost" size="sm" onClick={onClose}><X /> {t.close}</Button>}
       </div>
 
@@ -553,7 +555,7 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
     <div id="approve-panel">
       <Panel className="border-2 border-success/40">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div><h3 className="flex items-center gap-2 font-display text-xl"><BadgeCheck className="h-5 w-5 text-success" aria-hidden="true" /> {t.paTitle}</h3>
+          <div><h2 className="flex items-center gap-2 font-display text-xl"><BadgeCheck className="h-5 w-5 text-success" aria-hidden="true" /> {t.paTitle}</h2>
             <p className="mt-1 text-sm text-muted-foreground"><bdi dir="ltr" className="font-mono">{quote.quote_number}</bdi> · {title}{quote.customer_name && <> · {quote.customer_name}</>} · {fill(t.pbPeople, { n })}</p>
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.paHelp}</p></div>
           <Button variant="ghost" size="sm" onClick={onClose}><X /> {t.close}</Button>
@@ -657,7 +659,7 @@ function ApprovedSummary({ quote, accounts, reload, onOpenAgency }: { quote: Pac
 
   return (
     <div className="rounded-lg border-2 border-success/40 bg-success/5 p-4 text-sm">
-      <p className="flex flex-wrap items-center gap-2 font-semibold"><BadgeCheck className="h-5 w-5 text-success" aria-hidden="true" /> {fill(t.paApprovedOn, { n: quote.quote_number, date: quote.approved_at ? new Date(quote.approved_at).toLocaleDateString(locale) : "" })}</p>
+      <p className="flex flex-wrap items-center gap-2 font-semibold"><BadgeCheck className="h-5 w-5 text-success" aria-hidden="true" /> {fill(t.paApprovedOn, { n: quote.quote_number, date: quote.approved_at ? new Date(quote.approved_at).toLocaleDateString(locale, DATE) : "" })}</p>
       <p className="mt-1 text-muted-foreground">{t.paLocked}</p>
       <ul className="mt-2 space-y-1">
         {bills.map((b) => <li key={b.id}>{fill(t.paOwedLine, { agency: agency(b.agency_id), amount: pkr(b.amount) })} <span className="text-muted-foreground">· <bdi dir="auto">{b.description}</bdi></span></li>)}

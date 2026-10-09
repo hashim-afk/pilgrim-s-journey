@@ -880,6 +880,13 @@ const en = {
   tiDirectShort: "Direct",
   tiStopsN: "{n} stop(s)",
   tiVia: "via {cities}",
+  uiMsgEnglish: "English message",
+  uiMsgUrdu: "اردو پیغام (Urdu)",
+  acShareReceipt: "Receipt",
+  acPrintReceipt: "Print receipt",
+  acDeletePayment: "Delete payment",
+  acDeletePayConfirm: "Delete the payment of {amount} (receipt {n})? The balance goes back up. This can't be undone.",
+  acPayFull: "Fill in the full balance ({amount})",
 };
 
 export type AdminDict = typeof en;
@@ -1747,6 +1754,13 @@ const ur: AdminDict = {
   tiDirectShort: "براہِ راست",
   tiStopsN: "{n} اسٹاپ",
   tiVia: "براستہ {cities}",
+  uiMsgEnglish: "انگریزی پیغام (English)",
+  uiMsgUrdu: "اردو پیغام",
+  acShareReceipt: "رسید",
+  acPrintReceipt: "رسید پرنٹ کریں",
+  acDeletePayment: "ادائیگی حذف کریں",
+  acDeletePayConfirm: "{amount} کی ادائیگی (رسید {n}) حذف کریں؟ بیلنس دوبارہ بڑھ جائے گا۔ یہ واپس نہیں ہو سکتا۔",
+  acPayFull: "پورا بیلنس لکھیں ({amount})",
 };
 
 export type AdminLang = "en" | "ur";

@@ -149,6 +149,6 @@ describe("admin accounts", () => {
     fireEvent.click(screen.getByText("Ali Khan"));
     expect(screen.getByText("KH-RC-2026-0001")).toBeTruthy();
     expect(screen.getAllByText(adminDicts.en.acNoProof).length).toBeGreaterThan(0);
-    expect(screen.getByText(adminDicts.en.acReceipt)).toBeTruthy();
+    expect(screen.getByRole("button", { name: adminDicts.en.acShareReceipt })).toBeTruthy();
   });
 });

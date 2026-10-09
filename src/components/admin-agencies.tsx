@@ -7,6 +7,7 @@ import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { buildStatementHtml, openPrintWindow, statementSubject, type StatementData } from "@/lib/documents";
 import { agencyLedger, suggestAllocation, totalOwed, type Agency, type AgencyKind, type AgencyLedger, type BillSource } from "@/lib/agency-ledger";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles } from "@/components/admin-attachments";
+import { DATE, DATE_TIME } from "@/lib/admin-format";
 import {
   ArmedDelete, BillStatusBadge, EMAIL_RE, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
   money, type Accounts, type AgencyPayment, type Method,
@@ -71,7 +72,7 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h2 className="font-display text-2xl">{t.agTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.agHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.agTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.agHelp}</p></div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => { setAddingAgency((v) => !v); setPaying(null); }} aria-expanded={addingAgency}><Plus /> {t.agAddAgency}</Button>
           <Button variant="gold" onClick={() => { setPaying(paying === null ? "" : null); setAddingAgency(false); }} aria-expanded={paying !== null}><HandCoins /> {t.agRecordPay}</Button>
@@ -108,7 +109,7 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
           {!rows.length ? <Panel><p className="text-muted-foreground">{ledgers.length ? t.agNoMatch : t.agNone}</p></Panel> : <>
             {[{ key: "owe", title: t.agToPay, list: rows.filter((l) => l.balance > 0) }, { key: "settled", title: t.agSettled, list: rows.filter((l) => l.balance <= 0) }].filter((g) => g.list.length).map((g) => (
               <section key={g.key} className="space-y-2">
-                <h3 className="px-1 font-display text-lg">{g.title} <span className="font-sans text-sm text-muted-foreground">({g.list.length})</span></h3>
+                <h2 className="px-1 font-display text-lg">{g.title} <span className="font-sans text-sm text-muted-foreground">({g.list.length})</span></h2>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {g.list.map((l) => {
                     const openBills = l.bills.filter((b) => b.balance > 0);
@@ -122,13 +123,13 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
                           <span className="mt-3 grid grid-cols-3 gap-2 text-xs">
                             <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={l.owed} className="font-semibold" /></span>
                             <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={l.paid} className="font-semibold" /></span>
-                            <span><span className="block text-muted-foreground">{l.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(l.balance)} className={`font-bold ${l.balance > 0 ? "text-destructive" : "text-success"}`} /></span>
+                            <span><span className="block text-muted-foreground">{l.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(l.balance)} className={`font-bold ${l.balance > 0 ? "text-foreground" : "text-success"}`} /></span>
                           </span>
                           {openBills.length > 0 && <span className={`mt-2 block text-xs font-semibold ${days >= 14 ? "text-destructive" : "text-muted-foreground"}`}>{fill(t.agOpenBills, { n: openBills.length })} · {fill(t.agOldestDays, { n: days })}</span>}
                         </button>
                         {l.balance > 0 && (
                           <div className="border-t border-border p-3">
-                            <Button variant="gold" size="sm" className="w-full" onClick={() => { setAddingAgency(false); setPaying(l.agency.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}><HandCoins /> {fill(t.agPayNamed, { amount: money(l.balance) })}</Button>
+                            <Button variant="outline" size="sm" className="w-full" onClick={() => { setAddingAgency(false); setPaying(l.agency.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}><HandCoins /> {fill(t.agPayNamed, { amount: money(l.balance) })}</Button>
                           </div>
                         )}
                       </div>
@@ -180,7 +181,7 @@ function AgencyForm({ agency, onSaved, onCancel }: { agency?: Agency; onSaved: (
 
   return (
     <Panel>
-      <h3 className="font-display text-xl">{agency ? t.agFormTitleEdit : t.agFormTitleNew}</h3>
+      <h2 className="font-display text-xl">{agency ? t.agFormTitleEdit : t.agFormTitleNew}</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <Lbl label={t.agName} className="md:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => set({ name: e.target.value })} /></Lbl>
         <Lbl label={t.agKind}><select className="field" value={f.kind} onChange={(e) => set({ kind: e.target.value as AgencyKind })}><option value="package">{t.agKind_package}</option><option value="ticketing">{t.agKind_ticketing}</option></select></Lbl>
@@ -205,7 +206,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
   const { t, lang } = useAdminI18n();
   const a = ledger.agency;
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
-  const date = (d: string) => new Date(d.slice(0, 10) + "T00:00:00").toLocaleDateString(locale);
+  const date = (d: string) => new Date(d.slice(0, 10) + "T00:00:00").toLocaleDateString(locale, DATE);
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [addingBill, setAddingBill] = useState(false);
@@ -252,7 +253,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
         <Panel>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2"><h2 className="font-display text-2xl"><bdi dir="auto">{a.name}</bdi></h2><KindBadge kind={a.kind} /></div>
+              <div className="flex flex-wrap items-center gap-2"><h1 className="font-display text-2xl"><bdi dir="auto">{a.name}</bdi></h1><KindBadge kind={a.kind} /></div>
               <p className="mt-1 text-sm text-muted-foreground">{kindLabel(t, a.kind)}</p>
               <p className="mt-1 text-sm">{[a.contact, a.phone && <bdi key="p" dir="ltr">{a.phone}</bdi>, a.email && <bdi key="e" dir="ltr">{a.email}</bdi>, a.address].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
               {a.notes && <p className="mt-1 text-xs text-muted-foreground">{a.notes}</p>}
@@ -260,7 +261,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
             <div className="grid grid-cols-3 gap-4 text-sm">
               <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={ledger.owed} className="text-base font-semibold" /></span>
               <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={ledger.paid} className="text-base font-semibold" /></span>
-              <span><span className="block text-muted-foreground">{ledger.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(ledger.balance)} className={`text-lg font-bold ${ledger.balance > 0 ? "text-destructive" : "text-success"}`} /></span>
+              <span><span className="block text-muted-foreground">{ledger.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(ledger.balance)} className={`text-lg font-bold ${ledger.balance > 0 ? "text-foreground" : "text-success"}`} /></span>
             </div>
           </div>
           <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
@@ -274,7 +275,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
       {addingBill && <ManualBillForm agencyId={a.id} data={data} reload={reload} onDone={() => setAddingBill(false)} />}
 
       <Panel className="p-0">
-        <div className="border-b border-border p-4"><h3 className="font-display text-xl">{t.agBills}</h3><p className="mt-1 text-sm text-muted-foreground">{t.agBillsHelp}</p></div>
+        <div className="border-b border-border p-4"><h2 className="font-display text-xl">{t.agBills}</h2><p className="mt-1 text-sm text-muted-foreground">{t.agBillsHelp}</p></div>
         {!ledger.bills.length ? <p className="p-5 text-muted-foreground">{t.agNoBills}</p> : (
           <ul className="divide-y divide-border">
             {[...ledger.bills].reverse().map((s) => (
@@ -295,7 +296,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
       </Panel>
 
       <Panel className="p-0">
-        <div className="border-b border-border p-4"><h3 className="font-display text-xl">{t.agPayments}</h3></div>
+        <div className="border-b border-border p-4"><h2 className="font-display text-xl">{t.agPayments}</h2></div>
         {!payments.length ? <p className="p-5 text-muted-foreground">{t.agNoPayments}</p> : (
           <ul className="divide-y divide-border">
             {payments.map((p) => {
@@ -309,7 +310,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
                       {allocs.length > 0 && <span className="block text-xs text-muted-foreground">{fill(t.agPaidFor, { list: allocs.map((x) => billDesc(x.bill_id)).filter(Boolean).join("; ") })}</span>}
                       {!p.legacy && p.amount - tied > 0.5 && <span className="block text-xs text-muted-foreground">{t.agAdvanceNote}</span>}
                       {p.legacy && <span className="block text-xs text-muted-foreground">{t.agLegacy}</span>}
-                      {p.emailed_at && <span className="block text-xs text-success">{fill(t.acEmailedOn, { to: p.emailed_to ?? "", when: new Date(p.emailed_at).toLocaleString(locale) })}</span>}
+                      {p.emailed_at && <span className="block text-xs text-success">{fill(t.acEmailedOn, { to: p.emailed_to ?? "", when: new Date(p.emailed_at).toLocaleString(locale, DATE_TIME) })}</span>}
                     </span>
                     <span className="flex flex-wrap items-center gap-2">
                       <Money n={p.amount} className="font-semibold" />
@@ -327,7 +328,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
       </Panel>
 
       <Panel>
-        <h3 className="flex items-center gap-2 font-display text-xl"><ScrollText className="h-5 w-5 text-secondary" aria-hidden="true" /> {t.agStatement}</h3>
+        <h2 className="flex items-center gap-2 font-display text-xl"><ScrollText className="h-5 w-5 text-secondary" aria-hidden="true" /> {t.agStatement}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{t.agStatementHelp}</p>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <Lbl label={t.acAgFrom}><input type="date" dir="ltr" className="field text-start" value={from} onChange={(e) => setFrom(e.target.value)} /></Lbl>
@@ -394,7 +395,7 @@ function ManualBillForm({ agencyId, data, reload, onDone }: { agencyId: string; 
   }
   return (
     <Panel>
-      <h3 className="font-display text-xl">{t.agAddBill}</h3>
+      <h2 className="font-display text-xl">{t.agAddBill}</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-4">
         <Lbl label={t.agBillDesc} className="md:col-span-2"><input dir="auto" className="field" placeholder={t.agBillDescPh} value={desc} onChange={(e) => setDesc(e.target.value)} /></Lbl>
         <Lbl label={t.agBillAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
@@ -471,7 +472,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
 
   return (
     <Panel>
-      <h3 className="font-display text-xl">{t.agPayTitle}</h3>
+      <h2 className="font-display text-xl">{t.agPayTitle}</h2>
       {!data.agencies.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agNeedAgencyFirst}</p> : <>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <Lbl label={t.agPayAgency}>
@@ -495,7 +496,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
                   return (
                     <li key={s.bill.id} className="grid gap-2 p-3 text-sm sm:grid-cols-[auto_1fr_10rem] sm:items-center">
                       <input type="checkbox" aria-label={s.bill.description} checked={on} onChange={(e) => toggle(s.bill.id, e.target.checked)} className="h-5 w-5" />
-                      <span className="min-w-0"><span className="block font-semibold"><bdi dir="auto">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi></span><span className="block text-xs text-muted-foreground">{sourceLabel(t, s.bill.source)} · {new Date(s.bill.bill_date + "T00:00:00").toLocaleDateString(locale)} · {t.agBalance}: <Money n={s.balance} /></span></span>
+                      <span className="min-w-0"><span className="block font-semibold"><bdi dir="auto">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi></span><span className="block text-xs text-muted-foreground">{sourceLabel(t, s.bill.source)} · {new Date(s.bill.bill_date + "T00:00:00").toLocaleDateString(locale, DATE)} · {t.agBalance}: <Money n={s.balance} /></span></span>
                       <input type="number" min={0} step="100" dir="ltr" aria-label={t.acPayAmount} className="field h-10 text-start" value={on ? alloc[s.bill.id] : ""} placeholder="0"
                         onChange={(e) => { const v = Math.min(num(e.target.value), s.balance); const next = { ...alloc, [s.bill.id]: v }; if (!v) delete next[s.bill.id]; setAlloc(next); setAmount(String(r2(Object.values(next).reduce((x, y) => x + y, 0)) || "")); }} />
                     </li>
@@ -592,7 +593,7 @@ function PaymentsList({ data, reload, locale }: { data: Accounts; reload: () => 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0">
                     <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{a.voucher_number}</bdi> <ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: a.id }).length} /> {a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
-                    <span className="block text-xs text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale)} · {methodLabel(t, a.method)}{a.reference && <> · <bdi dir="auto">{a.reference}</bdi></>}{inv && <> · <bdi dir="auto">{inv.number} · {inv.customer_name}</bdi></>}</span>
+                    <span className="block text-xs text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale, DATE)} · {methodLabel(t, a.method)}{a.reference && <> · <bdi dir="auto">{a.reference}</bdi></>}{inv && <> · <bdi dir="auto">{inv.number} · {inv.customer_name}</bdi></>}</span>
                   </span>
                   <span className="flex flex-wrap items-center gap-2">
                     <Money n={a.amount} className="font-semibold" />
