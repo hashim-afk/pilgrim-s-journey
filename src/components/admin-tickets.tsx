@@ -32,7 +32,7 @@ function useTicketPayments() {
 
 /** Error text from the database, in the admin's language where we know the wording. */
 function dbError(t: AdminDict, msg: string) {
-  const m = /remaining (customer|agency) balance of (Rs\. [\d,.]+)/.exec(msg);
+  const m = /remaining (customer|agency) balance of ((?:Rs\.|PKR) [\d,.]+)/.exec(msg);
   if (m) return fill(m[1] === "customer" ? t.tiOverCustomer : t.tiOverAgency, { amount: m[2] ?? "" });
   return msg;
 }

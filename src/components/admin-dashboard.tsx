@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronRight, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { RemindButton, money, type Accounts, type AccountsCtx } from "@/components/admin-accounts";
-import { monthlySeries, payables, receivables, shortPKR, sumSeries, yearlySeries, type PeriodPoint } from "@/lib/dashboard";
+import { monthlySeries, payables, receivables, sumSeries, yearlySeries, type PeriodPoint } from "@/lib/dashboard";
 
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const COST = "#c49a45";
@@ -72,23 +72,23 @@ export function OverviewDashboard({ data, ctx, reload, strip, go }: {
           <p className="mt-1 text-3xl font-extrabold text-success">{rec ? <Amount n={rec.total} /> : "…"}</p>
           {rec && rec.total > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
-              {rec.byBucket.late > 0 && <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{t.dbLate} {shortPKR(rec.byBucket.late, lang)}</Pill>}
-              {rec.byBucket.week > 0 && <Pill tone="soon"><Clock3 className="h-3 w-3" aria-hidden="true" />{t.dbThisWeek} {shortPKR(rec.byBucket.week, lang)}</Pill>}
-              {rec.byBucket.later > 0 && <Pill tone="plain">{t.dbLater} {shortPKR(rec.byBucket.later, lang)}</Pill>}
+              {rec.byBucket.late > 0 && <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{t.dbLate} {money(rec.byBucket.late)}</Pill>}
+              {rec.byBucket.week > 0 && <Pill tone="soon"><Clock3 className="h-3 w-3" aria-hidden="true" />{t.dbThisWeek} {money(rec.byBucket.week)}</Pill>}
+              {rec.byBucket.later > 0 && <Pill tone="plain">{t.dbLater} {money(rec.byBucket.later)}</Pill>}
             </div>
           )}
           {rec && !rec.rows.length && <p className="mt-3 text-sm text-muted-foreground">{t.dbNothingToCollect}</p>}
           <ul className="mt-3 divide-y divide-border">
             {rec?.rows.slice(0, 4).map((r) => (
-              <li key={r.invoice.id} className="grid grid-cols-1 gap-x-3 gap-y-1.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <li key={r.invoice.id} className="grid grid-cols-1 gap-y-1.5 py-3">
                 <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="truncate font-bold">{r.invoice.customer_name}</span>
+                  <span className="font-bold">{r.invoice.customer_name}</span>
                   {r.bucket === "late" ? <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{fill(t.dbDaysLate, { n: r.daysLate })}</Pill>
                     : r.invoice.due_date ? <Pill tone={r.bucket === "week" ? "soon" : "plain"}>{r.bucket === "week" && <Clock3 className="h-3 w-3" aria-hidden="true" />}{fill(t.dbDue, { date: date(r.invoice.due_date) })}</Pill>
                     : <Pill tone="plain">{t.dbNoDue}</Pill>}
                 </span>
-                <span className="flex items-center gap-2 sm:justify-end">
-                  <span className="text-sm"><Amount n={r.balance} className="font-bold" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: shortPKR(r.invoice.total, lang) })}</span></span>
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm"><Amount n={r.balance} className="font-bold" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.invoice.total) })}</span></span>
                   {r.bucket !== "later" && <RemindButton invoice={r.invoice} paid={r.invoice.total - r.balance} ctx={ctx} reload={reload} />}
                 </span>
                 <Track share={r.paidShare} color={PROFIT} />
@@ -104,8 +104,8 @@ export function OverviewDashboard({ data, ctx, reload, strip, go }: {
           <p className="mt-1 text-3xl font-extrabold text-[#8a5a12]">{pay ? <Amount n={pay.total} /> : "…"}</p>
           {pay && pay.total > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
-              {pay.byKind.package > 0 && <Pill tone="plain">{t.dbPackageAgencies} {shortPKR(pay.byKind.package, lang)}</Pill>}
-              {pay.byKind.ticketing > 0 && <Pill tone="plain">{t.dbTicketing} {shortPKR(pay.byKind.ticketing, lang)}</Pill>}
+              {pay.byKind.package > 0 && <Pill tone="plain">{t.dbPackageAgencies} {money(pay.byKind.package)}</Pill>}
+              {pay.byKind.ticketing > 0 && <Pill tone="plain">{t.dbTicketing} {money(pay.byKind.ticketing)}</Pill>}
             </div>
           )}
           {pay && !pay.rows.length && <p className="mt-3 text-sm text-muted-foreground">{t.dbNothingToPay}</p>}
@@ -117,7 +117,7 @@ export function OverviewDashboard({ data, ctx, reload, strip, go }: {
                   <span className="text-xs text-muted-foreground">{r.kind === "ticketing" ? t.agKindShort_ticketing : t.agKindShort_package}</span>
                   {r.oldestUnpaidDays >= 14 && <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{fill(t.dbOldestBill, { n: r.oldestUnpaidDays })}</Pill>}
                 </span>
-                <span className="text-sm sm:text-end"><Amount n={r.balance} className="font-bold" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: shortPKR(r.owed, lang) })}</span></span>
+                <span className="text-sm sm:text-end"><Amount n={r.balance} className="font-bold" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.owed) })}</span></span>
                 <Track share={r.paidShare} color={COST} />
               </li>
             ))}
@@ -192,8 +192,8 @@ export function SalesProfit({ data, today }: { data: Accounts; today: string }) 
         {([[view === "months" ? t.dbSales12 : fill(t.dbSalesYear, { y: points[points.length - 1]?.key ?? "" }), total.sales, ""], [t.dbCosts, total.costs, ""], [t.dbProfit, total.profit, "text-success"]] as const).map(([k, v, cls], i) => (
           <div key={k}>
             <dt><Label>{k}</Label></dt>
-            <dd className={`mt-0.5 text-xl font-extrabold ${cls} ${v < 0 ? "!text-destructive" : ""}`}>{shortPKR(v, lang)}</dd>
-            <dd className="text-xs text-muted-foreground">{i === 2 && total.sales > 0 ? fill(t.dbMargin, { p: ((total.profit / total.sales) * 100).toFixed(1) }) : <Amount n={v} />}</dd>
+            <dd className={`mt-0.5 text-xl font-extrabold ${cls} ${v < 0 ? "!text-destructive" : ""}`}><Amount n={v} /></dd>
+            {i === 2 && total.sales > 0 && <dd className="text-xs text-muted-foreground">{fill(t.dbMargin, { p: ((total.profit / total.sales) * 100).toFixed(1) })}</dd>}
           </div>
         ))}
       </dl>

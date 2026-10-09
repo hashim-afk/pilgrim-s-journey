@@ -28,11 +28,11 @@ export type TicketRow = {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** "Rs. 100,000" (decimals only when there are paisa). */
+/** "PKR 100,000" (decimals only when there are paisa), the same as the rest of the admin panel. */
 export function rs(n: number): string {
   const v = r2(n);
   const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
-  return `${v < 0 ? "-" : ""}Rs. ${s}`;
+  return `${v < 0 ? "-" : ""}PKR ${s}`;
 }
 
 export function payState(total: number, paid: number): PayState {

@@ -137,3 +137,9 @@ alter table public.tickets
   add column if not exists return_date date,
   add column if not exists return_stops jsonb not null default '[]'::jsonb check (jsonb_typeof(return_stops) = 'array' and jsonb_array_length(return_stops) <= 5);
 alter table public.tickets add constraint tickets_return_needs_date check (trip_type = 'oneway' or return_date is not null);
+
+-- 8. Money in messages is written "PKR 100,000", like the rest of the admin panel.
+create or replace function public.fmt_rs(x numeric) returns text
+language sql immutable set search_path = public as $$
+  select 'PKR ' || case when x = trunc(x) then to_char(x, 'FM999,999,999,990') else to_char(x, 'FM999,999,999,990.00') end;
+$$;

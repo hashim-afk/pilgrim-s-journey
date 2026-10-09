@@ -31,10 +31,10 @@ describe("ticket information", () => {
     // Customer has paid 400,000 of 500,000 and tries to pay 150,000.
     const p = checkPayment(500000, 400000, 150000);
     expect(p).toEqual({ kind: "over", left: 100000 });
-    expect(overMessage("customer", 100000)).toBe("Payment cannot exceed the remaining customer balance of Rs. 100,000.");
+    expect(overMessage("customer", 100000)).toBe("Payment cannot exceed the remaining customer balance of PKR 100,000.");
     // 400,000 paid to the agency of 450,000; trying 100,000.
     expect(checkPayment(450000, 400000, 100000)).toEqual({ kind: "over", left: 50000 });
-    expect(overMessage("agency", 50000)).toBe("Payment cannot exceed the remaining agency balance of Rs. 50,000.");
+    expect(overMessage("agency", 50000)).toBe("Payment cannot exceed the remaining agency balance of PKR 50,000.");
     expect(checkPayment(500000, 350000, 150000)).toBeNull();
     expect(checkPayment(500000, 0, 0)).toEqual({ kind: "zero" });
     // Editing: the payment being edited is left out of "others".
@@ -47,9 +47,9 @@ describe("ticket information", () => {
   });
 
   it("formats money as Rs.", () => {
-    expect(rs(100000)).toBe("Rs. 100,000");
-    expect(rs(1500.5)).toBe("Rs. 1,500.50");
-    expect(rs(-2000)).toBe("-Rs. 2,000");
+    expect(rs(100000)).toBe("PKR 100,000");
+    expect(rs(1500.5)).toBe("PKR 1,500.50");
+    expect(rs(-2000)).toBe("-PKR 2,000");
   });
 
   it("leaves booking tickets out of customer balances", () => {
