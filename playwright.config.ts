@@ -1,11 +1,24 @@
 import { defineConfig, devices } from "@playwright/test";
+import { FAKE_SUPABASE_KEY, FAKE_SUPABASE_URL, assertFakeSupabaseEnv } from "./e2e/fake-env";
 
 /**
  * Browser tests for the real app, run against an in-memory fake of the Supabase project (e2e/fake-backend.ts).
- * They never reach the live database. Run with: bun run test:e2e
+ * Run with: bun run test:e2e
  * Needs a Chromium that matches @playwright/test (npx playwright install chromium, or PLAYWRIGHT_BROWSERS_PATH).
+ *
+ * Isolation (audit 2026-10-12): the tests record payments, approve quotes and delete pictures, so they only ever
+ * run against a dev server that this config starts itself, on 127.0.0.1, with VITE_SUPABASE_URL pointing at a
+ * host that doesn't exist. Never point them at a Vercel preview or the live site.
+ * - The server is never reused: a server started by hand might be connected to the live project.
+ * - `e2e/assert-fake-env.ts` runs first and refuses to start the server without the fake settings.
+ * - In the browser, requests to any real *.supabase.co host are blocked and fail the test (e2e/test.ts).
  */
 const PORT = Number(process.env["E2E_PORT"] ?? 5190);
+const fakeEnv = {
+  VITE_SUPABASE_URL: FAKE_SUPABASE_URL,
+  VITE_SUPABASE_PUBLISHABLE_KEY: FAKE_SUPABASE_KEY,
+};
+assertFakeSupabaseEnv(fakeEnv);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -20,9 +33,10 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
   },
   webServer: {
-    command: `bunx vite dev --port ${PORT} --host 127.0.0.1 --strictPort`,
+    command: `bun e2e/assert-fake-env.ts && bunx vite dev --port ${PORT} --host 127.0.0.1 --strictPort`,
     url: `http://127.0.0.1:${PORT}/admin`,
-    reuseExistingServer: !process.env["CI"],
+    reuseExistingServer: false,
     timeout: 120_000,
+    env: fakeEnv,
   },
 });

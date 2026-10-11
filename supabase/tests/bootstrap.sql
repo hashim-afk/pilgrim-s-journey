@@ -96,6 +96,17 @@ begin
     ticket_mode = 'none', ticket_id = null, approved_riyal = null where id = q.id;
 end; $$;
 
+-- Supabase's defaults: the API roles get table/sequence/function privileges and row-level security decides access.
+-- (The pre-flight script checks that these privileges and RLS are in place.)
+alter table public.invoices enable row level security;
+alter table public.invoice_payments enable row level security;
+alter table public.package_quotes enable row level security;
+alter table public.agency_bills enable row level security;
+grant usage on schema public to anon, authenticated;
+grant all on all tables in schema public to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+
 -- Helper for the tests: run a statement and return the error text ('' when it succeeds).
 create or replace function public.t_err(sql text) returns text language plpgsql as $$
 begin execute sql; return ''; exception when others then return sqlerrm; end; $$;

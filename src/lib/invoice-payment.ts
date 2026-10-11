@@ -53,5 +53,19 @@ export async function recordInvoicePayment(
   return { error: ins.error, usedFallback: true };
 }
 
+/**
+ * The request never got a definite answer (connection lost, timeout): the payment may or may not have been saved.
+ * Every refusal from the database or API carries an error code (PostgreSQL SQLSTATE such as 23514/P0001, or a
+ * PostgREST PGRST code). A failure with no code means the answer was lost on the way.
+ */
+export function isUnknownOutcome(error: DbError): boolean {
+  return !!error && !error.code;
+}
+
+/** The database refused because this request id already saved a payment with different details. */
+export function isRequestReused(error: DbError): boolean {
+  return !!error && /already used for a different payment/i.test(error.message);
+}
+
 /** A fresh id for one submission of the payment form. */
 export const newRequestId = () => crypto.randomUUID();

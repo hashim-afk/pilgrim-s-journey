@@ -19,10 +19,21 @@ select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0
   = 'This payment request was already used for a different payment.', 'a request id reused with another amount is refused');
 select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e2', 40000, null, 'cash', '', '11111111-1111-1111-1111-111111111111')$$)
   = 'This payment request was already used for a different payment.', 'a request id reused on another invoice is refused');
+-- Review finding (2026-10-12): an old request id must not swallow a genuine new instalment of the same amount.
+select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 40000, '2026-11-01', 'bank', 'slip 1', '11111111-1111-1111-1111-111111111111')$$)
+  = 'This payment request was already used for a different payment.', 'same id + same amount but a different date is refused (not reported as saved)');
+select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 40000, '2026-10-12', 'cash', 'slip 1', '11111111-1111-1111-1111-111111111111')$$)
+  = 'This payment request was already used for a different payment.', 'same id + same amount but a different method is refused');
+select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 40000, '2026-10-12', 'bank', 'slip 2', '11111111-1111-1111-1111-111111111111')$$)
+  = 'This payment request was already used for a different payment.', 'same id + same amount but a different reference is refused');
+select t_assert((select count(*) from invoice_payments where invoice_id = '00000000-0000-0000-0000-0000000000e1') = 1, 'refused look-alike requests saved nothing');
+-- the second instalment, with its own request id, is recorded: two payments of the same amount both exist
+select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 40000, '2026-11-01', 'bank', 'slip 1', '88888888-8888-8888-8888-888888888888')$$) = '', 'a second instalment of the same amount with a new request id is saved');
+select t_assert((select count(*) = 2 and sum(amount) = 80000 from invoice_payments where invoice_id = '00000000-0000-0000-0000-0000000000e1'), 'both instalments are recorded');
 -- balance and cancelled rules apply through the function too
-select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 60000.01, null, 'cash', '', '22222222-2222-2222-2222-222222222222')$$)
-  = 'Payment cannot exceed the remaining balance of PKR 60,000.', 'over the balance is refused');
-select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 60000, null, 'cash', '', '22222222-2222-2222-2222-222222222222')$$) = '', 'the refused request id can then be used for a valid amount (nothing was half-saved)');
+select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 20000.01, null, 'cash', '', '22222222-2222-2222-2222-222222222222')$$)
+  = 'Payment cannot exceed the remaining balance of PKR 20,000.', 'over the balance is refused');
+select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e1', 20000, null, 'cash', '', '22222222-2222-2222-2222-222222222222')$$) = '', 'the refused request id can then be used for a valid amount (nothing was half-saved)');
 update invoices set cancelled = true where id = '00000000-0000-0000-0000-0000000000e2';
 select t_assert(t_err($$select record_invoice_payment('00000000-0000-0000-0000-0000000000e2', 100, null, 'cash', '', '33333333-3333-3333-3333-333333333333')$$)
   = 'This invoice is cancelled. Restore it before recording a payment.', 'cancelled invoice refused');

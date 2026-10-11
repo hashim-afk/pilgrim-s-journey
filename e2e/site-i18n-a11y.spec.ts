@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { FakeBackend, useFakeBackend } from "./fake-backend";
 
 // Public enquiry form, Urdu, keyboard use and layouts at phone-to-desktop widths – all against the fake backend.

@@ -6,7 +6,8 @@
 --  * An invoice's total can't be edited below what the customer has already paid.
 --  * record_invoice_payment(): one atomic, retry-safe way to record a payment. Each payment form submission
 --    carries a request id; sending the same request again (double click, retry after a timeout) returns the
---    payment already saved instead of saving a second one.
+--    payment already saved instead of saving a second one. A request id is only honoured as a retry when every
+--    detail matches (invoice, amount, date, method, reference); otherwise the call is refused.
 -- Existing rows are not touched (the new request_id column is empty for them). Edits that don't raise an amount
 -- (e.g. fixing a reference) keep working even on old data.
 -- Receipt numbers are still set here exactly as before (KH-RC-YYYY-0001, never changes).
@@ -98,7 +99,14 @@ begin
   if not found then raise exception 'Invoice not found.'; end if;
   select * into r from public.invoice_payments where request_id = p_request_id;
   if found then
-    if r.invoice_id <> p_invoice_id or r.amount <> round(p_amount, 2) then
+    -- Only an exact repeat of the same submission is treated as a retry. If ANY detail differs (invoice, amount,
+    -- date, method or reference) this is a different payment that happens to carry an old request id: refuse it,
+    -- so a genuine new instalment is never mistaken for a retry and silently "recorded" without being saved.
+    if r.invoice_id is distinct from p_invoice_id
+       or r.amount is distinct from round(p_amount, 2)
+       or r.paid_on is distinct from coalesce(p_paid_on, current_date)
+       or r.method is distinct from coalesce(p_method, 'cash')
+       or r.reference is distinct from coalesce(p_reference, '') then
       raise exception 'This payment request was already used for a different payment.' using errcode = 'check_violation';
     end if;
     return r; -- the same submission again: same payment, same receipt number

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { ADMIN_EMAIL, FakeBackend, ORIGIN, useFakeBackend } from "./fake-backend";
 
 // Website content, version history and gallery in the real admin, against the fake backend.

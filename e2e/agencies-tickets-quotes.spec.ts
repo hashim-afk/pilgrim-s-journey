@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { FakeBackend, useFakeBackend } from "./fake-backend";
+import { expect, test } from "./test";
+import { FakeBackend, ORIGIN, useFakeBackend } from "./fake-backend";
 
 // Agencies, tickets and quotes in the real admin, against the fake backend (never the live database).
 
@@ -108,8 +108,8 @@ test("approve a quote (invoice + amount owed), then undo it in one step", async 
   await page.goto("/admin#builder");
   await expect(page.getByText("KH-Q-2026-0009").first()).toBeVisible();
   // Approving is exercised through the database function the screen calls; then the screen's Undo is tested.
-  const res = await page.evaluate(async () => {
-    const r = await fetch("https://fnkuzeheqyewmvuutoaw.supabase.co/rest/v1/rpc/approve_quote", {
+  const res = await page.evaluate(async (origin) => {
+    const r = await fetch(`${origin}/rest/v1/rpc/approve_quote`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -128,7 +128,7 @@ test("approve a quote (invoice + amount owed), then undo it in one step", async 
       }),
     });
     return r.json();
-  });
+  }, ORIGIN);
   expect(res.invoice_number).toMatch(/^KH-/);
   expect(be.db.agency_bills!.filter((b) => b.quote_id === "q1")).toHaveLength(1);
   await page.reload();

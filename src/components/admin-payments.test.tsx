@@ -236,10 +236,66 @@ describe("recording a payment on an invoice", () => {
     openPaymentForm();
     fireEvent.change(amountBox(), { target: { value: "5000" } });
     fireEvent.click(saveButton());
-    expect(await screen.findByText(fill(t.acPayNotSaved, { msg: "Failed to fetch" }))).toBeTruthy();
+    // The answer was lost: the screen must not claim the payment wasn't saved.
+    expect(await screen.findByText(t.acPayUnknownSafe)).toBeTruthy();
+    expect(screen.queryByText(/Payment not saved/)).toBeNull();
     fireEvent.click(saveButton());
     await waitFor(() => expect(inserts()).toHaveLength(2));
     expect(sent(1).p_request_id).toBe(sent(0).p_request_id);
+  });
+
+  it("a lost answer on the old saving path says to check the list, without promising it can't be saved twice", async () => {
+    handler = (c) =>
+      c.op === "rpc"
+        ? {
+            error: {
+              message: "Could not find the function public.record_invoice_payment",
+              code: "PGRST202",
+            },
+          }
+        : c.op === "insert"
+          ? { error: { message: "TypeError: Failed to fetch" } }
+          : {};
+    openPaymentForm();
+    fireEvent.change(amountBox(), { target: { value: "5000" } });
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(t.acPayUnknown)).toBeTruthy();
+    expect(screen.queryByText(t.acPayUnknownSafe)).toBeNull();
+  });
+
+  it("closing and reopening the form after a lost answer starts a new payment (new request id)", async () => {
+    let n = 0;
+    handler = (c) => (c.op === "rpc" && n++ === 0 ? { error: { message: "Failed to fetch" } } : {});
+    openPaymentForm();
+    fireEvent.change(amountBox(), { target: { value: "5000" } });
+    fireEvent.click(saveButton());
+    await screen.findByText(t.acPayUnknownSafe);
+    fireEvent.click(screen.getByRole("button", { name: t.close }));
+    fireEvent.click(screen.queryAllByRole("button", { name: new RegExp(t.acPayAdd) })[0]!);
+    fireEvent.change(amountBox(), { target: { value: "5000" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(inserts()).toHaveLength(2));
+    expect(sent(1).p_request_id).not.toBe(sent(0).p_request_id);
+  });
+
+  it("if an earlier attempt from this form was saved with other details, says so and starts a new request id", async () => {
+    let n = 0;
+    handler = (c) =>
+      c.op === "rpc" && n++ === 0
+        ? {
+            error: {
+              message: "This payment request was already used for a different payment.",
+              code: "23514",
+            },
+          }
+        : {};
+    openPaymentForm();
+    fireEvent.change(amountBox(), { target: { value: "5000" } });
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(t.acPayEarlierSaved)).toBeTruthy();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(inserts()).toHaveLength(2));
+    expect(sent(1).p_request_id).not.toBe(sent(0).p_request_id);
   });
 
   it("the next payment after a saved one gets a new request id", async () => {

@@ -13,7 +13,7 @@ import { agencyLedger, totalOwed, type Agency, type AgencyBill, type Allocation 
 import { buildProfit } from "@/lib/profit";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attachment } from "@/components/admin-attachments";
 import { checkInvoicePayment, fieldForServerError, type PaymentFieldErrors } from "@/lib/payment-checks";
-import { newRequestId, recordInvoicePayment, type PaymentClient } from "@/lib/invoice-payment";
+import { isRequestReused, isUnknownOutcome, newRequestId, recordInvoicePayment, type PaymentClient } from "@/lib/invoice-payment";
 import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
@@ -599,8 +599,10 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
   const saving = useRef(false);
   // One id per payment being entered. A retry of the same payment (after a double click, or a timeout where the
   // first attempt actually got saved) sends the same id, and the database returns the payment already saved
-  // instead of saving it twice. A new id is made once a payment is saved.
+  // instead of saving it twice. The database only treats it as a retry if every detail matches.
+  // A new id is made whenever a new payment starts: the form is opened, the invoice changes, or a payment is saved.
   const requestId = useRef(newRequestId());
+  useEffect(() => { if (formOpen) requestId.current = newRequestId(); }, [formOpen, invoice.id]);
   const balanceLeft = Math.max(0, Math.round((invoice.total - payments.reduce((x, p) => x + p.amount, 0)) * 100) / 100);
 
   async function add() {
@@ -609,18 +611,27 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
     setErrors(check.errors); setServerMsg("");
     if (!check.ok) { (check.errors.amount ? document.getElementById("pay-amount") : document.getElementById("pay-date"))?.focus(); return; }
     saving.current = true; setBusy(true);
-    const { error } = await recordInvoicePayment(getSupabase() as unknown as PaymentClient, {
+    const { error, usedFallback } = await recordInvoicePayment(getSupabase() as unknown as PaymentClient, {
       invoiceId: invoice.id, amount: check.amount, paidOn: date, method, reference: ref.trim(), requestId: requestId.current,
     });
     saving.current = false; setBusy(false);
     if (error) {
-      // This id already saved a different payment (an earlier attempt went through): start a new one.
-      if (/already used for a different payment/i.test(error.message)) requestId.current = newRequestId();
-      // The database has the final say (it sees payments saved by someone else a moment ago).
-      const field = fieldForServerError(error.message);
-      if (field === "amount") { setErrors({ amount: "too_much" }); setServerMsg(error.message); document.getElementById("pay-amount")?.focus(); }
-      else if (field === "invoice") setErrors({ invoice: "cancelled" });
-      else setServerMsg(fill(t.acPayNotSaved, { msg: error.message }));
+      if (isRequestReused(error)) {
+        // An earlier attempt from this form was saved with different details. Start a new id so that, if this
+        // really is another payment, pressing the button again records it.
+        requestId.current = newRequestId();
+        setServerMsg(t.acPayEarlierSaved);
+      } else if (isUnknownOutcome(error)) {
+        // The answer was lost: the payment may or may not have been saved. Never claim it wasn't.
+        // The id is kept, so with the database function a retry of the same payment can't save it twice.
+        setServerMsg(usedFallback ? t.acPayUnknown : t.acPayUnknownSafe);
+      } else {
+        // The database refused it and saved nothing (it sees payments saved by someone else a moment ago).
+        const field = fieldForServerError(error.message);
+        if (field === "amount") { setErrors({ amount: "too_much" }); setServerMsg(error.message); document.getElementById("pay-amount")?.focus(); }
+        else if (field === "invoice") setErrors({ invoice: "cancelled" });
+        else setServerMsg(fill(t.acPayNotSaved, { msg: error.message }));
+      }
       await reload();
       return;
     }

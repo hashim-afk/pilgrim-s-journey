@@ -1,6 +1,7 @@
 /**
  * An in-memory stand-in for the Supabase project, used by the browser tests (e2e/*.spec.ts).
- * Every request the app makes to the Supabase project is answered here – nothing reaches the live database.
+ * The app is started with VITE_SUPABASE_URL set to a fake host (e2e/fake-env.ts); every request it makes to that
+ * host is answered here. Requests to a real Supabase project are blocked and fail the test (e2e/test.ts).
  *
  * It understands the small part of PostgREST the admin uses (select with eq/like/in filters, insert, upsert,
  * update, delete, single-object responses), the database functions the admin calls, storage for the gallery
@@ -8,9 +9,10 @@
  * the live triggers and the 2026-10-12 migrations (receipt numbers, invoice totals, balance checks, history).
  */
 import type { Page, Route } from "@playwright/test";
+import { FAKE_SUPABASE_URL } from "./fake-env";
 
-export const PROJECT = "fnkuzeheqyewmvuutoaw";
-export const ORIGIN = `https://${PROJECT}.supabase.co`;
+/** The fake project's address – the same value the test server gets as VITE_SUPABASE_URL (playwright.config.ts). */
+export const ORIGIN = FAKE_SUPABASE_URL;
 export const ADMIN_EMAIL = "admin@example.com";
 
 type Row = Record<string, unknown>;
@@ -375,7 +377,12 @@ export class FakeBackend {
       const pays = this.db.invoice_payments!;
       const prev = pays.find((p) => p.request_id && p.request_id === a.p_request_id);
       if (prev)
-        return prev.invoice_id === a.p_invoice_id && Number(prev.amount) === Number(a.p_amount)
+        // Same rule as the SQL: only an exact repeat (every detail matches) is a retry.
+        return prev.invoice_id === a.p_invoice_id &&
+          Number(prev.amount) === Math.round(Number(a.p_amount) * 100) / 100 &&
+          String(prev.paid_on) === String(a.p_paid_on ?? now().slice(0, 10)) &&
+          String(prev.method) === String(a.p_method ?? "cash") &&
+          String(prev.reference ?? "") === String(a.p_reference ?? "")
           ? { status: 200, body: prev }
           : err("This payment request was already used for a different payment.");
       const row: Row = {

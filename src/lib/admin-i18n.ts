@@ -935,6 +935,9 @@ const en = {
   acPayCancelled: "This invoice is cancelled. Restore it before recording a payment.",
   acPayNeedDate: "Choose the payment date.",
   acPayNotSaved: "Payment not saved: {msg}",
+  acPayUnknownSafe: "We couldn't confirm whether this payment was saved. Check the payments list above. If it isn't there, press Record payment again – it won't be recorded twice.",
+  acPayUnknown: "We couldn't confirm whether this payment was saved. Check the payments list above before recording it again.",
+  acPayEarlierSaved: "An earlier attempt from this form was already saved – check the payments list above. If this is a different payment, press Record payment again.",
   galRestoreMissing: "{n} picture(s) in that version no longer exist, so they were left out.",
 };
 
@@ -1857,6 +1860,9 @@ const ur: AdminDict = {
   acPayCancelled: "یہ انوائس منسوخ ہے۔ ادائیگی درج کرنے سے پہلے اسے بحال کریں۔",
   acPayNeedDate: "ادائیگی کی تاریخ منتخب کریں۔",
   acPayNotSaved: "ادائیگی محفوظ نہیں ہوئی: {msg}",
+  acPayUnknownSafe: "پتہ نہیں چل سکا کہ یہ ادائیگی محفوظ ہوئی یا نہیں۔ اوپر ادائیگیوں کی فہرست دیکھیں۔ اگر وہاں نہیں ہے تو ”ادائیگی درج کریں“ دوبارہ دبائیں — یہ دو بار درج نہیں ہوگی۔",
+  acPayUnknown: "پتہ نہیں چل سکا کہ یہ ادائیگی محفوظ ہوئی یا نہیں۔ دوبارہ درج کرنے سے پہلے اوپر ادائیگیوں کی فہرست دیکھ لیں۔",
+  acPayEarlierSaved: "اس فارم سے پہلے والی کوشش محفوظ ہو چکی ہے — اوپر ادائیگیوں کی فہرست دیکھیں۔ اگر یہ کوئی اور ادائیگی ہے تو ”ادائیگی درج کریں“ دوبارہ دبائیں۔",
   galRestoreMissing: "اس ورژن کی {n} تصویر(یں) اب موجود نہیں، اس لیے انہیں شامل نہیں کیا گیا۔",
 };
 
