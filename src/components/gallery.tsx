@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight, ChevronLeft, ChevronRight, Facebook, ImageIcon, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Facebook, ImageIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { business } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
@@ -48,37 +47,36 @@ function Lightbox({ photos, index, setIndex }: { photos: Photo[]; index: number 
 }
 
 /**
- * Photos on the Packages page: an even grid of cropped tiles that opens the full photo.
- * Shows nothing at all while the gallery is empty.
+ * Umrah package advertisements on the Packages page. Posters are shown whole at their own shape
+ * (never cropped) so prices, dates and phone numbers stay readable. Tapping one opens it full size.
+ * Shows nothing at all while there are no posters.
  */
-export function PackagesGallery() {
-  const { t, l } = useI18n();
-  const { gallery } = useContent();
+export function PackagePosters() {
+  const { t } = useI18n();
+  const { posters } = useContent();
   const [index, setIndex] = useState<number | null>(null);
-  const photos = gallery.filter((g) => !!g.src);
-  if (!photos.length) return null;
+  const list = posters.filter((x) => !!x.src);
+  if (!list.length) return null;
   const p = t.packages;
+  const photos: Photo[] = list.map((x) => ({ src: x.src, caption: { en: x.title, ur: x.title }, season: "" }));
   return (
-    <section id="gallery" aria-labelledby="packages-gallery-title" className="section-space scroll-mt-20 pt-0 md:pt-0">
+    <section id="package-offers" aria-labelledby="package-offers-title" className="section-space scroll-mt-20 pt-0 md:pt-0">
       <div className="page-container">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="max-w-2xl"><p className="eyebrow text-secondary">{p.galleryEyebrow}</p><h2 id="packages-gallery-title" className="mt-3 font-display text-3xl md:text-5xl">{p.galleryTitle}</h2><p className="mt-4 leading-7 text-muted-foreground">{p.galleryText}</p></div>
-          <Link to="/gallery" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-primary hover:text-secondary">{p.galleryAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link>
-        </div>
-        <ul className="mt-9 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-          {photos.map((img, i) => {
-            const caption = l(img.caption);
-            return (
-              <li key={img.src}>
-                <button type="button" onClick={() => setIndex(i)} aria-label={caption ? fmt(p.galleryOpenNamed, { caption }) : fmt(p.galleryOpen, { i: i + 1 })}
-                  className="group relative block w-full overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2">
-                  <img src={img.src} alt={caption} loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none" />
-                  {caption && <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-primary/85 to-transparent px-3 pb-2 pt-6 text-start text-xs font-semibold text-primary-foreground sm:text-sm">{caption}</span>}
+        <div className="max-w-2xl"><p className="eyebrow text-secondary">{p.postersEyebrow}</p><h2 id="package-offers-title" className="mt-3 font-display text-3xl md:text-5xl">{p.postersTitle}</h2><p className="mt-4 leading-7 text-muted-foreground">{p.postersText}</p></div>
+        <ul className={`mt-9 gap-5 ${list.length === 1 ? "mx-auto max-w-xl" : "columns-1 sm:columns-2 lg:columns-3"}`}>
+          {list.map((x, i) => (
+            <li key={x.src} className="mb-5 break-inside-avoid">
+              <figure className="card-surface overflow-hidden">
+                <button type="button" onClick={() => setIndex(i)} aria-label={x.title ? fmt(p.postersOpenNamed, { title: x.title }) : fmt(p.postersOpen, { i: i + 1 })}
+                  className="block w-full cursor-zoom-in bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary">
+                  <img src={x.src} alt={x.title || fmt(p.postersOpen, { i: i + 1 })} loading="lazy" decoding="async" className="block h-auto w-full" />
                 </button>
-              </li>
-            );
-          })}
+                {x.title && <figcaption className="px-4 py-3 text-sm font-semibold"><bdi dir="auto">{x.title}</bdi></figcaption>}
+              </figure>
+            </li>
+          ))}
         </ul>
+        <p className="mt-2 text-sm text-muted-foreground">{p.postersTap}</p>
       </div>
       <Lightbox photos={photos} index={index} setIndex={setIndex} />
     </section>

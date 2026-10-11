@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { CtaBand, SectionHeading } from "@/components/site-shell";
 import { DeparturesList } from "@/components/departures";
 import { CostEstimator } from "@/components/estimator";
-import { PackagesGallery } from "@/components/gallery";
+import { PackagePosters } from "@/components/gallery";
 import { packageWhatsApp, whatsappLink } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { pageHead } from "@/lib/seo";
@@ -35,7 +35,7 @@ function Packages() {
       <Link to="/contact" hash="how-to-pay" className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-primary hover:text-secondary"><CreditCard className="h-4 w-4" /> {p.payLink} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link>
     </div></section>
 
-    <PackagesGallery />
+    <PackagePosters />
 
     <section id="departures" className="section-space scroll-mt-20 bg-muted"><div className="page-container"><SectionHeading eyebrow={p.departuresEyebrow} title={p.departuresTitle} text={p.departuresText} /><div className="mt-9"><DeparturesList /></div></div></section>
 

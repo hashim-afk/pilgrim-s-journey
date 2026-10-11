@@ -201,6 +201,11 @@ export const estimator: {
 /* ------------------------------------------------------------------ */
 export const gallery: Array<{ src: string; caption: Localized; season: string }> = [];
 
+/* Umrah package advertisements (posters with prices, dates, hotels).   */
+/* Uploaded at /admin → Gallery and shown on the Packages page.         */
+/* Separate from the group photos above, which are shown on About.      */
+export const posters: Array<{ src: string; title: string }> = [];
+
 /* ------------------------------------------------------------------ */
 /* Payment details — fill in ONLY verified account details.            */
 /* Empty fields are hidden. If all are empty, visitors are asked to    */

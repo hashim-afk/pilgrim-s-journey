@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
-  Landmark, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, X, type LucideIcon,
+  Landmark, LayoutDashboard, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { GALLERY_BUCKET, getSupabase } from "@/lib/supabase";
 import { defaultContent, mergeContent, type ContentKey, type SiteContent } from "@/lib/content";
 import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
-import { ImageReadError, MAX_INPUT_BYTES, prepareImage } from "@/lib/image-resize";
+import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
 import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { ProfitReport } from "@/components/admin-reports";
@@ -260,7 +260,7 @@ function Dashboard({ email }: { email: string }) {
       case "departures": body = <DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} />; break;
       case "estimator": body = <EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} />; break;
       case "payment": body = <PaymentEditor value={content.payment} note={stamp("payment")} onSave={(v) => save("payment", v)} />; break;
-      case "gallery": body = <GalleryEditor value={content.gallery} note={stamp("gallery")} onSave={(v) => save("gallery", v)} />; break;
+      case "gallery": body = <><GalleryEditor value={content.gallery} note={stamp("gallery")} onSave={(v) => save("gallery", v)} /><PostersEditor value={content.posters} note={stamp("posters")} onSave={(v) => save("posters", v)} /></>; break;
     }
   }
 
@@ -874,7 +874,14 @@ function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery
   return (
     <EditorFrame contentKey="gallery" title={t.galTitle} help={t.galHelp} note={note} dirty={items !== value} onSave={() => onSave(items)} onReset={() => setItems(value)}
       onRestore={(v) => setItems(Array.isArray(v) ? (v as SiteContent["gallery"]) : items)}
-      extra={<label className={`inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-sm font-bold text-accent-foreground shadow-sm transition-colors focus-within:ring-2 focus-within:ring-secondary ${progress ? "cursor-wait opacity-80" : "cursor-pointer hover:bg-accent/90"}`}><ImagePlus className="h-4 w-4" /> {progress ? fill(t.uploading, progress) : t.galUploadButton}<input type="file" accept={GALLERY_TYPES.join(",")} multiple className="sr-only" disabled={!!progress} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} /></label>}>
+      >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+        <div className="max-w-3xl">
+          <h2 className="flex items-center gap-2 font-display text-xl"><Users className="h-5 w-5 text-secondary" aria-hidden="true" /> {t.galGroupTitle}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t.galGroupHelp}</p>
+        </div>
+        <label className={`inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-sm font-bold text-accent-foreground shadow-sm transition-colors focus-within:ring-2 focus-within:ring-secondary ${progress ? "cursor-wait opacity-80" : "cursor-pointer hover:bg-accent/90"}`}><ImagePlus className="h-4 w-4" /> {progress ? fill(t.uploading, progress) : t.galUploadButton}<input type="file" accept={GALLERY_TYPES.join(",")} multiple className="sr-only" disabled={!!progress} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} /></label>
+      </div>
       <p className="text-sm text-muted-foreground">{t.galRules}</p>
       {errors.length > 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
@@ -912,6 +919,120 @@ function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery
         ))}
       </ul>
     </EditorFrame>
+  );
+}
+
+/** Umrah package advertisements: their own list ("posters"), shown on the Packages page only. */
+function PostersEditor({ value, note, onSave }: EditorProps<SiteContent["posters"]>) {
+  const { t } = useAdminI18n();
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [progress, setProgress] = useState<{ i: number; n: number } | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const titleOf = (p: SiteContent["posters"][number]) => titles[p.src] ?? p.title;
+
+  async function upload(files: FileList | null) {
+    if (!files?.length) return;
+    const list = Array.from(files);
+    const supabase = getSupabase();
+    const added: SiteContent["posters"] = [];
+    const problems: string[] = [];
+    for (const [idx, file] of list.entries()) {
+      setProgress({ i: idx + 1, n: list.length });
+      if (!GALLERY_TYPES.includes(file.type)) { problems.push(fill(t.galBadType, { name: file.name })); continue; }
+      if (file.size > MAX_INPUT_BYTES) { problems.push(fill(t.tooBig, { name: file.name })); continue; }
+      try {
+        const img = await prepareImage(file, POSTER_OPTIONS);
+        const safe = img.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60);
+        const path = `posters/${Date.now()}-${safe}`;
+        const { error } = await supabase.storage.from(GALLERY_BUCKET).upload(path, img.blob, { contentType: img.type, upsert: false });
+        if (error) { problems.push(`${file.name}: ${error.message}`); continue; }
+        const { data } = supabase.storage.from(GALLERY_BUCKET).getPublicUrl(path);
+        added.push({ src: data.publicUrl, title: "" });
+      } catch (err) {
+        problems.push(err instanceof ImageReadError ? fill(t.notImage, { name: file.name }) : `${file.name}: ${String(err)}`);
+      }
+    }
+    setProgress(null);
+    setErrors(problems);
+    if (added.length && await onSave([...added, ...value])) toast.success(fill(t.posUploaded, { n: added.length }));
+  }
+
+  async function remove(src: string) {
+    setBusy(true);
+    const marker = `/storage/v1/object/public/${GALLERY_BUCKET}/`;
+    const idx = src.indexOf(marker);
+    if (idx >= 0) {
+      const { error } = await getSupabase().storage.from(GALLERY_BUCKET).remove([decodeURIComponent(src.slice(idx + marker.length))]);
+      if (error) { toast.error(error.message); setBusy(false); return; }
+    }
+    await onSave(value.filter((p) => p.src !== src));
+    setBusy(false);
+    setConfirming(null);
+  }
+  async function saveTitle(src: string) {
+    const next = value.map((p) => (p.src === src ? { ...p, title: (titles[src] ?? p.title).trim() } : p));
+    if (await onSave(next)) setTitles((x) => { const { [src]: _drop, ...rest } = x; return rest; });
+  }
+  const move = (i: number, by: number) => { const j = i + by; if (j < 0 || j >= value.length) return; const next = [...value]; [next[i], next[j]] = [next[j]!, next[i]!]; void onSave(next); };
+
+  return (
+    <section aria-labelledby="posters-title" className="mt-10 space-y-4 border-t-2 border-border pb-24 pt-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-3xl">
+          <h2 id="posters-title" className="flex items-center gap-2 font-display text-xl"><Megaphone className="h-5 w-5 text-secondary" aria-hidden="true" /> {t.posTitle}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t.posHelp}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+        </div>
+        <label className={`inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-sm font-bold text-accent-foreground shadow-sm transition-colors focus-within:ring-2 focus-within:ring-secondary ${progress ? "cursor-wait opacity-80" : "cursor-pointer hover:bg-accent/90"}`}>
+          <ImagePlus className="h-4 w-4" /> {progress ? fill(t.uploading, progress) : t.posUpload}
+          <input type="file" accept={GALLERY_TYPES.join(",")} multiple className="sr-only" disabled={!!progress} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+        </label>
+      </div>
+      <p className="text-sm text-muted-foreground">{t.posRules}</p>
+      {errors.length > 0 && (
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <p className="font-semibold text-destructive">{t.galNotUploaded}</p>
+          <ul className="mt-1 list-disc ps-5">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          <Button variant="ghost" size="sm" className="mt-2" onClick={() => setErrors([])}>{t.close}</Button>
+        </div>
+      )}
+      {!value.length && <Card><p className="text-muted-foreground">{t.posEmpty}</p></Card>}
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {value.map((p, i) => {
+          const changed = titleOf(p).trim() !== p.title;
+          return (
+            <li key={p.src} className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <div className="flex h-72 items-center justify-center bg-muted p-2"><img src={p.src} alt={p.title || fill(t.posPosterN, { n: i + 1 })} loading="lazy" className="max-h-full max-w-full object-contain" /></div>
+              <div className="grid flex-1 content-start gap-2 p-3">
+                <label className="grid gap-1 text-sm font-semibold">{t.posTitleLabel}
+                  <span className="flex gap-2">
+                    <input dir="auto" className="field h-10 py-0 text-sm font-normal" placeholder={t.posTitlePh} maxLength={120} value={titleOf(p)} onChange={(e) => setTitles((x) => ({ ...x, [p.src]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter" && changed) void saveTitle(p.src); }} />
+                    {changed && <Button variant="navy" size="sm" className="h-10" onClick={() => void saveTitle(p.src)}><Save /> {t.save}</Button>}
+                  </span>
+                </label>
+                {confirming === p.src ? (
+                  <div role="alertdialog" aria-label={t.posDeleteTitle} className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                    <p className="font-semibold">{t.posDeleteConfirm}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button variant="destructive" size="sm" disabled={busy} onClick={() => void remove(p.src)}><Trash2 /> {busy ? t.saving : t.galDeleteYes}</Button>
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>{t.galKeep}</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
+                    <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === value.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
+                    <Button variant="ghost" size="sm" className="ms-auto text-destructive hover:text-destructive" onClick={() => setConfirming(p.src)}><Trash2 /> {t.galDelete}</Button>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

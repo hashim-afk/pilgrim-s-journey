@@ -3,6 +3,7 @@ import {
   departures as defaultDepartures,
   estimator as defaultEstimator,
   gallery as defaultGallery,
+  posters as defaultPosters,
   packages as defaultPackages,
   payment as defaultPayment,
 } from "./site-data";
@@ -20,10 +21,11 @@ export type SiteContent = {
   estimator: typeof defaultEstimator;
   payment: typeof defaultPayment;
   gallery: typeof defaultGallery;
+  posters: typeof defaultPosters;
 };
 
 export type ContentKey = keyof SiteContent;
-export const CONTENT_KEYS: ContentKey[] = ["packages", "departures", "estimator", "payment", "gallery"];
+export const CONTENT_KEYS: ContentKey[] = ["packages", "departures", "estimator", "payment", "gallery", "posters"];
 
 export const defaultContent: SiteContent = {
   packages: defaultPackages,
@@ -31,6 +33,7 @@ export const defaultContent: SiteContent = {
   estimator: defaultEstimator,
   payment: defaultPayment,
   gallery: defaultGallery,
+  posters: defaultPosters,
 };
 
 const isArray = (v: unknown): v is unknown[] => Array.isArray(v);
@@ -47,7 +50,7 @@ function accept<K extends ContentKey>(key: K, value: unknown): SiteContent[K] {
         : p,
     ) as SiteContent[K];
   }
-  if (key === "packages" || key === "departures" || key === "gallery") {
+  if (key === "packages" || key === "departures" || key === "gallery" || key === "posters") {
     return (isArray(value) ? value : fallback) as SiteContent[K];
   }
   if (!isObject(value)) return fallback;

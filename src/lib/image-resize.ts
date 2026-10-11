@@ -10,7 +10,12 @@ const SMALL_ENOUGH = 600 * 1024;
 
 export class ImageReadError extends Error {}
 
-export async function prepareImage(file: File): Promise<{ blob: Blob; type: string; name: string; resized: boolean }> {
+export type PrepareOptions = { maxSide?: number; quality?: number; smallEnough?: number };
+/** Settings for advertisement posters: keep them sharp so prices and dates stay readable. */
+export const POSTER_OPTIONS: PrepareOptions = { maxSide: 2400, quality: 0.92, smallEnough: 4 * 1024 * 1024 };
+
+export async function prepareImage(file: File, opts: PrepareOptions = {}): Promise<{ blob: Blob; type: string; name: string; resized: boolean }> {
+  const maxSide = opts.maxSide ?? MAX_SIDE, quality = opts.quality ?? QUALITY, smallEnough = opts.smallEnough ?? SMALL_ENOUGH;
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -19,9 +24,9 @@ export async function prepareImage(file: File): Promise<{ blob: Blob; type: stri
   }
 
   const { width, height } = bitmap;
-  const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
-  const webFriendly = file.type === "image/jpeg" || file.type === "image/webp";
-  if (scale === 1 && file.size <= SMALL_ENOUGH && webFriendly) {
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const webFriendly = file.type === "image/jpeg" || file.type === "image/webp" || (opts.maxSide !== undefined && file.type === "image/png");
+  if (scale === 1 && file.size <= smallEnough && webFriendly) {
     bitmap.close();
     return { blob: file, type: file.type, name: file.name, resized: false };
   }
@@ -36,7 +41,7 @@ export async function prepareImage(file: File): Promise<{ blob: Blob; type: stri
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
 
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", QUALITY));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
   if (!blob) throw new ImageReadError(file.name);
   if (scale === 1 && blob.size >= file.size && webFriendly) {
     return { blob: file, type: file.type, name: file.name, resized: false };
