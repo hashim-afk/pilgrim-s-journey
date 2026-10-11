@@ -171,11 +171,11 @@ const en = {
   instalment: "Instalment note (optional)",
 
   galTitle: "Gallery",
-  galHelp: "Upload real photos from your own groups only. Large phone photos are made smaller automatically before uploading. New photos appear on the site after you press Save & publish.",
+  galHelp: "Upload real photos from your own groups only. A photo appears on the website (Gallery page and Packages page) as soon as it is uploaded, and disappears when you delete it. Captions are optional – press Save & publish after typing them.",
   upload: "Upload photos",
   uploading: "Uploading {i} of {n}…",
-  galEmpty: "No photos yet. Visitors see a “coming soon” message with your Facebook link.",
-  uploaded: "{n} photo(s) uploaded. Add captions, then press Save & publish.",
+  galEmpty: "No photos yet. Press Upload pictures to add the first one. Until then the photo section is hidden on the Packages page.",
+  uploaded: "{n} photo(s) uploaded and now on the website.",
   tooBig: "{name} is too large (max 25 MB).",
   notImage: "{name} could not be read as a photo. Use JPG, PNG or WebP.",
   capEn: "Caption (English)",
@@ -891,6 +891,16 @@ const en = {
   tiReverseOutbound: "Same airports as outbound, reversed",
   tiTo: "to",
   tiMoveStopUp: "Move connecting airport {n} up",
+  galUploadButton: "Upload pictures",
+  galRules: "JPG, PNG or WebP, up to 25 MB each. Large photos are made smaller automatically. You can choose several at once.",
+  galBadType: "{name} is not a JPG, PNG or WebP picture.",
+  galNotUploaded: "Some files were not uploaded:",
+  galPhotoN: "Gallery photo {n}",
+  galDelete: "Delete",
+  galDeleteTitle: "Delete picture",
+  galDeleteConfirm: "Delete this picture? It will be removed from the website straight away. This can't be undone.",
+  galDeleteYes: "Yes, delete",
+  galKeep: "Keep it",
 };
 
 export type AdminDict = typeof en;
@@ -1061,11 +1071,11 @@ const ur: AdminDict = {
   instalment: "قسطوں کے بارے میں نوٹ (اختیاری)",
 
   galTitle: "گیلری",
-  galHelp: "صرف اپنے گروپس کی اصل تصاویر اپ لوڈ کریں۔ موبائل کی بڑی تصاویر اپ لوڈ سے پہلے خود بخود چھوٹی کر دی جاتی ہیں۔ نئی تصاویر ”محفوظ اور شائع کریں“ دبانے کے بعد ویب سائٹ پر نظر آئیں گی۔",
+  galHelp: "صرف اپنے گروپس کی اصل تصاویر اپ لوڈ کریں۔ تصویر اپ لوڈ ہوتے ہی ویب سائٹ (گیلری اور پیکجز صفحہ) پر نظر آئے گی اور حذف کرنے پر ہٹ جائے گی۔ کیپشن اختیاری ہیں – لکھنے کے بعد ”محفوظ اور شائع کریں“ دبائیں۔",
   upload: "تصاویر اپ لوڈ کریں",
   uploading: "اپ لوڈ ہو رہی ہے {i} از {n}…",
-  galEmpty: "ابھی کوئی تصویر نہیں۔ وزیٹرز کو فیس بک لنک کے ساتھ ”جلد آ رہی ہیں“ کا پیغام نظر آتا ہے۔",
-  uploaded: "{n} تصویر(یں) اپ لوڈ ہو گئیں۔ کیپشن لکھ کر ”محفوظ اور شائع کریں“ دبائیں۔",
+  galEmpty: "ابھی کوئی تصویر نہیں۔ پہلی تصویر کے لیے ”تصاویر اپ لوڈ کریں“ دبائیں۔ تب تک پیکجز صفحے پر تصاویر کا حصہ نظر نہیں آئے گا۔",
+  uploaded: "{n} تصویر(یں) اپ لوڈ ہو کر ویب سائٹ پر آ گئیں۔",
   tooBig: "{name} بہت بڑی ہے (زیادہ سے زیادہ 25 MB)۔",
   notImage: "{name} کو تصویر کے طور پر نہیں پڑھا جا سکا۔ JPG، PNG یا WebP استعمال کریں۔",
   capEn: "کیپشن (انگریزی)",
@@ -1769,6 +1779,16 @@ const ur: AdminDict = {
   tiReverseOutbound: "روانگی والے ایئرپورٹ الٹی ترتیب میں",
   tiTo: "سے",
   tiMoveStopUp: "درمیانی ایئرپورٹ {n} اوپر کریں",
+  galUploadButton: "تصاویر اپ لوڈ کریں",
+  galRules: "JPG، PNG یا WebP، ہر ایک زیادہ سے زیادہ 25 MB۔ بڑی تصاویر خود بخود چھوٹی ہو جاتی ہیں۔ ایک ساتھ کئی تصاویر منتخب کر سکتے ہیں۔",
+  galBadType: "{name} JPG، PNG یا WebP تصویر نہیں ہے۔",
+  galNotUploaded: "یہ فائلیں اپ لوڈ نہیں ہوئیں:",
+  galPhotoN: "گیلری تصویر {n}",
+  galDelete: "حذف کریں",
+  galDeleteTitle: "تصویر حذف کریں",
+  galDeleteConfirm: "یہ تصویر حذف کریں؟ یہ فوراً ویب سائٹ سے ہٹ جائے گی۔ یہ واپس نہیں ہو سکتا۔",
+  galDeleteYes: "ہاں، حذف کریں",
+  galKeep: "رہنے دیں",
 };
 
 export type AdminLang = "en" | "ur";

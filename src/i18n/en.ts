@@ -144,6 +144,12 @@ export const en = {
     departuresEyebrow: "Group dates",
     departuresTitle: "Upcoming Umrah groups",
     departuresText: "These are the expected seasons for our next groups. Exact dates are confirmed once flights and visas open.",
+    galleryEyebrow: "Gallery",
+    galleryTitle: "Moments from our Umrah journeys",
+    galleryText: "Photos from our own groups in Makkah and Madinah.",
+    galleryAll: "See all photos",
+    galleryOpen: "Open photo {i}",
+    galleryOpenNamed: "Open photo: {caption}",
   },
   departures: {
     status: { "Booking open": "Booking open", "Few seats left": "Few seats left", Full: "Full", "Dates to be announced": "Dates to be announced" },

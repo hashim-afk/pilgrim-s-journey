@@ -147,6 +147,12 @@ export const ur: Dict = {
     departuresEyebrow: "گروپ کی تاریخیں",
     departuresTitle: "آنے والے عمرہ گروپس",
     departuresText: "یہ ہمارے اگلے گروپس کے متوقع موسم ہیں۔ حتمی تاریخیں پروازیں اور ویزے کھلنے پر طے ہوتی ہیں۔",
+    galleryEyebrow: "گیلری",
+    galleryTitle: "ہمارے عمرہ سفر کی یادیں",
+    galleryText: "مکہ مکرمہ اور مدینہ منورہ میں ہمارے اپنے گروپس کی تصاویر۔",
+    galleryAll: "تمام تصاویر دیکھیں",
+    galleryOpen: "تصویر {i} کھولیں",
+    galleryOpenNamed: "تصویر کھولیں: {caption}",
   },
   departures: {
     status: { "Booking open": "بکنگ جاری ہے", "Few seats left": "چند نشستیں باقی", Full: "مکمل", "Dates to be announced": "تاریخوں کا اعلان جلد" },

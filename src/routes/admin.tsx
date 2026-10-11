@@ -809,68 +809,108 @@ function PaymentEditor({ value, note, onSave }: EditorProps<SiteContent["payment
 /* ------------------------------------------------------------------ */
 /* Gallery (3. automatic photo resizing)                               */
 /* ------------------------------------------------------------------ */
+const GALLERY_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
 function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery"]>) {
   const { t } = useAdminI18n();
   const [items, setItems] = useDraft(value);
   const [progress, setProgress] = useState<{ i: number; n: number } | null>(null);
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [busyDelete, setBusyDelete] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
   const set = (i: number, patch: Partial<SiteContent["gallery"][number]>) => setItems(items.map((g, j) => (j === i ? { ...g, ...patch } : g)));
 
+  /** Upload, then publish straight away so the photo is on the website without another step. */
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     const list = Array.from(files);
     const supabase = getSupabase();
     const added: SiteContent["gallery"] = [];
+    const problems: string[] = [];
     for (const [idx, file] of list.entries()) {
       setProgress({ i: idx + 1, n: list.length });
-      if (file.size > MAX_INPUT_BYTES) { toast.error(fill(t.tooBig, { name: file.name })); continue; }
+      if (!GALLERY_TYPES.includes(file.type)) { problems.push(fill(t.galBadType, { name: file.name })); continue; }
+      if (file.size > MAX_INPUT_BYTES) { problems.push(fill(t.tooBig, { name: file.name })); continue; }
       try {
         const img = await prepareImage(file);
         const safe = img.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60);
         const path = `${Date.now()}-${safe}`;
         const { error } = await supabase.storage.from(GALLERY_BUCKET).upload(path, img.blob, { contentType: img.type, upsert: false });
-        if (error) { toast.error(`${file.name}: ${error.message}`); continue; }
+        if (error) { problems.push(`${file.name}: ${error.message}`); continue; }
         const { data } = supabase.storage.from(GALLERY_BUCKET).getPublicUrl(path);
         added.push({ src: data.publicUrl, caption: { en: "", ur: "" }, season: "" });
       } catch (err) {
-        toast.error(err instanceof ImageReadError ? fill(t.notImage, { name: file.name }) : `${file.name}: ${String(err)}`);
+        problems.push(err instanceof ImageReadError ? fill(t.notImage, { name: file.name }) : `${file.name}: ${String(err)}`);
       }
     }
     setProgress(null);
-    if (added.length) { setItems([...items, ...added]); toast.success(fill(t.uploaded, { n: added.length })); }
+    setErrors(problems);
+    if (added.length) {
+      const next = [...items, ...added];
+      setItems(next);
+      if (await onSave(next)) toast.success(fill(t.uploaded, { n: added.length }));
+    }
   }
 
+  /** Remove the file from storage and from the website in one step. */
   async function removeAt(i: number) {
     const item = items[i];
     if (!item) return;
+    setBusyDelete(true);
     const marker = `/storage/v1/object/public/${GALLERY_BUCKET}/`;
     const idx = item.src.indexOf(marker);
-    if (idx >= 0) await getSupabase().storage.from(GALLERY_BUCKET).remove([decodeURIComponent(item.src.slice(idx + marker.length))]);
-    setItems(items.filter((_, j) => j !== i));
+    if (idx >= 0) {
+      const { error } = await getSupabase().storage.from(GALLERY_BUCKET).remove([decodeURIComponent(item.src.slice(idx + marker.length))]);
+      if (error) { toast.error(error.message); setBusyDelete(false); return; }
+    }
+    const next = items.filter((_, j) => j !== i);
+    setItems(next);
+    await onSave(next);
+    setBusyDelete(false);
+    setConfirming(null);
   }
   const move = (i: number, by: number) => { const j = i + by; if (j < 0 || j >= items.length) return; const next = [...items]; [next[i], next[j]] = [next[j]!, next[i]!]; setItems(next); };
 
   return (
     <EditorFrame contentKey="gallery" title={t.galTitle} help={t.galHelp} note={note} dirty={items !== value} onSave={() => onSave(items)} onReset={() => setItems(value)}
       onRestore={(v) => setItems(Array.isArray(v) ? (v as SiteContent["gallery"]) : items)}
-      extra={<label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-5 text-sm font-medium shadow-sm hover:bg-accent"><ImagePlus className="h-4 w-4" /> {progress ? fill(t.uploading, progress) : t.upload}<input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={!!progress} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} /></label>}>
+      extra={<label className={`inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-sm font-bold text-accent-foreground shadow-sm transition-colors focus-within:ring-2 focus-within:ring-secondary ${progress ? "cursor-wait opacity-80" : "cursor-pointer hover:bg-accent/90"}`}><ImagePlus className="h-4 w-4" /> {progress ? fill(t.uploading, progress) : t.galUploadButton}<input type="file" accept={GALLERY_TYPES.join(",")} multiple className="sr-only" disabled={!!progress} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} /></label>}>
+      <p className="text-sm text-muted-foreground">{t.galRules}</p>
+      {errors.length > 0 && (
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <p className="font-semibold text-destructive">{t.galNotUploaded}</p>
+          <ul className="mt-1 list-disc ps-5">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          <Button variant="ghost" size="sm" className="mt-2" onClick={() => setErrors([])}>{t.close}</Button>
+        </div>
+      )}
       {!items.length && <Card><p className="text-muted-foreground">{t.galEmpty}</p></Card>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((g, i) => (
-          <Card key={g.src} className="flex gap-4">
-            <img src={g.src} alt="" className="h-28 w-28 shrink-0 rounded-md object-cover" />
-            <div className="grid min-w-0 flex-1 gap-2">
-              <input dir="ltr" className="field h-9 py-0 text-start font-sans text-sm" placeholder={t.capEn} value={g.caption.en} onChange={(e) => set(i, { caption: { ...g.caption, en: e.target.value } })} />
-              <input dir="rtl" className="field h-9 py-0 text-sm font-urdu" placeholder={t.capUr} value={g.caption.ur} onChange={(e) => set(i, { caption: { ...g.caption, ur: e.target.value } })} />
-              <input dir="auto" className="field h-9 py-0 text-sm" placeholder={t.seasonPh} value={g.season} onChange={(e) => set(i, { season: e.target.value })} />
-              <div className="flex gap-1">
-                <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
-                <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
-                <ConfirmDelete label={t.remove} onConfirm={() => void removeAt(i)} />
-              </div>
+          <li key={g.src} className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+            <img src={g.src} alt={g.caption.en || fill(t.galPhotoN, { n: i + 1 })} loading="lazy" className="aspect-[4/3] w-full bg-muted object-cover" />
+            <div className="grid flex-1 content-start gap-2 p-3">
+              <input dir="ltr" aria-label={t.capEn} className="field h-10 py-0 text-start font-sans text-sm" placeholder={t.capEn} value={g.caption.en} onChange={(e) => set(i, { caption: { ...g.caption, en: e.target.value } })} />
+              <input dir="rtl" aria-label={t.capUr} className="field h-10 py-0 text-sm font-urdu" placeholder={t.capUr} value={g.caption.ur} onChange={(e) => set(i, { caption: { ...g.caption, ur: e.target.value } })} />
+              <input dir="auto" aria-label={t.seasonPh} className="field h-10 py-0 text-sm" placeholder={t.seasonPh} value={g.season} onChange={(e) => set(i, { season: e.target.value })} />
+              {confirming === i ? (
+                <div role="alertdialog" aria-label={t.galDeleteTitle} className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                  <p className="font-semibold">{t.galDeleteConfirm}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button variant="destructive" size="sm" disabled={busyDelete} onClick={() => void removeAt(i)}><Trash2 /> {busyDelete ? t.saving : t.galDeleteYes}</Button>
+                    <Button variant="outline" size="sm" disabled={busyDelete} onClick={() => setConfirming(null)}>{t.galKeep}</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
+                  <Button variant="ghost" size="sm" className="ms-auto text-destructive hover:text-destructive" onClick={() => setConfirming(i)}><Trash2 /> {t.galDelete}</Button>
+                </div>
+              )}
             </div>
-          </Card>
+          </li>
         ))}
-      </div>
+      </ul>
     </EditorFrame>
   );
 }
