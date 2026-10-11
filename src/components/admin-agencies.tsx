@@ -101,7 +101,7 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input type="search" dir="auto" className="field h-10 ps-9" placeholder={t.agSearchPh} aria-label={t.agSearchPh} value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
-            <select className="field h-10 w-auto py-0" aria-label={t.agKind} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+            <select className="field h-10 w-auto max-w-full py-0" aria-label={t.agKind} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
               <option value="">{t.agKindAll}</option><option value="package">{t.agKind_package}</option><option value="ticketing">{t.agKind_ticketing}</option>
             </select>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={owingOnly} onChange={(e) => setOwingOnly(e.target.checked)} /> {t.agOnlyOwing}</label>
@@ -231,9 +231,10 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
     await reload();
   }
   async function removePayment(p: AgencyPayment) {
-    await removeStoredFiles(attachmentsFor(data.attachments, { agency_payment_id: p.id }));
+    // Delete the payment first; its proof files only go once that has worked (audit P1-2).
     const { error } = await getSupabase().from("agency_payments").delete().eq("id", p.id);
     if (error) { toast.error(error.message); return; }
+    await removeStoredFiles(attachmentsFor(data.attachments, { agency_payment_id: p.id }));
     await reload();
   }
 

@@ -1,0 +1,102 @@
+-- Minimal copy of the live schema needed to test the 2026-10-12 migrations on a throwaway local Postgres.
+-- Columns and functions mirror the live Supabase project (read 2026-10-12); unrelated tables/columns are left out.
+-- Never run this against the real database.
+create extension if not exists pgcrypto;
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
+end $$;
+create schema if not exists auth;
+create or replace function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+$$;
+
+create table public.admin_emails (email text primary key);
+create or replace function public.is_admin() returns boolean language sql stable security definer set search_path to '' as $$
+  select exists (select 1 from public.admin_emails a where a.email = lower(coalesce(auth.jwt() ->> 'email', '')));
+$$;
+create or replace function public.fmt_rs(x numeric) returns text language sql immutable set search_path = public as $$
+  select 'PKR ' || case when x = trunc(x) then to_char(x, 'FM999,999,999,990') else to_char(x, 'FM999,999,999,990.00') end;
+$$;
+create sequence public.invoice_number_seq;
+create sequence public.receipt_number_seq;
+
+create table public.invoices (
+  id uuid primary key default gen_random_uuid(), number text not null, customer_name text not null, customer_phone text not null default '',
+  issue_date date not null default current_date, due_date date, items jsonb not null default '[]', discount numeric not null default 0,
+  total numeric not null default 0, notes text not null default '', cancelled boolean not null default false,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), created_by_email text
+);
+create or replace function public.invoices_before_write() returns trigger language plpgsql set search_path to '' as $$
+declare item jsonb; subtotal numeric := 0;
+begin
+  if tg_op = 'INSERT' then
+    new.number := 'KH-' || to_char(coalesce(new.issue_date, current_date), 'YYYY') || '-' || lpad(nextval('public.invoice_number_seq')::text, 4, '0');
+    new.created_by_email := auth.jwt() ->> 'email'; new.created_at := now();
+  else
+    new.number := old.number; new.created_at := old.created_at; new.created_by_email := old.created_by_email;
+  end if;
+  for item in select * from jsonb_array_elements(new.items) loop
+    if jsonb_typeof(item) <> 'object' or jsonb_typeof(item -> 'qty') <> 'number' or jsonb_typeof(item -> 'unit_price') <> 'number'
+       or (item ->> 'qty')::numeric < 0 or (item ->> 'unit_price')::numeric < 0 then raise exception 'Invalid invoice item'; end if;
+    subtotal := subtotal + (item ->> 'qty')::numeric * (item ->> 'unit_price')::numeric;
+  end loop;
+  new.total := greatest(0, round(subtotal - new.discount, 2)); new.updated_at := now();
+  return new;
+end; $$;
+create trigger invoices_before_write before insert or update on public.invoices for each row execute function public.invoices_before_write();
+
+create table public.invoice_payments (
+  id uuid primary key default gen_random_uuid(), invoice_id uuid not null references public.invoices(id) on delete cascade,
+  paid_on date not null default current_date, amount numeric(12,2) not null check (amount > 0), method text not null default 'cash',
+  reference text not null default '', created_at timestamptz not null default now(), receipt_number text not null default ''
+);
+-- The live receipt-number trigger before 2026-10-12 (no balance check). The migration under test replaces it.
+create or replace function public.invoice_payments_before_write() returns trigger language plpgsql set search_path to '' as $$
+begin
+  if tg_op = 'INSERT' then
+    new.receipt_number := 'KH-RC-' || to_char(coalesce(new.paid_on, current_date), 'YYYY') || '-' || lpad(nextval('public.receipt_number_seq')::text, 4, '0');
+    new.created_at := now();
+  else new.receipt_number := old.receipt_number; new.created_at := old.created_at; end if;
+  return new;
+end; $$;
+create trigger invoice_payments_before_write before insert or update on public.invoice_payments for each row execute function public.invoice_payments_before_write();
+
+create table public.agencies (id uuid primary key default gen_random_uuid(), name text not null);
+create table public.tickets (id uuid primary key default gen_random_uuid(), customer_name text not null, invoice_id uuid references public.invoices(id) on delete set null);
+create table public.package_quotes (
+  id uuid primary key default gen_random_uuid(), quote_number text not null, travellers integer not null default 1,
+  status text not null default 'draft', approved_at timestamptz, agency_id uuid references public.agencies(id) on delete set null,
+  invoice_id uuid references public.invoices(id) on delete set null, ticket_mode text not null default 'none',
+  ticket_id uuid references public.tickets(id) on delete set null, approved_riyal numeric
+);
+create table public.agency_bills (
+  id uuid primary key default gen_random_uuid(), agency_id uuid not null references public.agencies(id) on delete restrict, source text not null,
+  ticket_id uuid references public.tickets(id) on delete cascade, quote_id uuid references public.package_quotes(id) on delete cascade,
+  invoice_id uuid references public.invoices(id) on delete set null, description text not null default '', amount numeric not null
+);
+create table public.agency_payments (id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id), amount numeric not null);
+create table public.agency_payment_allocations (
+  id uuid primary key default gen_random_uuid(), payment_id uuid not null references public.agency_payments(id) on delete cascade,
+  bill_id uuid not null references public.agency_bills(id) on delete cascade, amount numeric not null
+);
+create or replace function public.reset_quote_approval(p_quote_id uuid, p_cancel_invoice boolean) returns void language plpgsql set search_path to '' as $$
+declare q public.package_quotes;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  select * into q from public.package_quotes where id = p_quote_id for update;
+  if not found then raise exception 'Quote not found'; end if;
+  if exists (select 1 from public.agency_bills where quote_id = q.id) then raise exception 'Remove the amounts owed for this quote first'; end if;
+  if q.ticket_id is not null and q.invoice_id is not null then
+    update public.tickets set invoice_id = null where id = q.ticket_id and invoice_id = q.invoice_id;
+  end if;
+  if p_cancel_invoice and q.invoice_id is not null then update public.invoices set cancelled = true where id = q.invoice_id; end if;
+  update public.package_quotes set status = 'draft', approved_at = null, agency_id = null, invoice_id = null,
+    ticket_mode = 'none', ticket_id = null, approved_riyal = null where id = q.id;
+end; $$;
+
+-- Helper for the tests: run a statement and return the error text ('' when it succeeds).
+create or replace function public.t_err(sql text) returns text language plpgsql as $$
+begin execute sql; return ''; exception when others then return sqlerrm; end; $$;
+create or replace function public.t_assert(ok boolean, what text) returns void language plpgsql as $$
+begin if not coalesce(ok, false) then raise exception 'FAILED: %', what; end if; raise notice 'ok - %', what; end; $$;

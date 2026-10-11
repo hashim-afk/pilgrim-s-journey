@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
@@ -9,7 +9,9 @@ import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { GALLERY_BUCKET, getSupabase } from "@/lib/supabase";
-import { defaultContent, mergeContent, type ContentKey, type SiteContent } from "@/lib/content";
+import { defaultContent, type ContentKey, type SiteContent } from "@/lib/content";
+import { useSiteContent } from "@/lib/use-site-content";
+import { removePublishedPhoto } from "@/lib/photo-remove";
 import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
@@ -18,7 +20,7 @@ import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, 
 import { ProfitReport } from "@/components/admin-reports";
 import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
 import { DemoBanner } from "@/components/admin-demo";
-import { FilterChips, ago, type Chip } from "@/components/admin-ui";
+import { FilterChips, LoadError, Loading, StaleBanner, ago, type Chip } from "@/components/admin-ui";
 import { AgencyTab } from "@/components/admin-agencies";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { TicketsTab } from "@/components/admin-tickets";
@@ -161,15 +163,24 @@ function Dashboard({ email }: { email: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [newInvoiceSignal, setNewInvoiceSignal] = useState(0);
   const [addAgencySignal, setAddAgencySignal] = useState(0);
-  const [content, setContent] = useState<SiteContent | null>(null);
-  const [savedAt, setSavedAt] = useState<Partial<Record<ContentKey, string>>>({});
+  const site = useSiteContent();
+  const { content, savedAt } = site;
   const [enquiries, setEnquiries] = useState<Enquiry[] | null>(null);
-  const { data: accounts, reload: reloadAccounts } = useAccounts();
+  const [enquiriesError, setEnquiriesError] = useState("");
+  const { data: accounts, reload: reloadAccounts, error: accountsError } = useAccounts();
+  // Unsaved website edits survive switching tabs (audit P2); the browser warns before closing with any left.
+  const drafts = useRef(new Map<string, unknown>()).current;
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (drafts.size) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [drafts]);
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
   const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
-  const { data: pkgData, reload: reloadPkg } = usePackagesData();
+  const { data: pkgData, reload: reloadPkg, error: pkgError } = usePackagesData();
   // Tickets and approved packages change what we owe agencies, so these screens refresh both.
   const reloadAll = useCallback(async () => { await Promise.all([reloadAccounts(), reloadPkg()]); }, [reloadAccounts, reloadPkg]);
+  const reloadAccountsOnly = useCallback(async () => { await reloadAccounts(); }, [reloadAccounts]);
 
   // The open section lives in the address (#invoices) so refresh and the back button keep your place.
   useEffect(() => {
@@ -185,28 +196,24 @@ function Dashboard({ email }: { email: string }) {
     window.scrollTo({ top: 0 });
   }, []);
 
-  const loadContent = useCallback(async () => {
-    const { data, error } = await getSupabase().from("site_content").select("key,value,updated_at");
-    if (error) { toast.error(fill(t.loadContentError, { msg: error.message })); setContent(defaultContent); return; }
-    setContent(mergeContent(data ?? []));
-    setSavedAt(Object.fromEntries((data ?? []).map((r) => [r.key, r.updated_at])));
-  }, [t]);
-
   const loadEnquiries = useCallback(async () => {
     const { data, error } = await getSupabase().from("enquiries").select("*").order("created_at", { ascending: false }).limit(500);
-    if (error) { toast.error(error.message); setEnquiries([]); return; }
+    // A failed load keeps what is already on screen and is shown as an error, never as "no enquiries" (audit P0-3).
+    if (error) { setEnquiriesError(error.message || "Network error"); return; }
+    setEnquiriesError("");
     setEnquiries(data as Enquiry[]);
   }, []);
 
-  useEffect(() => { void loadContent(); void loadEnquiries(); }, [loadContent, loadEnquiries]);
+  useEffect(() => { void loadEnquiries(); }, [loadEnquiries]);
 
+  /** Publish one website section. Only ever called with content that loaded from the database (audit P0-1). */
   async function save<K extends ContentKey>(key: K, value: SiteContent[K]) {
-    const { error } = await getSupabase().from("site_content").upsert({ key, value }, { onConflict: "key" });
-    if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return false; }
-    setContent((c) => (c ? { ...c, [key]: value } : c));
-    setSavedAt((s) => ({ ...s, [key]: new Date().toISOString() }));
-    toast.success(t.saved);
-    return true;
+    const res = await site.save(key, value);
+    if (res.ok) { drafts.delete(key); toast.success(t.saved); return true; }
+    if (res.reason === "not_loaded") toast.error(t.contentNotLoaded);
+    else if (res.reason === "conflict") toast.error(t.contentConflict, { duration: 12000, action: { label: t.loadLatest, onClick: () => { drafts.delete(key); void site.load(); } } });
+    else toast.error(fill(t.notSaved, { msg: res.message ?? "" }));
+    return false;
   }
 
   const ur = lang === "ur";
@@ -238,15 +245,32 @@ function Dashboard({ email }: { email: string }) {
   const current = all.find((i) => i.id === tab) ?? all[0]!;
   const bottom = all.filter((i) => ["overview", "enquiries", "invoices", "agency"].includes(i.id));
 
-  let body: ReactNode = <p className="text-muted-foreground">{t.loading}</p>;
-  if (content) {
+  const websiteTab = (["packages", "departures", "estimator", "payment", "gallery"] as TabId[]).includes(tab);
+  // Money pages don't need the website content to work. If it failed to load they still open, with a warning,
+  // and printed invoices simply leave out payment details. Website editors never open on fallback content.
+  const usable = content ?? (site.status === "error" && !websiteTab ? defaultContent : null);
+  const contentMissing = !content && site.status === "error";
+  const needsAccounts = ["overview", "invoices", "agency", "reports", "builder", "tickets"].includes(tab);
+  const needsPkg = tab === "builder" || tab === "tickets";
+  const needsEnquiries = tab === "overview" || tab === "enquiries";
+  const firstLoadError = (needsAccounts && !accounts && accountsError) || (needsPkg && !pkgData && pkgError) || (tab === "enquiries" && !enquiries && enquiriesError);
+  const staleError = (needsAccounts && accounts && accountsError) || (needsPkg && pkgData && pkgError) || (needsEnquiries && enquiriesError);
+  const retryLists = async () => { await Promise.all([needsAccounts ? reloadAccounts() : null, needsPkg ? reloadPkg() : null, needsEnquiries ? loadEnquiries() : null]); };
+
+  let body: ReactNode = <Loading />;
+  if (site.status === "error" && !content && websiteTab) {
+    body = <LoadError title={t.contentFailTitle} help={t.contentFailHelp} detail={site.error} onRetry={site.load} />;
+  } else if (firstLoadError) {
+    body = <LoadError detail={String(firstLoadError)} onRetry={retryLists} />;
+  } else if (usable) {
+    const content = usable;
     const stamp = (key: ContentKey) => savedAt[key] ? fill(t.lastSaved, { when: new Date(savedAt[key]!).toLocaleString(locale, DATE_TIME) }) : t.neverSaved;
     const ctx: AccountsCtx = {
       payment: { bankName: content.payment.bankName, accountTitle: content.payment.accountTitle, accountNumber: content.payment.accountNumber, iban: content.payment.iban, jazzCash: content.payment.jazzCash, easypaisa: content.payment.easypaisa },
       groups: content.departures.map((d) => d.name.en).filter(Boolean),
     };
     switch (tab) {
-      case "overview": body = <Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccounts} ctx={ctx} go={setTab}
+      case "overview": body = <Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccountsOnly} ctx={ctx} go={setTab}
         quick={(a) => { if (a === "invoice") { setNewInvoiceSignal((n) => n + 1); setTab("invoices"); } else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} />; break;
       case "enquiries": body = <Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
         onQuote={(e) => { setQuotePrefill({ customer_name: e.name, customer_phone: e.phone, travellers: e.travellers && e.travellers > 0 ? e.travellers : 1, title: [e.package && e.package !== "Not sure yet" ? e.package : "", e.preferred_month ?? ""].filter(Boolean).join(" – "), key: Date.now() }); setTab("builder"); }}
@@ -262,6 +286,13 @@ function Dashboard({ email }: { email: string }) {
       case "payment": body = <PaymentEditor value={content.payment} note={stamp("payment")} onSave={(v) => save("payment", v)} />; break;
       case "gallery": body = <><GalleryEditor value={content.gallery} note={stamp("gallery")} onSave={(v) => save("gallery", v)} /><PostersEditor value={content.posters} note={stamp("posters")} onSave={(v) => save("posters", v)} /></>; break;
     }
+    body = (
+      <>
+        {contentMissing && <StaleBanner text={t.contentFailBanner} onRetry={site.load} />}
+        {staleError && <StaleBanner onRetry={retryLists} />}
+        {body}
+      </>
+    );
   }
 
   const navList = (onPick: (id: TabId) => void) => (
@@ -311,6 +342,7 @@ function Dashboard({ email }: { email: string }) {
   );
 
   return (
+    <DraftStore.Provider value={drafts}>
     <div className="admin-ui min-h-screen md:flex">
       <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">{t.skipToContent}</a>
 
@@ -359,6 +391,7 @@ function Dashboard({ email }: { email: string }) {
         </button>
       </nav>
     </div>
+    </DraftStore.Provider>
   );
 }
 
@@ -600,7 +633,7 @@ function ConfirmDelete({ onConfirm, label }: { onConfirm: () => void; label?: st
 /* ------------------------------------------------------------------ */
 function PackagesEditor({ value, note, onSave }: EditorProps<SiteContent["packages"]>) {
   const { t } = useAdminI18n();
-  const [items, setItems] = useDraft(value);
+  const [items, setItems] = useDraft("packages", value);
   const [open, setOpen] = useState<number | null>(null);
   const set = (i: number, patch: Patch<SiteContent["packages"][number]>) => setItems(items.map((p, j) => (j === i ? applyPatch(p, patch) : p)));
 
@@ -661,7 +694,7 @@ const blankDeparture = (): Departure => ({
 
 function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
   const { t, lang } = useAdminI18n();
-  const [items, setItems] = useDraft(value);
+  const [items, setItems] = useDraft("departures", value);
   const [open, setOpen] = useState<number | null>(null);
   const set = (i: number, patch: Patch<Departure>) => setItems(items.map((d, j) => (j === i ? applyPatch(d, patch) : d)));
   const move = (i: number, by: number) => { const j = i + by; if (j < 0 || j >= items.length) return; const next = [...items]; [next[i], next[j]] = [next[j]!, next[i]!]; setItems(next); if (open === i) setOpen(j); };
@@ -721,7 +754,7 @@ function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
 /* ------------------------------------------------------------------ */
 function EstimatorEditor({ value, note, onSave }: EditorProps<SiteContent["estimator"]>) {
   const { t } = useAdminI18n();
-  const [est, setEst] = useDraft(value);
+  const [est, setEst] = useDraft("estimator", value);
   type Group = "baseRates" | "hotelMultiplier" | "roomMultiplier" | "seasonMultiplier";
   const setIn = (group: Group, key: string, raw: string) => {
     const n = raw === "" ? null : Number(raw);
@@ -793,7 +826,7 @@ const PAYMENT_FIELDS = ["bankName", "accountTitle", "accountNumber", "iban", "ja
 
 function PaymentEditor({ value, note, onSave }: EditorProps<SiteContent["payment"]>) {
   const { t } = useAdminI18n();
-  const [pay, setPay] = useDraft(value);
+  const [pay, setPay] = useDraft("payment", value);
   return (
     <EditorFrame contentKey="payment" title={t.payTitle} help={t.payHelp} note={note} dirty={pay !== value} onSave={() => onSave(pay)} onReset={() => setPay(value)}
       onRestore={(v) => setPay({ ...value, ...(v as object) } as SiteContent["payment"])}>
@@ -813,7 +846,7 @@ const GALLERY_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery"]>) {
   const { t } = useAdminI18n();
-  const [items, setItems] = useDraft(value);
+  const [items, setItems] = useDraft("gallery", value);
   const [progress, setProgress] = useState<{ i: number; n: number } | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
   const [busyDelete, setBusyDelete] = useState(false);
@@ -852,20 +885,17 @@ function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery
     }
   }
 
-  /** Remove the file from storage and from the website in one step. */
+  /** Take the photo off the website, then delete its file – only once the website no longer uses it (audit P1-1). */
   async function removeAt(i: number) {
     const item = items[i];
     if (!item) return;
     setBusyDelete(true);
-    const marker = `/storage/v1/object/public/${GALLERY_BUCKET}/`;
-    const idx = item.src.indexOf(marker);
-    if (idx >= 0) {
-      const { error } = await getSupabase().storage.from(GALLERY_BUCKET).remove([decodeURIComponent(item.src.slice(idx + marker.length))]);
-      if (error) { toast.error(error.message); setBusyDelete(false); return; }
-    }
     const next = items.filter((_, j) => j !== i);
-    setItems(next);
-    await onSave(next);
+    const result = await removePublishedPhoto({
+      src: item.src, bucket: GALLERY_BUCKET, publish: () => onSave(next),
+      deleteFile: (path) => getSupabase().storage.from(GALLERY_BUCKET).remove([path]),
+    });
+    if (result !== "not_published") setItems(next);
     setBusyDelete(false);
     setConfirming(null);
   }
@@ -961,13 +991,11 @@ function PostersEditor({ value, note, onSave }: EditorProps<SiteContent["posters
 
   async function remove(src: string) {
     setBusy(true);
-    const marker = `/storage/v1/object/public/${GALLERY_BUCKET}/`;
-    const idx = src.indexOf(marker);
-    if (idx >= 0) {
-      const { error } = await getSupabase().storage.from(GALLERY_BUCKET).remove([decodeURIComponent(src.slice(idx + marker.length))]);
-      if (error) { toast.error(error.message); setBusy(false); return; }
-    }
-    await onSave(value.filter((p) => p.src !== src));
+    // Publish without the poster first, then delete its file (audit P1-1).
+    await removePublishedPhoto({
+      src, bucket: GALLERY_BUCKET, publish: () => onSave(value.filter((p) => p.src !== src)),
+      deleteFile: (path) => getSupabase().storage.from(GALLERY_BUCKET).remove([path]),
+    });
     setBusy(false);
     setConfirming(null);
   }
@@ -1044,14 +1072,16 @@ type HistoryRow = { id: number; value: unknown; saved_at: string; saved_by_email
 function HistoryPanel({ contentKey, onRestore, onClose }: { contentKey: ContentKey; onRestore: (v: unknown) => void; onClose: () => void }) {
   const { t, lang } = useAdminI18n();
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    getSupabase().from("site_content_history").select("id,value,saved_at,saved_by_email").eq("key", contentKey).order("saved_at", { ascending: false }).order("id", { ascending: false }).limit(30)
-      .then(({ data, error }) => {
-        if (error) { toast.error(fill(t.historyError, { msg: error.message })); setRows([]); return; }
-        setRows((data ?? []) as HistoryRow[]);
-      });
-  }, [contentKey, t]);
+  const load = useCallback(async () => {
+    const { data, error } = await getSupabase().from("site_content_history").select("id,value,saved_at,saved_by_email").eq("key", contentKey).order("saved_at", { ascending: false }).order("id", { ascending: false }).limit(30);
+    // A failed load is shown as an error with Try again, not as "no saved versions" (audit P0-3).
+    if (error) { setError(error.message || "Network error"); return; }
+    setError("");
+    setRows((data ?? []) as HistoryRow[]);
+  }, [contentKey]);
+  useEffect(() => { void load(); }, [load]);
 
   return (
     <Card className="border-secondary/40">
@@ -1059,7 +1089,8 @@ function HistoryPanel({ contentKey, onRestore, onClose }: { contentKey: ContentK
         <div><h2 className="font-display text-xl">{t.historyTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.historyHelp}</p></div>
         <Button variant="ghost" size="sm" onClick={onClose} aria-label={t.close}><X /></Button>
       </div>
-      {!rows ? <p className="mt-3 text-muted-foreground">{t.loading}</p>
+      {error && !rows ? <div className="mt-3"><LoadError title={fill(t.historyError, { msg: "" }).replace(/[:：]\s*$/, "")} detail={error} onRetry={load} /></div>
+        : !rows ? <p role="status" className="mt-3 text-muted-foreground">{t.loading}</p>
         : !rows.length ? <p className="mt-3 text-muted-foreground">{t.historyEmpty}</p>
         : <ul className="mt-3 divide-y divide-border">{rows.map((r, i) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
@@ -1088,9 +1119,27 @@ function applyPatch<T extends object>(base: T, patch: Patch<T>): T {
 type EditorProps<T> = { value: T; note: string; onSave: (v: T) => Promise<boolean> };
 
 /** Local editable copy that resets when the saved value changes. */
-function useDraft<T>(value: T): [T, (v: T) => void] {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+const DraftStore = createContext<Map<string, unknown>>(new Map());
+
+/**
+ * Local editable copy that resets when the saved value changes.
+ * Unsaved edits are also kept in the dashboard's DraftStore under `key`, so leaving the tab and coming back
+ * doesn't lose them (audit P2). Saving or "Undo changes" clears the stored draft.
+ */
+function useDraft<T>(key: ContentKey, value: T): [T, (v: T) => void] {
+  const store = useContext(DraftStore);
+  const [draft, setDraftState] = useState<T>(() => (store.has(key) ? (store.get(key) as T) : value));
+  const base = useRef(value);
+  useEffect(() => {
+    if (base.current === value) return;
+    base.current = value;
+    store.delete(key);
+    setDraftState(value);
+  }, [key, store, value]);
+  const setDraft = useCallback((v: T) => {
+    if (v === base.current) store.delete(key); else store.set(key, v);
+    setDraftState(v);
+  }, [key, store]);
   return [draft, setDraft];
 }
 

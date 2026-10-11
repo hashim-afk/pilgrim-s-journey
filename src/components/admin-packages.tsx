@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { undoQuoteApproval, type UndoClient } from "@/lib/quote-undo";
 import { BadgeCheck, BedDouble, Calculator, Copy, FilePlus2, Hotel, MessageCircle, Pencil, Plane, Plus, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -44,9 +45,13 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const pkr = (v: number) => `PKR ${Math.round(v).toLocaleString("en-PK")}`;
 const sar = (v: number) => `SAR ${(Math.round(v * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
+/** Hotels, quotes and tickets. Same rule as useAccounts: a failure never turns into empty lists (audit P0-3). */
 export function usePackagesData() {
   const [data, setData] = useState<PackagesData | null>(null);
-  const reload = useCallback(async () => {
+  const [error, setError] = useState("");
+  const request = useRef(0);
+  const reload = useCallback(async (): Promise<boolean> => {
+    const id = ++request.current;
     const sb = getSupabase();
     const [h, q, t] = await Promise.all([
       sb.from("hotels").select("*").order("name").limit(1000),
@@ -54,15 +59,18 @@ export function usePackagesData() {
       sb.from("tickets").select("*").order("purchase_date", { ascending: false }).limit(5000),
     ]);
     const err = h.error ?? q.error ?? t.error;
-    if (err) { toast.error(err.message); setData({ hotels: [], quotes: [], tickets: [] }); return; }
+    if (id !== request.current) return false;
+    if (err) { setError(err.message || "Network error"); return false; }
+    setError("");
     setData({
       hotels: (h.data ?? []).map((r) => ({ ...r, rates: Object.fromEntries(Object.entries(r.rates ?? {}).map(([k, v]) => [k, num(v)])) }) as HotelRate),
       quotes: (q.data ?? []).map((r) => ({ ...r, status: r.status === "approved" ? "approved" : "draft", ticket_mode: r.ticket_mode ?? "none", approved_riyal: r.approved_riyal == null ? null : num(r.approved_riyal), inputs: normalisePackageInputs(r.inputs), per_person_pkr: num(r.per_person_pkr), total_pkr: num(r.total_pkr) }) as PackageQuote),
       tickets: (t.data ?? []).map((r) => ({ ...r, sell_price: num(r.sell_price), total_sell: num(r.total_sell), buy_price: num(r.buy_price), total_buy: num(r.total_buy), trip_type: r.trip_type === "return" ? "return" : "oneway", stops: normaliseStops(r.stops), return_stops: normaliseStops(r.return_stops), return_date: r.return_date ?? null, return_from: r.return_from ?? "", return_to: r.return_to ?? "" }) as TicketSale),
     });
+    return true;
   }, []);
   useEffect(() => { void reload(); }, [reload]);
-  return { data, reload };
+  return { data, reload, error };
 }
 
 /* ------------------------------------------------------------------ */
@@ -388,7 +396,7 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
           <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { void remove(deleting.id); setDeleting(null); }}>{t.confirmDelete}</Button><Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t.close}</Button></span>
         </div>
       )}
-      {!rows.length ? <p className="p-5 text-muted-foreground">{t.pbNoQuotes}</p> : (
+      {!rows.length ? <div className="p-5"><p className="text-muted-foreground">{quotes.length ? t.pbNoMatch : t.pbNoQuotes}</p>{quotes.length > 0 && <Button variant="link" className="h-auto px-0" onClick={() => { setQuery(""); setStatus("all"); }}>{t.tiClear}</Button>}</div> : (
         <ul className="divide-y divide-border">
           {rows.map((x) => (
             <li key={x.id} className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm ${x.id === activeId ? "bg-accent/10" : ""}`}>
@@ -648,10 +656,8 @@ function ApprovedSummary({ quote, accounts, reload, onOpenAgency }: { quote: Pac
 
   async function undo() {
     setBusy(true);
-    const sb = getSupabase();
-    const del = await sb.from("agency_bills").delete().eq("quote_id", quote.id);
-    if (del.error) { setBusy(false); toast.error(del.error.message); return; }
-    const { error } = await sb.rpc("reset_quote_approval", { p_quote_id: quote.id, p_cancel_invoice: cancelInv });
+    // One database step: bills removed and quote reset together, or not at all (audit P1-3).
+    const { error } = await undoQuoteApproval(getSupabase() as unknown as UndoClient, quote.id, cancelInv);
     setBusy(false);
     if (error) { toast.error(error.message); await reload(); return; }
     toast.success(t.paUndone);

@@ -18,3 +18,6 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => {},
   }),
 });
+
+// jsdom has no scrollIntoView; the admin scrolls the payment form into view when it opens.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};

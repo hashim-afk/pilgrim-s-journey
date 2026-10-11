@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlarmClock, ArrowLeft, Ban, Banknote, BellRing, Building2, FileText, HandCoins, Mail, MessageCircle, Pencil, Plus, Printer, Receipt, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
@@ -12,6 +12,7 @@ import { buildReceiptHtml, openPrintWindow, receiptMessage, receiptSubject, remi
 import { agencyLedger, totalOwed, type Agency, type AgencyBill, type Allocation } from "@/lib/agency-ledger";
 import { buildProfit } from "@/lib/profit";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attachment } from "@/components/admin-attachments";
+import { checkInvoicePayment, fieldForServerError, type PaymentFieldErrors } from "@/lib/payment-checks";
 import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
@@ -64,9 +65,17 @@ function normaliseInvoice(r: Record<string, unknown>): Invoice {
 
 export const emptyAccounts = (): Accounts => ({ invoices: [], payments: [], agency: [], attachments: [], agencies: [], bills: [], allocations: [], tickets: [] });
 
+/**
+ * All money records. A failed request never replaces good data with empty lists (audit P0-3):
+ * the first failure leaves `data` null with `error` set (the page shows "Couldn't load" + Try again);
+ * a failed refresh keeps the earlier data on screen and sets `error` so the page can say it may be out of date.
+ */
 export function useAccounts() {
   const [data, setData] = useState<Accounts | null>(null);
-  const reload = useCallback(async () => {
+  const [error, setError] = useState("");
+  const request = useRef(0);
+  const reload = useCallback(async (): Promise<boolean> => {
+    const id = ++request.current;
     const sb = getSupabase();
     const [inv, pay, ag, att, agencies, bills, alloc, tk] = await Promise.all([
       sb.from("invoices").select("*").order("created_at", { ascending: false }).limit(2000),
@@ -79,7 +88,9 @@ export function useAccounts() {
       sb.from("tickets").select("id, customer_name, agency_id, invoice_id, purchase_date, total_sell, total_buy").limit(10000),
     ]);
     const err = inv.error ?? pay.error ?? ag.error ?? att.error ?? agencies.error ?? bills.error ?? alloc.error ?? tk.error;
-    if (err) { toast.error(err.message); setData(emptyAccounts()); return; }
+    if (id !== request.current) return false; // a newer reload has started
+    if (err) { setError(err.message || "Network error"); return false; }
+    setError("");
     setData({
       invoices: (inv.data ?? []).map(normaliseInvoice),
       payments: (pay.data ?? []).map((p) => ({ ...p, amount: num(p.amount) }) as InvoicePayment),
@@ -90,9 +101,10 @@ export function useAccounts() {
       allocations: (alloc.data ?? []).map((a) => ({ ...a, amount: num(a.amount) }) as Allocation),
       tickets: (tk.data ?? []).map((x) => ({ ...x, total_sell: num(x.total_sell), total_buy: num(x.total_buy) }) as TicketLite),
     });
+    return true;
   }, []);
   useEffect(() => { void reload(); }, [reload]);
-  return { data, reload };
+  return { data, reload, error };
 }
 
 function paidFor(invoiceId: string, payments: InvoicePayment[]) {
@@ -323,7 +335,7 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
       </div>
       <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
       <input type="search" dir="auto" className="field h-11" placeholder={t.acSearch} aria-label={t.acSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
-      {!rows.length ? <Panel><p className="text-muted-foreground">{t.acEmpty}</p></Panel> : months.map((m) => {
+      {!rows.length ? <Panel><p className="text-muted-foreground">{all.length ? t.acNoMatch : t.acEmpty}</p>{all.length > 0 && <Button variant="link" className="h-auto px-0" onClick={() => { setQuery(""); setFilter("all"); }}>{t.tiClear}</Button>}</Panel> : months.map((m) => {
         const sales = m.items.filter((r) => !r.i.cancelled).reduce((sum, r) => sum + r.i.total, 0);
         return (
           <section key={m.key} className="space-y-2">
@@ -418,9 +430,11 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   async function remove() {
     if (!invoice) return;
     const payIds = new Set(payments.map((p) => p.id));
-    await removeStoredFiles(data.attachments.filter((a) => a.invoice_id === invoice.id || (a.invoice_payment_id && payIds.has(a.invoice_payment_id))));
+    // Delete the invoice first; its files only go once that has worked (audit P1-2).
+    const files = data.attachments.filter((a) => a.invoice_id === invoice.id || (a.invoice_payment_id && payIds.has(a.invoice_payment_id)));
     const { error } = await getSupabase().from("invoices").delete().eq("id", invoice.id);
     if (error) { toast.error(error.message); return; }
+    await removeStoredFiles(files);
     await reload();
     toast.success(t.deleted);
     onClose();
@@ -578,25 +592,42 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
   const [method, setMethod] = useState<Method>("cash");
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<PaymentFieldErrors>({});
+  const [serverMsg, setServerMsg] = useState("");
+  // A ref, not just state: two clicks in the same instant must not send two payments (audit P0-2).
+  const saving = useRef(false);
+  const balanceLeft = Math.max(0, Math.round((invoice.total - payments.reduce((x, p) => x + p.amount, 0)) * 100) / 100);
 
   async function add() {
-    const n = num(amount);
-    if (n <= 0) { toast.error(t.acPayNeedAmount); return; }
-    setBusy(true);
-    const { error } = await getSupabase().from("invoice_payments").insert({ invoice_id: invoice.id, paid_on: date || today(), amount: n, method, reference: ref.trim() });
-    setBusy(false);
-    if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return; }
-    setAmount(""); setRef(""); setFormOpen(false);
+    if (saving.current) return;
+    const check = checkInvoicePayment({ amountText: amount, date, balance: balanceLeft, cancelled: invoice.cancelled });
+    setErrors(check.errors); setServerMsg("");
+    if (!check.ok) { (check.errors.amount ? document.getElementById("pay-amount") : document.getElementById("pay-date"))?.focus(); return; }
+    saving.current = true; setBusy(true);
+    const { error } = await getSupabase().from("invoice_payments").insert({ invoice_id: invoice.id, paid_on: date, amount: check.amount, method, reference: ref.trim() });
+    saving.current = false; setBusy(false);
+    if (error) {
+      // The database has the final say (it sees payments saved by someone else a moment ago).
+      const field = fieldForServerError(error.message);
+      if (field === "amount") { setErrors({ amount: "too_much" }); setServerMsg(error.message); document.getElementById("pay-amount")?.focus(); }
+      else if (field === "invoice") setErrors({ invoice: "cancelled" });
+      else setServerMsg(fill(t.acPayNotSaved, { msg: error.message }));
+      await reload();
+      return;
+    }
+    setAmount(""); setRef(""); setErrors({}); setFormOpen(false);
     await reload();
     toast.success(t.acPayAdded);
   }
-  const balanceLeft = Math.max(0, Math.round((invoice.total - payments.reduce((x, p) => x + p.amount, 0)) * 100) / 100);
   async function remove(id: string) {
-    await removeStoredFiles(attachmentsFor(attachments, { invoice_payment_id: id }));
+    // Delete the payment first; its proof files only go once that has worked (audit P1-2).
     const { error } = await getSupabase().from("invoice_payments").delete().eq("id", id);
     if (error) { toast.error(error.message); return; }
+    await removeStoredFiles(attachmentsFor(attachments, { invoice_payment_id: id }));
     await reload();
   }
+  const amountError = errors.amount === "bad" ? t.acPayBadAmount
+    : errors.amount === "too_much" ? (serverMsg || fill(t.acPayTooMuch, { amount: money(balanceLeft) })) : "";
 
   return (
     <Panel>
@@ -612,16 +643,25 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
       {formOpen ? (
         <div id="pay-form" className="mt-4 rounded-md border border-dashed border-border p-3">
           <div className="grid gap-3 sm:grid-cols-[9rem_10rem_10rem_1fr] sm:items-end">
-            <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
-            <Lbl label={t.acPayAmount}><input id="pay-amount" type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
+            <Lbl label={t.acPayDate}><input id="pay-date" type="date" dir="ltr" required className="field text-start" value={date} onChange={(e) => setDate(e.target.value)}
+              aria-invalid={errors.date ? true : undefined} aria-describedby={errors.date ? "pay-date-err" : undefined} />
+              {errors.date && <span id="pay-date-err" className="text-xs font-semibold text-destructive">{t.acPayNeedDate}</span>}</Lbl>
+            <Lbl label={t.acPayAmount}><input id="pay-amount" type="text" inputMode="decimal" dir="ltr" className="field text-start" value={amount}
+              onChange={(e) => { setAmount(e.target.value); if (errors.amount) setErrors((x) => ({ ...x, amount: undefined })); }}
+              aria-invalid={amountError ? true : undefined} aria-describedby={amountError ? "pay-amount-hint pay-amount-err" : "pay-amount-hint"} />
+              <span id="pay-amount-hint" className="text-xs font-normal text-muted-foreground">{fill(t.acPayUpTo, { amount: money(balanceLeft) })}</span>
+              {amountError && <span id="pay-amount-err" className="text-xs font-semibold text-destructive">{amountError}</span>}</Lbl>
             <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
             <Lbl label={t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={ref} onChange={(e) => setRef(e.target.value)} /></Lbl>
           </div>
+          {(errors.invoice || serverMsg && !errors.amount) && (
+            <p role="alert" className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{errors.invoice ? t.acPayCancelled : serverMsg}</p>
+          )}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            {balanceLeft > 0 ? <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setAmount(String(balanceLeft))}>{fill(t.acPayFull, { amount: money(balanceLeft) })}</Button> : <span />}
+            {balanceLeft > 0 ? <Button variant="link" size="sm" className="h-auto px-0" onClick={() => { setAmount(String(balanceLeft)); setErrors((x) => ({ ...x, amount: undefined })); }}>{fill(t.acPayFull, { amount: money(balanceLeft) })}</Button> : <span />}
             <span className="flex gap-2">
-              <Button variant="ghost" onClick={() => setFormOpen(false)}>{t.close}</Button>
-              <Button variant="navy" disabled={busy} onClick={() => void add()}><Plus /> {t.acPayAdd}</Button>
+              <Button variant="ghost" onClick={() => { setFormOpen(false); setErrors({}); setServerMsg(""); }}>{t.close}</Button>
+              <Button variant="navy" disabled={busy || invoice.cancelled} aria-busy={busy || undefined} onClick={() => void add()}><Plus /> {busy ? t.acSaving : t.acPayAdd}</Button>
             </span>
           </div>
         </div>

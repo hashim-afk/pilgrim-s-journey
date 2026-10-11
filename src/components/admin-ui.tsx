@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ChevronDown, MessageCircle, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, CircleAlert, MessageCircle, MoreHorizontal, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAdminI18n } from "@/lib/admin-i18n";
@@ -89,4 +89,44 @@ export function WhatsAppMenu({ label, link, onSent, size = "sm", className = "" 
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * A request failed and there is nothing to show yet: say so plainly and offer Try again.
+ * Never shown as "no records" – an empty list is only shown after a successful empty answer.
+ */
+export function LoadError({ title, help, detail, onRetry }: { title?: string; help?: string; detail?: string; onRetry: () => Promise<unknown> | void }) {
+  const { t } = useAdminI18n();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="alert" className="rounded-lg border border-destructive/40 bg-card p-6 shadow-sm">
+      <p className="flex items-center gap-2 text-lg font-semibold text-destructive"><CircleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />{title ?? t.loadFailTitle}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{help ?? t.loadFailHelp}</p>
+      {detail && <p className="mt-1 text-xs text-muted-foreground" dir="auto">{detail}</p>}
+      <Button variant="gold" className="mt-4" disabled={busy} onClick={async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } }}>
+        <RefreshCw className={busy ? "animate-spin" : ""} aria-hidden="true" /> {busy ? t.retrying : t.tryAgain}
+      </Button>
+    </div>
+  );
+}
+
+/** A refresh failed but earlier data is still on screen: keep it, and say it may be out of date. */
+export function StaleBanner({ text, onRetry }: { text?: string; onRetry: () => Promise<unknown> | void }) {
+  const { t } = useAdminI18n();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-accent/60 bg-accent/10 px-4 py-3 text-sm">
+      <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="flex-1">{text ?? t.refreshFailed}</span>
+      <Button variant="outline" size="sm" disabled={busy} onClick={async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } }}>
+        <RefreshCw className={busy ? "animate-spin" : ""} aria-hidden="true" /> {busy ? t.retrying : t.tryAgain}
+      </Button>
+    </div>
+  );
+}
+
+/** "Loading…" that screen readers announce, instead of a bare paragraph. */
+export function Loading() {
+  const { t } = useAdminI18n();
+  return <p role="status" aria-live="polite" className="text-muted-foreground">{t.loading}</p>;
 }

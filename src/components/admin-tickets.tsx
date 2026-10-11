@@ -6,7 +6,7 @@ import { getSupabase } from "@/lib/supabase";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { METHODS, methodLabel, printVoucher, today, type Accounts } from "@/components/admin-accounts";
 import { createAgency, useLedgers } from "@/components/admin-agencies";
-import { FilterChips, MoreMenu, PhoneFilters } from "@/components/admin-ui";
+import { FilterChips, LoadError, Loading, MoreMenu, PhoneFilters, StaleBanner } from "@/components/admin-ui";
 import type { PackagesData, TicketSale } from "@/components/admin-packages";
 import type { AgencyKind } from "@/lib/agency-ledger";
 import {
@@ -21,13 +21,16 @@ const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 /* ------------------------------------------------------------------ */
 function useTicketPayments() {
   const [rows, setRows] = useState<TicketPayment[] | null>(null);
+  const [error, setError] = useState("");
   const reload = useCallback(async () => {
     const { data, error } = await getSupabase().from("ticket_payments").select("*").order("paid_on", { ascending: true }).order("created_at", { ascending: true }).limit(20000);
-    if (error) { toast.error(error.message); setRows([]); return; }
+    // Never treat a failed load as "no payments": every ticket would look unpaid (audit P0-3).
+    if (error) { setError(error.message || "Network error"); return; }
+    setError("");
     setRows((data ?? []).map((p) => ({ ...p, amount: num(p.amount), note: p.note ?? "" }) as TicketPayment));
   }, []);
   useEffect(() => { void reload(); }, [reload]);
-  return { rows, reload };
+  return { rows, reload, error };
 }
 
 /** Error text from the database, in the admin's language where we know the wording. */
@@ -106,7 +109,9 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
 
   const reloadAll = useCallback(async () => { await Promise.all([reload(), pays.reload()]); }, [reload, pays]);
 
-  if (!rows || !data) return <p className="text-muted-foreground">{t.loading}</p>;
+  if (!pays.rows && pays.error) return <LoadError detail={pays.error} onRetry={pays.reload} />;
+  if (!rows || !data) return <Loading />;
+  const stale = pays.error ? <StaleBanner onRetry={pays.reload} /> : null;
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
   const date = (d: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }) : "—");
   const todayIso = today();
@@ -197,6 +202,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
 
   return (
     <div className="space-y-4">
+      {stale}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.tkTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.tkHelp}</p></div>
         <Button variant="gold" onClick={() => setView({ kind: "form", id: null, back: { kind: "list" } })}><Plus /> {t.tkAdd}</Button>
@@ -270,7 +276,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
 
       {!deleting ? null : deleteBanner}
 
-      {!filtered.length ? <Panel><p className="text-muted-foreground">{narrowed ? t.acAgNoMatch : t.tkEmpty}</p></Panel> : <>
+      {!filtered.length ? <Panel><p className="text-muted-foreground">{narrowed ? t.tkNoMatch : t.tkEmpty}</p></Panel> : <>
         {/* Computer: the full table, scrolls sideways; the customer column stays put. */}
         <div className="hidden rounded-xl border border-border bg-card shadow-sm md:block">
           <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiScrollHint}</p>
