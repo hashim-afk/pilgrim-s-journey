@@ -935,6 +935,7 @@ const en = {
   acPayCancelled: "This invoice is cancelled. Restore it before recording a payment.",
   acPayNeedDate: "Choose the payment date.",
   acPayNotSaved: "Payment not saved: {msg}",
+  galRestoreMissing: "{n} picture(s) in that version no longer exist, so they were left out.",
 };
 
 export type AdminDict = typeof en;
@@ -1856,6 +1857,7 @@ const ur: AdminDict = {
   acPayCancelled: "یہ انوائس منسوخ ہے۔ ادائیگی درج کرنے سے پہلے اسے بحال کریں۔",
   acPayNeedDate: "ادائیگی کی تاریخ منتخب کریں۔",
   acPayNotSaved: "ادائیگی محفوظ نہیں ہوئی: {msg}",
+  galRestoreMissing: "اس ورژن کی {n} تصویر(یں) اب موجود نہیں، اس لیے انہیں شامل نہیں کیا گیا۔",
 };
 
 export type AdminLang = "en" | "ur";

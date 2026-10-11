@@ -4,9 +4,22 @@
 --  * No new payments on a cancelled invoice (restore it first).
 --  * A payment can't be moved to another invoice by an update.
 --  * An invoice's total can't be edited below what the customer has already paid.
--- Existing rows are not touched. Edits that don't raise an amount (e.g. fixing a reference)
--- keep working even on old data.
+--  * record_invoice_payment(): one atomic, retry-safe way to record a payment. Each payment form submission
+--    carries a request id; sending the same request again (double click, retry after a timeout) returns the
+--    payment already saved instead of saving a second one.
+-- Existing rows are not touched (the new request_id column is empty for them). Edits that don't raise an amount
+-- (e.g. fixing a reference) keep working even on old data.
 -- Receipt numbers are still set here exactly as before (KH-RC-YYYY-0001, never changes).
+-- Safe to run more than once: every statement is "create or replace", "if not exists" or "drop ... if exists".
+--
+-- Concurrency: every write that can change what an invoice is owed takes the invoice row lock first
+-- (payments via SELECT ... FOR UPDATE, invoice edits by updating the row). Under READ COMMITTED each statement
+-- in a plpgsql function takes a fresh snapshot, so whoever waits for the lock then sees the other's committed
+-- payment. Tested in supabase/tests (two and ten payments at once, a payment racing an invoice edit, retries).
+
+alter table public.invoice_payments add column if not exists request_id uuid;
+-- Unique per submission. NULLs (all existing rows, and payments saved the old way) don't clash.
+create unique index if not exists invoice_payments_request_id_key on public.invoice_payments (request_id);
 
 create or replace function public.invoice_payments_before_write() returns trigger
 language plpgsql set search_path = '' as $$
@@ -22,6 +35,7 @@ begin
     new.receipt_number := old.receipt_number;
     new.created_at := old.created_at;
     new.invoice_id := old.invoice_id;
+    new.request_id := old.request_id;
   end if;
 
   if new.amount is null or new.amount <= 0 then
@@ -69,3 +83,31 @@ end; $$;
 drop trigger if exists invoices_guard_payments on public.invoices;
 create trigger invoices_guard_payments before update on public.invoices
   for each row execute function public.invoices_guard_payments();
+
+-- One call records a payment: lock the invoice, return the existing payment if this request was already saved,
+-- otherwise insert (the trigger above checks cancelled / balance). Any failure rolls the whole call back.
+create or replace function public.record_invoice_payment(
+  p_invoice_id uuid, p_amount numeric, p_paid_on date, p_method text, p_reference text, p_request_id uuid
+) returns public.invoice_payments
+language plpgsql set search_path = '' as $$
+declare r public.invoice_payments;
+begin
+  if not public.is_admin() then raise exception 'not allowed'; end if;
+  if p_request_id is null then raise exception 'Missing request id.' using errcode = 'check_violation'; end if;
+  perform 1 from public.invoices where id = p_invoice_id for update;
+  if not found then raise exception 'Invoice not found.'; end if;
+  select * into r from public.invoice_payments where request_id = p_request_id;
+  if found then
+    if r.invoice_id <> p_invoice_id or r.amount <> round(p_amount, 2) then
+      raise exception 'This payment request was already used for a different payment.' using errcode = 'check_violation';
+    end if;
+    return r; -- the same submission again: same payment, same receipt number
+  end if;
+  insert into public.invoice_payments (invoice_id, paid_on, amount, method, reference, request_id)
+    values (p_invoice_id, coalesce(p_paid_on, current_date), p_amount, coalesce(p_method, 'cash'), coalesce(p_reference, ''), p_request_id)
+    returning * into r;
+  return r;
+end; $$;
+
+revoke all on function public.record_invoice_payment(uuid, numeric, date, text, text, uuid) from public, anon;
+grant execute on function public.record_invoice_payment(uuid, numeric, date, text, text, uuid) to authenticated;

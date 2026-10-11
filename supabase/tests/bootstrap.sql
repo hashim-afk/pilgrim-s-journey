@@ -48,7 +48,8 @@ create trigger invoices_before_write before insert or update on public.invoices 
 
 create table public.invoice_payments (
   id uuid primary key default gen_random_uuid(), invoice_id uuid not null references public.invoices(id) on delete cascade,
-  paid_on date not null default current_date, amount numeric(12,2) not null check (amount > 0), method text not null default 'cash',
+  paid_on date not null default current_date, amount numeric(12,2) not null check (amount > 0),
+  method text not null default 'cash' check (method in ('cash','bank','jazzcash','easypaisa','cheque','other')),
   reference text not null default '', created_at timestamptz not null default now(), receipt_number text not null default ''
 );
 -- The live receipt-number trigger before 2026-10-12 (no balance check). The migration under test replaces it.

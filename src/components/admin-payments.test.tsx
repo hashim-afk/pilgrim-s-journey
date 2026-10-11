@@ -83,7 +83,14 @@ function openPaymentForm(name = "Hamza Ali", reload = vi.fn(async () => {})) {
 }
 const amountBox = () => document.getElementById("pay-amount") as HTMLInputElement;
 const saveButton = () => screen.getAllByRole("button", { name: new RegExp(t.acPayAdd) }).at(-1)!;
-const inserts = () => fake.calls.filter((c) => c.table === "invoice_payments" && c.op === "insert");
+// Payments are saved through the record_invoice_payment database function (one atomic, retry-safe call).
+const inserts = () =>
+  fake.calls.filter((c) => c.table === "record_invoice_payment" && c.op === "rpc");
+const sent = (i: number) =>
+  fake.calls.filter((c) => c.table === "record_invoice_payment")[i]!.payload as {
+    p_amount: number;
+    p_request_id: string;
+  };
 
 beforeEach(() => {
   handler = () => ({});
@@ -164,13 +171,13 @@ describe("recording a payment on an invoice", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(inserts()).toHaveLength(1);
-    expect((inserts()[0]!.payload as { amount: number }).amount).toBe(407500);
+    expect(sent(0).p_amount).toBe(407500);
   });
 
   it("two quick clicks record one payment", async () => {
     let release: () => void = () => {};
     handler = (c) =>
-      c.op === "insert"
+      c.op === "rpc"
         ? new Promise((r) => {
             release = () => r({ data: null });
           })
@@ -188,7 +195,7 @@ describe("recording a payment on an invoice", () => {
 
   it("if someone else recorded a payment meanwhile, the database refusal shows by the amount and the form stays usable", async () => {
     handler = (c) =>
-      c.op === "insert"
+      c.op === "rpc"
         ? {
             error: {
               message: "Payment cannot exceed the remaining balance of PKR 7,500.",
@@ -221,5 +228,51 @@ describe("recording a payment on an invoice", () => {
     fireEvent.click(screen.getByText("Cancelled Person"));
     expect(screen.getAllByText(t.acSt_cancelled).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: new RegExp(t.acPayAdd) })).toBeNull();
+  });
+
+  it("a retry of the same payment sends the same request id, so the database can't save it twice", async () => {
+    let n = 0;
+    handler = (c) => (c.op === "rpc" && n++ === 0 ? { error: { message: "Failed to fetch" } } : {});
+    openPaymentForm();
+    fireEvent.change(amountBox(), { target: { value: "5000" } });
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(fill(t.acPayNotSaved, { msg: "Failed to fetch" }))).toBeTruthy();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(inserts()).toHaveLength(2));
+    expect(sent(1).p_request_id).toBe(sent(0).p_request_id);
+  });
+
+  it("the next payment after a saved one gets a new request id", async () => {
+    handler = () => ({});
+    openPaymentForm();
+    fireEvent.change(amountBox(), { target: { value: "5000" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(inserts()).toHaveLength(1));
+    const open = screen.queryAllByRole("button", { name: new RegExp(t.acPayAdd) })[0]!;
+    fireEvent.click(open);
+    fireEvent.change(amountBox(), { target: { value: "6000" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(inserts()).toHaveLength(2));
+    expect(sent(1).p_request_id).not.toBe(sent(0).p_request_id);
+  });
+
+  it("before the database update is applied, falls back to the old way of saving", async () => {
+    handler = (c) =>
+      c.op === "rpc"
+        ? {
+            error: {
+              message: "Could not find the function public.record_invoice_payment",
+              code: "PGRST202",
+            },
+          }
+        : {};
+    openPaymentForm();
+    fireEvent.change(amountBox(), { target: { value: "5000" } });
+    fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(fake.calls.some((c) => c.table === "invoice_payments" && c.op === "insert")).toBe(
+        true,
+      ),
+    );
   });
 });

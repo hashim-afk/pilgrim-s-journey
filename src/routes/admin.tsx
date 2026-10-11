@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { GALLERY_BUCKET, getSupabase } from "@/lib/supabase";
 import { defaultContent, type ContentKey, type SiteContent } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site-content";
-import { removePublishedPhoto } from "@/lib/photo-remove";
+import { checkRestorable, loadPhotoReferences, publicFileExists, removePublishedPhoto } from "@/lib/photo-remove";
 import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
@@ -893,6 +893,8 @@ function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery
     const next = items.filter((_, j) => j !== i);
     const result = await removePublishedPhoto({
       src: item.src, bucket: GALLERY_BUCKET, publish: () => onSave(next),
+      // The file is kept while the live site or any restorable version still points at it.
+      loadReferences: () => loadPhotoReferences(getSupabase() as unknown as Parameters<typeof loadPhotoReferences>[0]),
       deleteFile: (path) => getSupabase().storage.from(GALLERY_BUCKET).remove([path]),
     });
     if (result !== "not_published") setItems(next);
@@ -901,9 +903,18 @@ function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery
   }
   const move = (i: number, by: number) => { const j = i + by; if (j < 0 || j >= items.length) return; const next = [...items]; [next[i], next[j]] = [next[j]!, next[i]!]; setItems(next); };
 
+  /** Load an older version into the editor, leaving out pictures whose file no longer exists. */
+  async function restoreVersion(v: unknown) {
+    if (!Array.isArray(v)) return;
+    const list = (v as SiteContent["gallery"]).filter((g) => g && typeof g.src === "string");
+    const { kept, missing } = await checkRestorable(list, (src) => publicFileExists(src));
+    setItems(kept);
+    if (missing.length) toast.warning(fill(t.galRestoreMissing, { n: missing.length }), { duration: 10000 });
+  }
+
   return (
     <EditorFrame contentKey="gallery" title={t.galTitle} help={t.galHelp} note={note} dirty={items !== value} onSave={() => onSave(items)} onReset={() => setItems(value)}
-      onRestore={(v) => setItems(Array.isArray(v) ? (v as SiteContent["gallery"]) : items)}
+      onRestore={(v) => void restoreVersion(v)}
       >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
         <div className="max-w-3xl">
@@ -994,6 +1005,7 @@ function PostersEditor({ value, note, onSave }: EditorProps<SiteContent["posters
     // Publish without the poster first, then delete its file (audit P1-1).
     await removePublishedPhoto({
       src, bucket: GALLERY_BUCKET, publish: () => onSave(value.filter((p) => p.src !== src)),
+      loadReferences: () => loadPhotoReferences(getSupabase() as unknown as Parameters<typeof loadPhotoReferences>[0]),
       deleteFile: (path) => getSupabase().storage.from(GALLERY_BUCKET).remove([path]),
     });
     setBusy(false);

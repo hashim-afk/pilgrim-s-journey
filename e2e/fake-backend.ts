@@ -1,0 +1,670 @@
+/**
+ * An in-memory stand-in for the Supabase project, used by the browser tests (e2e/*.spec.ts).
+ * Every request the app makes to the Supabase project is answered here – nothing reaches the live database.
+ *
+ * It understands the small part of PostgREST the admin uses (select with eq/like/in filters, insert, upsert,
+ * update, delete, single-object responses), the database functions the admin calls, storage for the gallery
+ * and proofs buckets, and the two email functions. The database rules that matter to the tests are copied from
+ * the live triggers and the 2026-10-12 migrations (receipt numbers, invoice totals, balance checks, history).
+ */
+import type { Page, Route } from "@playwright/test";
+
+export const PROJECT = "fnkuzeheqyewmvuutoaw";
+export const ORIGIN = `https://${PROJECT}.supabase.co`;
+export const ADMIN_EMAIL = "admin@example.com";
+
+type Row = Record<string, unknown>;
+export type Db = Record<string, Row[]>;
+export type Options = {
+  /** Tables (or "rpc:<name>", "storage:<bucket>") that answer with a server error. */
+  fail?: Set<string>;
+  /** Pretend the 2026-10-12 migrations are not applied (record_invoice_payment / undo_quote_approval missing). */
+  oldDatabase?: boolean;
+};
+
+let counter = 0;
+const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
+const now = () => new Date().toISOString();
+const pad = (n: number) => String(n).padStart(4, "0");
+const year = (d?: unknown) => String(d ?? new Date().toISOString()).slice(0, 4);
+const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString("en-US")}`;
+
+export function seed(): Db {
+  const ym = new Date().toISOString().slice(0, 7);
+  const g = (n: string) => `${ORIGIN}/storage/v1/object/public/gallery/${n}`;
+  return {
+    site_content: [
+      {
+        key: "payment",
+        value: {
+          bankName: "Meezan Bank",
+          accountTitle: "Karwan-e-Hasnat",
+          accountNumber: "0101",
+          iban: "",
+          jazzCash: "",
+          easypaisa: "",
+          instalmentNote: { en: "", ur: "" },
+        },
+        updated_at: "2026-10-10T10:00:00+00:00",
+      },
+      {
+        key: "gallery",
+        value: [
+          { src: g("keep.jpg"), caption: { en: "Leaving Islamabad", ur: "" }, season: "" },
+          { src: g("old-shared.jpg"), caption: { en: "Madinah", ur: "" }, season: "" },
+        ],
+        updated_at: "2026-10-10T10:00:00+00:00",
+      },
+      { key: "posters", value: [], updated_at: "2026-10-10T10:00:00+00:00" },
+    ],
+    site_content_history: [
+      // An older gallery version that still shows a picture whose file has since been deleted.
+      {
+        id: 1,
+        key: "gallery",
+        value: [
+          { src: g("keep.jpg"), caption: { en: "Leaving Islamabad", ur: "" }, season: "" },
+          { src: g("deleted-long-ago.jpg"), caption: { en: "Gone", ur: "" }, season: "" },
+        ],
+        saved_at: "2026-09-01T10:00:00+00:00",
+        saved_by_email: ADMIN_EMAIL,
+      },
+      {
+        id: 2,
+        key: "gallery",
+        value: [
+          { src: g("keep.jpg"), caption: { en: "Leaving Islamabad", ur: "" }, season: "" },
+          { src: g("old-shared.jpg"), caption: { en: "Madinah", ur: "" }, season: "" },
+        ],
+        saved_at: "2026-10-10T10:00:00+00:00",
+        saved_by_email: ADMIN_EMAIL,
+      },
+    ],
+    "storage:gallery": [{ name: "keep.jpg" }, { name: "old-shared.jpg" }],
+    "storage:proofs": [],
+    enquiries: [
+      {
+        id: "e1",
+        created_at: `${ym}-01T09:00:00Z`,
+        name: "Farah Qureshi",
+        phone: "0333-5127764",
+        package: "Extended Umrah",
+        travellers: 5,
+        preferred_month: "2026-12",
+        message: "Family group",
+        language: "en",
+        status: "new",
+        admin_note: null,
+      },
+    ],
+    invoices: [
+      {
+        id: "i1",
+        number: "KH-2026-0015",
+        enquiry_id: null,
+        customer_name: "Hamza Ali",
+        customer_phone: "0300-1234567",
+        customer_email: "",
+        group_name: "Rabi ul Awal group",
+        issue_date: `${ym}-02`,
+        due_date: null,
+        items: [{ description: "21-day Umrah", qty: 1, unit_price: 707500 }],
+        discount: 0,
+        total: 707500,
+        notes: "",
+        cancelled: false,
+        created_at: `${ym}-02T10:00:00Z`,
+        last_reminded_at: null,
+      },
+    ],
+    invoice_payments: [
+      {
+        id: "p1",
+        invoice_id: "i1",
+        receipt_number: "KH-RC-2026-0025",
+        paid_on: `${ym}-05`,
+        amount: 300000,
+        method: "jazzcash",
+        reference: "",
+        created_at: `${ym}-05T10:00:00Z`,
+        request_id: null,
+      },
+    ],
+    agencies: [
+      {
+        id: "ag1",
+        name: "Al-Noor Hotels & Visa",
+        kind: "package",
+        contact: "Mr. Waqas",
+        phone: "0321-5550142",
+        email: "accounts@alnoor-example.pk",
+        address: "",
+        notes: "",
+        created_at: "2026-10-01T00:00:00Z",
+      },
+      {
+        id: "ag2",
+        name: "Fly Jinnah Desk",
+        kind: "ticketing",
+        contact: "",
+        phone: "",
+        email: "",
+        address: "",
+        notes: "",
+        created_at: "2026-10-01T00:00:00Z",
+      },
+    ],
+    agency_bills: [
+      {
+        id: "b1",
+        agency_id: "ag1",
+        source: "manual",
+        ticket_id: null,
+        quote_id: null,
+        invoice_id: "i1",
+        bill_date: `${ym}-03`,
+        description: "Hotels + visa – Hamza Ali",
+        amount: 520000,
+        created_at: "",
+      },
+    ],
+    agency_payments: [],
+    agency_payment_allocations: [],
+    attachments: [],
+    hotels: [
+      {
+        id: "h1",
+        city: "makkah",
+        name: "Elaf Ajyad",
+        distance: "350 m",
+        rate_basis: "room",
+        rates: { "5": 1100, "4": 900, "3": 780, "2": 650 },
+        notes: "",
+      },
+      {
+        id: "h2",
+        city: "madinah",
+        name: "Dar Al Taqwa",
+        distance: "200 m",
+        rate_basis: "room",
+        rates: { "5": 900, "4": 800, "3": 700, "2": 600 },
+        notes: "",
+      },
+    ],
+    package_quotes: [],
+    tickets: [],
+    ticket_payments: [],
+  };
+}
+
+function parseFilters(url: URL) {
+  const out: Array<[string, string, string]> = [];
+  for (const [k, v] of url.searchParams) {
+    if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(k)) continue;
+    const i = v.indexOf(".");
+    out.push([k, v.slice(0, i), decodeURIComponent(v.slice(i + 1))]);
+  }
+  return out;
+}
+function matches(row: Row, filters: Array<[string, string, string]>) {
+  return filters.every(([col, op, val]) => {
+    const cell = row[col];
+    const s = cell === null || cell === undefined ? null : String(cell);
+    if (op === "eq") return s === val;
+    if (op === "neq") return s !== val;
+    if (op === "is")
+      return val === "null" ? cell === null || cell === undefined : String(cell) === val;
+    if (op === "in")
+      return val
+        .replace(/^\(|\)$/g, "")
+        .split(",")
+        .map((x) => x.replace(/^"|"$/g, ""))
+        .includes(String(cell));
+    if (op === "like" || op === "ilike")
+      return new RegExp(
+        `^${val.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
+        op === "ilike" ? "i" : "",
+      ).test(String(cell ?? ""));
+    return true;
+  });
+}
+function sortRows(rows: Row[], order: string | null) {
+  if (!order) return rows;
+  const keys = order.split(",").map((o) => {
+    const [col, dir] = o.split(".");
+    return { col: col!, desc: dir === "desc" };
+  });
+  return [...rows].sort((a, b) => {
+    for (const k of keys) {
+      const x = String(a[k.col] ?? ""),
+        y = String(b[k.col] ?? "");
+      if (x !== y) return (x < y ? -1 : 1) * (k.desc ? -1 : 1);
+    }
+    return 0;
+  });
+}
+
+export class FakeBackend {
+  db: Db;
+  log: string[] = [];
+  constructor(
+    public opts: Options = {},
+    db?: Db,
+  ) {
+    this.db = db ?? seed();
+  }
+  paid(invoiceId: string) {
+    return (this.db.invoice_payments ?? [])
+      .filter((p) => p.invoice_id === invoiceId)
+      .reduce((s, p) => s + Number(p.amount), 0);
+  }
+
+  /** The database rules that run on writes (copied from the live triggers + 2026-10-12 migrations). */
+  private beforeWrite(table: string, row: Row, old: Row | null): string | null {
+    if (table === "invoices") {
+      if (!old) {
+        row.number ??= `KH-${year(row.issue_date)}-${pad(100 + (this.db.invoices?.length ?? 0))}`;
+        row.created_at ??= now();
+      }
+      const items = (row.items as Array<{ qty: number; unit_price: number }>) ?? [];
+      row.total = Math.max(
+        0,
+        Math.round(
+          (items.reduce((s, i) => s + Number(i.qty) * Number(i.unit_price), 0) -
+            Number(row.discount ?? 0)) *
+            100,
+        ) / 100,
+      );
+      if (
+        old &&
+        Number(row.total) < Number(old.total) &&
+        Number(row.total) + 0.005 < this.paid(String(row.id))
+      )
+        return `The new invoice total (${pkr(Number(row.total))}) is less than the ${pkr(this.paid(String(row.id)))} the customer has already paid. Edit or delete payments first.`;
+    }
+    if (table === "invoice_payments") {
+      if (!old) {
+        row.receipt_number = `KH-RC-${year(row.paid_on)}-${pad(100 + (this.db.invoice_payments?.length ?? 0))}`;
+        row.created_at = now();
+        row.request_id ??= null;
+      } else {
+        row.invoice_id = old.invoice_id;
+        row.receipt_number = old.receipt_number;
+        row.request_id = old.request_id;
+      }
+      if (!(Number(row.amount) > 0)) return "Enter an amount more than zero.";
+      if (!this.opts.oldDatabase && (!old || Number(row.amount) > Number(old.amount))) {
+        const inv = this.db.invoices!.find((i) => i.id === row.invoice_id);
+        if (!inv) return "Invoice not found.";
+        if (inv.cancelled)
+          return "This invoice is cancelled. Restore it before recording a payment.";
+        const others = this.db
+          .invoice_payments!.filter((p) => p.invoice_id === row.invoice_id && p.id !== row.id)
+          .reduce((s, p) => s + Number(p.amount), 0);
+        if (others + Number(row.amount) > Number(inv.total) + 0.005)
+          return `Payment cannot exceed the remaining balance of ${pkr(Math.max(Number(inv.total) - others, 0))}.`;
+      }
+    }
+    if (table === "package_quotes" && !old) {
+      row.quote_number ??= `KH-Q-2026-${pad(10 + (this.db.package_quotes?.length ?? 0))}`;
+      row.status ??= "draft";
+      row.ticket_mode ??= "none";
+      row.created_at ??= now();
+    }
+    if (table === "agency_payments" && !old) {
+      row.voucher_number = `KH-PV-2026-${pad(20 + (this.db.agency_payments?.length ?? 0))}`;
+      row.created_at = now();
+      row.legacy ??= false;
+    }
+    if (table === "tickets") {
+      row.total_sell = Number(row.tickets ?? 1) * Number(row.sell_price ?? 0);
+      row.total_buy = Number(row.tickets ?? 1) * Number(row.buy_price ?? 0);
+      row.created_at ??= now();
+    }
+    if (table === "enquiries" && !old) {
+      row.status ??= "new";
+      row.admin_note ??= null;
+      row.created_at ??= now();
+    }
+    if (table === "site_content") row.updated_at = new Date(Date.now() + ++counter).toISOString();
+    return null;
+  }
+  private afterWrite(table: string, row: Row) {
+    if (table === "site_content") {
+      const h = this.db.site_content_history!;
+      h.push({
+        id: h.length + 100,
+        key: row.key,
+        value: structuredClone(row.value),
+        saved_at: row.updated_at,
+        saved_by_email: ADMIN_EMAIL,
+      });
+    }
+    if (table === "tickets" && row.agency_id && Number(row.total_buy) > 0) {
+      const bills = this.db.agency_bills!;
+      const b = bills.find((x) => x.ticket_id === row.id);
+      if (b) Object.assign(b, { agency_id: row.agency_id, amount: row.total_buy });
+      else
+        bills.push({
+          id: uuid(),
+          agency_id: row.agency_id,
+          source: "ticket",
+          ticket_id: row.id,
+          quote_id: null,
+          invoice_id: null,
+          bill_date: row.purchase_date ?? now().slice(0, 10),
+          description: `${row.tickets} ticket(s) · ${row.customer_name}`,
+          amount: row.total_buy,
+          created_at: now(),
+        });
+    }
+  }
+
+  private rpc(name: string, a: Row): { status: number; body: unknown } {
+    const err = (message: string, status = 400) => ({ status, body: { message, code: "P0001" } });
+    if (name === "is_admin") return { status: 200, body: true };
+    if (
+      this.opts.oldDatabase &&
+      (name === "record_invoice_payment" || name === "undo_quote_approval")
+    )
+      return {
+        status: 404,
+        body: { code: "PGRST202", message: `Could not find the function public.${name}` },
+      };
+    if (name === "record_invoice_payment") {
+      const pays = this.db.invoice_payments!;
+      const prev = pays.find((p) => p.request_id && p.request_id === a.p_request_id);
+      if (prev)
+        return prev.invoice_id === a.p_invoice_id && Number(prev.amount) === Number(a.p_amount)
+          ? { status: 200, body: prev }
+          : err("This payment request was already used for a different payment.");
+      const row: Row = {
+        id: uuid(),
+        invoice_id: a.p_invoice_id,
+        amount: Number(a.p_amount),
+        paid_on: a.p_paid_on,
+        method: a.p_method,
+        reference: a.p_reference ?? "",
+        request_id: a.p_request_id,
+      };
+      const e = this.beforeWrite("invoice_payments", row, null);
+      if (e) return err(e);
+      pays.push(row);
+      return { status: 200, body: row };
+    }
+    if (name === "approve_quote") {
+      const q = this.db.package_quotes!.find((x) => x.id === a.p_quote_id);
+      if (!q) return err("Quote not found");
+      if (q.status === "approved") return err("This quote is already approved");
+      let invId: unknown = null,
+        invNo: unknown = null;
+      const inv = a.p_invoice as Row | null;
+      if (inv) {
+        const row: Row = {
+          id: uuid(),
+          enquiry_id: null,
+          customer_name: inv.customer_name,
+          customer_phone: inv.customer_phone ?? "",
+          customer_email: inv.customer_email ?? "",
+          group_name: inv.group_name ?? "",
+          issue_date: now().slice(0, 10),
+          due_date: inv.due_date || null,
+          items: inv.items,
+          discount: 0,
+          notes: inv.notes ?? "",
+          cancelled: false,
+          last_reminded_at: null,
+        };
+        this.beforeWrite("invoices", row, null);
+        this.db.invoices!.push(row);
+        invId = row.id;
+        invNo = row.number;
+      }
+      if (Number(a.p_hotel_amount) > 0)
+        this.db.agency_bills!.push({
+          id: uuid(),
+          agency_id: a.p_agency_id,
+          source: "package",
+          ticket_id: null,
+          quote_id: q.id,
+          invoice_id: invId,
+          bill_date: now().slice(0, 10),
+          description: a.p_hotel_desc,
+          amount: Math.round(Number(a.p_hotel_amount) * 100) / 100,
+          created_at: now(),
+        });
+      Object.assign(q, {
+        status: "approved",
+        approved_at: now(),
+        agency_id: a.p_agency_id,
+        invoice_id: invId,
+        ticket_mode: a.p_ticket_mode,
+        approved_riyal: a.p_riyal,
+      });
+      return { status: 200, body: { invoice_id: invId, invoice_number: invNo } };
+    }
+    if (name === "undo_quote_approval" || name === "reset_quote_approval") {
+      const q = this.db.package_quotes!.find((x) => x.id === a.p_quote_id);
+      if (!q) return err("Quote not found");
+      if (name === "undo_quote_approval") {
+        if (q.status !== "approved") return err("This quote is not approved.");
+        const ids = new Set(
+          this.db.agency_bills!.filter((b) => b.quote_id === q.id).map((b) => b.id),
+        );
+        this.db.agency_bills = this.db.agency_bills!.filter((b) => !ids.has(b.id));
+        this.db.agency_payment_allocations = this.db.agency_payment_allocations!.filter(
+          (x) => !ids.has(x.bill_id),
+        );
+      } else if (this.db.agency_bills!.some((b) => b.quote_id === q.id))
+        return err("Remove the amounts owed for this quote first");
+      if (a.p_cancel_invoice && q.invoice_id) {
+        const inv = this.db.invoices!.find((i) => i.id === q.invoice_id);
+        if (inv) inv.cancelled = true;
+      }
+      Object.assign(q, {
+        status: "draft",
+        approved_at: null,
+        agency_id: null,
+        invoice_id: null,
+        ticket_mode: "none",
+        ticket_id: null,
+        approved_riyal: null,
+      });
+      return { status: 200, body: null };
+    }
+    if (name === "save_ticket_agency_payment") return { status: 200, body: { id: uuid() } };
+    return err(`Unknown function ${name}`, 404);
+  }
+
+  async handle(route: Route) {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+    const method = req.method();
+    this.log.push(`${method} ${path}${url.search}`);
+    const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+      route.fulfill({
+        status,
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": "*", ...headers },
+        body: body === undefined ? "" : JSON.stringify(body),
+      });
+    if (method === "OPTIONS")
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-headers": "*",
+          "access-control-allow-methods": "*",
+        },
+      });
+
+    if (path.startsWith("/auth/v1/"))
+      return json(200, {
+        id: "u1",
+        email: ADMIN_EMAIL,
+        aud: "authenticated",
+        role: "authenticated",
+      });
+    if (path.startsWith("/functions/v1/")) {
+      if (this.opts.fail?.has(`fn:${path.split("/").pop()}`)) return json(500, { error: "failed" });
+      const body = JSON.parse(req.postData() || "{}") as Row;
+      if (path.endsWith("send-voucher")) {
+        const p = this.db.agency_payments!.find((x) => x.id === body.id);
+        if (p) Object.assign(p, { emailed_at: now(), emailed_to: body.to });
+      }
+      return json(200, { ok: true });
+    }
+
+    // Storage
+    const pub = path.match(/^\/storage\/v1\/object\/public\/([^/]+)\/(.+)$/);
+    if (pub) {
+      const files = this.db[`storage:${pub[1]}`] ?? [];
+      const exists = files.some((f) => f.name === decodeURIComponent(pub[2]!));
+      return route.fulfill({
+        status: exists ? 200 : 400,
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": exists ? "image/svg+xml" : "application/json",
+        },
+        body: exists
+          ? `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#c98a1b"/></svg>`
+          : JSON.stringify({ error: "not_found", message: "Object not found" }),
+      });
+    }
+    const obj = path.match(/^\/storage\/v1\/object\/([^/]+)(?:\/(.+))?$/);
+    if (obj) {
+      const key = `storage:${obj[1]}`;
+      if (this.opts.fail?.has(key)) return json(500, { message: "Storage unavailable" });
+      this.db[key] ??= [];
+      if (method === "DELETE") {
+        const { prefixes } = JSON.parse(req.postData() || "{}") as { prefixes: string[] };
+        this.db[key] = this.db[key]!.filter((f) => !prefixes.includes(String(f.name)));
+        return json(
+          200,
+          prefixes.map((name) => ({ name })),
+        );
+      }
+      if (method === "POST" || method === "PUT") {
+        const name = decodeURIComponent(obj[2] ?? "");
+        this.db[key]!.push({ name });
+        return json(200, { Key: `${obj[1]}/${name}`, path: name });
+      }
+    }
+
+    // RPC
+    const rpc = path.match(/^\/rest\/v1\/rpc\/(.+)$/);
+    if (rpc) {
+      if (this.opts.fail?.has(`rpc:${rpc[1]}`))
+        return json(500, { message: "Failed to fetch (simulated)" });
+      const { status, body } = this.rpc(rpc[1]!, JSON.parse(req.postData() || "{}") as Row);
+      return json(status, body);
+    }
+
+    // Tables
+    const t = path.match(/^\/rest\/v1\/([a-z_]+)$/);
+    if (!t) return json(404, { message: "not found" });
+    const table = t[1]!;
+    if (this.opts.fail?.has(table))
+      return json(500, { message: "Failed to fetch (simulated)", code: "XX000" });
+    const rows = (this.db[table] ??= []);
+    const filters = parseFilters(url);
+    const wantsObject = (req.headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    const reply = (list: Row[]) => {
+      if (!wantsObject) return json(200, list);
+      if (list.length !== 1)
+        return json(406, {
+          code: "PGRST116",
+          message: "JSON object requested, multiple (or no) rows returned",
+        });
+      return json(200, list[0]);
+    };
+    if (method === "GET" || method === "HEAD") {
+      let list = sortRows(
+        rows.filter((r) => matches(r, filters)),
+        url.searchParams.get("order"),
+      );
+      const limit = url.searchParams.get("limit");
+      if (limit) list = list.slice(0, Number(limit));
+      return reply(structuredClone(list));
+    }
+    if (method === "POST") {
+      const body = JSON.parse(req.postData() || "[]") as Row | Row[];
+      const incoming = Array.isArray(body) ? body : [body];
+      const prefer = req.headers()["prefer"] ?? "";
+      const conflict = url.searchParams.get("on_conflict");
+      const saved: Row[] = [];
+      for (const r of incoming) {
+        const existing =
+          conflict && prefer.includes("merge-duplicates")
+            ? rows.find((x) => x[conflict] === r[conflict])
+            : undefined;
+        const row: Row = existing ? { ...existing, ...r } : { id: uuid(), ...r };
+        const e = this.beforeWrite(table, row, existing ?? null);
+        if (e) return json(400, { message: e, code: "23514" });
+        if (existing) Object.assign(existing, row);
+        else rows.push(row);
+        this.afterWrite(table, row);
+        saved.push(row);
+      }
+      return reply(structuredClone(saved));
+    }
+    if (method === "PATCH") {
+      const patch = JSON.parse(req.postData() || "{}") as Row;
+      const hit = rows.filter((r) => matches(r, filters));
+      for (const r of hit) {
+        const next = { ...r, ...patch };
+        const e = this.beforeWrite(table, next, r);
+        if (e) return json(400, { message: e, code: "23514" });
+        Object.assign(r, next);
+        this.afterWrite(table, r);
+      }
+      return reply(structuredClone(hit));
+    }
+    if (method === "DELETE") {
+      const hit = rows.filter((r) => matches(r, filters));
+      this.db[table] = rows.filter((r) => !hit.includes(r));
+      if (table === "invoices") {
+        const ids = new Set(hit.map((h) => h.id));
+        this.db.invoice_payments = this.db.invoice_payments!.filter((p) => !ids.has(p.invoice_id));
+      }
+      if (table === "agency_bills") {
+        const ids = new Set(hit.map((h) => h.id));
+        this.db.agency_payment_allocations = this.db.agency_payment_allocations!.filter(
+          (x) => !ids.has(x.bill_id),
+        );
+      }
+      return reply(structuredClone(hit));
+    }
+    return json(405, { message: "method not allowed" });
+  }
+}
+
+/** Sign in as an admin (a session in the browser's storage) and send every Supabase request to `backend`. */
+export async function useFakeBackend(page: Page, backend: FakeBackend, lang: "en" | "ur" = "en") {
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const session = {
+    access_token: "test",
+    refresh_token: "test",
+    expires_in: 3600,
+    expires_at: exp,
+    token_type: "bearer",
+    user: {
+      id: "u1",
+      email: ADMIN_EMAIL,
+      aud: "authenticated",
+      role: "authenticated",
+      app_metadata: {},
+      user_metadata: {},
+      created_at: "2026-01-01T00:00:00Z",
+    },
+  };
+  await page.addInitScript(
+    ([s, l]) => {
+      localStorage.setItem("kh-admin-auth", s as string);
+      localStorage.setItem("kh-admin-lang", l as string);
+    },
+    [JSON.stringify(session), lang],
+  );
+  await page.route(`${ORIGIN}/**`, (route) => backend.handle(route));
+}
