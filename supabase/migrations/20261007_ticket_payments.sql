@@ -143,3 +143,16 @@ create or replace function public.fmt_rs(x numeric) returns text
 language sql immutable set search_path = public as $$
   select 'PKR ' || case when x = trunc(x) then to_char(x, 'FM999,999,999,990') else to_char(x, 'FM999,999,999,990.00') end;
 $$;
+
+-- 9. The return journey has its own departure and destination airports (it can differ from the outbound, e.g. back from Madinah).
+--    stops / return_stops hold the connecting airports in order. Existing return tickets are filled from the outbound route.
+alter table public.tickets
+  add column if not exists return_from text not null default '' check (length(return_from) <= 80),
+  add column if not exists return_to text not null default '' check (length(return_to) <= 80);
+update public.tickets set return_from = flight_to, return_to = flight_from
+  where trip_type = 'return' and return_from = '' and return_to = '';
+-- Up to 10 connecting airports each way.
+alter table public.tickets drop constraint if exists tickets_stops_check;
+alter table public.tickets drop constraint if exists tickets_return_stops_check;
+alter table public.tickets add constraint tickets_stops_check check (jsonb_typeof(stops) = 'array' and jsonb_array_length(stops) <= 10);
+alter table public.tickets add constraint tickets_return_stops_check check (jsonb_typeof(return_stops) = 'array' and jsonb_array_length(return_stops) <= 10);

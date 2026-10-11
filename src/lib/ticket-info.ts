@@ -13,8 +13,10 @@ export type TicketRecord = {
   id: string; customer_name: string; customer_phone: string; tickets: number; purchase_date: string;
   flight_from: string; flight_to: string; travel_date: string | null; sell_price: number; buy_price: number;
   agency: string; agency_id: string | null; invoice_id: string | null; notes: string; created_at: string;
-  /** "return" = there and back on the same ticket. Stops are layover cities in travel order. */
+  /** "return" = there and back on the same ticket. Stops are the connecting airports in travel order. */
   trip_type: TripType; stops: string[]; return_date: string | null; return_stops: string[];
+  /** Where the return journey starts and ends ("" = the reverse of the outbound). */
+  return_from: string; return_to: string;
 };
 export type TripType = "oneway" | "return";
 export type TicketPayment = { id: string; ticket_id: string; paid_on: string; amount: number; method: string; note: string; created_at: string; updated_at: string };
@@ -80,24 +82,42 @@ export type TicketFilters = {
   customer: "" | CustomerState; agency: "" | AgencyState; agencyId: string; route: string;
 };
 export const emptyFilters = (): TicketFilters => ({ query: "", boughtFrom: "", boughtTo: "", travelFrom: "", travelTo: "", customer: "", agency: "", agencyId: "", route: "" });
-/** Route used for the filter: "Islamabad → Jeddah" or, for a return ticket, "Islamabad ⇄ Jeddah". */
-export const routeOf = (t: TicketRecord) => `${t.flight_from.trim() || "?"} ${t.trip_type === "return" ? "⇄" : "→"} ${t.flight_to.trim() || "?"}`;
 const clean = (xs: string[] | null | undefined) => (xs ?? []).map((x) => x.trim()).filter(Boolean);
-/** Every city on the way out, e.g. ["Islamabad", "Dubai", "Jeddah"]. */
+/**
+ * The short name of an airport as typed by the team: "Islamabad (ISB)" -> "ISB", "isb" -> "ISB".
+ * Anything else is shown exactly as entered; we never guess a code.
+ */
+export function airport(s: string): string {
+  const v = s.trim();
+  const inBrackets = /\(([A-Za-z]{3})\)/.exec(v);
+  if (inBrackets) return inBrackets[1]!.toUpperCase();
+  if (/^[A-Za-z]{3}$/.test(v)) return v.toUpperCase();
+  return v || "?";
+}
+/** Where the return journey starts and ends; empty fields fall back to the reverse of the outbound. */
+export const returnFrom = (t: TicketRecord) => t.return_from?.trim() || t.flight_to.trim();
+export const returnTo = (t: TicketRecord) => t.return_to?.trim() || t.flight_from.trim();
+/** Every airport on the way out, as entered, e.g. ["Islamabad (ISB)", "DXB", "Jeddah (JED)"]. */
 export const outboundCities = (t: TicketRecord) => [t.flight_from.trim() || "?", ...clean(t.stops), t.flight_to.trim() || "?"];
-/** Every city on the way back (empty for one-way). */
-export const returnCities = (t: TicketRecord) => (t.trip_type === "return" ? [t.flight_to.trim() || "?", ...clean(t.return_stops), t.flight_from.trim() || "?"] : []);
+/** Every airport on the way back, as entered (empty for one-way). */
+export const returnCities = (t: TicketRecord) => (t.trip_type === "return" ? [returnFrom(t) || "?", ...clean(t.return_stops), returnTo(t) || "?"] : []);
+/** The outbound route as airport codes: ["ISB", "DXB", "JED"]. */
+export const outboundRoute = (t: TicketRecord) => outboundCities(t).map(airport);
+/** The return route as airport codes (empty for one-way). */
+export const returnRoute = (t: TicketRecord) => returnCities(t).map(airport);
+/** Route used for the filter: "ISB → JED", or "ISB ⇄ JED" for a return ticket. */
+export const routeOf = (t: TicketRecord) => `${airport(t.flight_from)} ${t.trip_type === "return" ? "⇄" : "→"} ${airport(t.flight_to)}`;
 /** The travel dates on the ticket: outbound and, for a return ticket, the return date. */
 export const travelDates = (t: TicketRecord) => [t.travel_date, t.trip_type === "return" ? t.return_date : null].filter((d): d is string => !!d);
-/** Turn whatever the database returns into a clean list of city names. */
+/** Turn whatever the database returns into a clean list of airports. */
 export function normaliseStops(v: unknown): string[] {
-  return Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, 5) : [];
+  return Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, 10) : [];
 }
 
 export function filterRows(rows: TicketRow[], f: TicketFilters): TicketRow[] {
   const q = f.query.trim().toLowerCase();
   return rows.filter(({ ticket: t, agencyName, custStatus, agStatus }) =>
-    (!q || [t.customer_name, t.customer_phone, agencyName, t.flight_from, t.flight_to, ...t.stops, ...t.return_stops].some((v) => v.toLowerCase().includes(q)) || t.customer_phone.replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000")) &&
+    (!q || [t.customer_name, t.customer_phone, agencyName, t.flight_from, t.flight_to, t.return_from ?? "", t.return_to ?? "", ...t.stops, ...t.return_stops].some((v) => v.toLowerCase().includes(q)) || t.customer_phone.replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000")) &&
     (!f.boughtFrom || t.purchase_date >= f.boughtFrom) && (!f.boughtTo || t.purchase_date <= f.boughtTo) &&
     ((!f.travelFrom && !f.travelTo) || travelDates(t).some((d) => (!f.travelFrom || d >= f.travelFrom) && (!f.travelTo || d <= f.travelTo))) &&
     (!f.customer || custStatus === f.customer) && (!f.agency || agStatus === f.agency) &&

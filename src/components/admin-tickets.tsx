@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, Banknote, Eye, Pencil, Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowLeftRight, ArrowUp, Banknote, Eye, Pencil, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
@@ -10,7 +10,7 @@ import { FilterChips, MoreMenu, PhoneFilters } from "@/components/admin-ui";
 import type { PackagesData, TicketSale } from "@/components/admin-packages";
 import type { AgencyKind } from "@/lib/agency-ledger";
 import {
-  buildTicketRows, checkPayment, emptyFilters, filterRows, outboundCities, returnCities, routeOf, rs, sortRows, summarize, travelDates,
+  airport as airportCode, buildTicketRows, checkPayment, emptyFilters, filterRows, outboundCities, outboundRoute, returnCities, returnRoute, routeOf, rs, sortRows, summarize, travelDates,
   type AgencyState, type CustomerState, type TicketRecord, type TripType, type SortDir, type SortKey, type TicketFilters, type TicketPayment, type TicketRow,
 } from "@/lib/ticket-info";
 
@@ -279,7 +279,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
               <thead className="bg-muted/60 text-xs text-muted-foreground">
                 <tr className="border-b border-border text-[11px] uppercase tracking-wide">
                   <th className="sticky start-0 z-10 bg-muted px-4 py-2 text-start"><span className="sr-only">{t.tiSecCustomer}</span></th>
-                  <th colSpan={6} className="px-3 py-2 text-start">{t.tiSecTicket}</th>
+                  <th colSpan={5} className="px-3 py-2 text-start">{t.tiSecTicket}</th>
                   <th colSpan={2} className="border-s border-border px-3 py-2 text-start">{t.tiSecSelling}</th>
                   <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecPurchasing}</th>
                   <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecCustomer}</th>
@@ -292,8 +292,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
                   <th className={thEnd}>{t.tiColTickets}</th>
                   <th className={th}>{t.acPhone}</th>
                   <th className={th}>{t.tkPurchaseDate}</th>
-                  <th className={th}>{t.tkFlightFrom}</th>
-                  <th className={th}>{t.tkFlightTo}</th>
+                  <th className={th}>{t.tkRoute}</th>
                   <th className={th}>{t.tkTravelDate}</th>
                   <th className={`border-s border-border ${thEnd}`}>{t.tiPerTicket}</th>
                   <th className={thEnd}>{t.tiTotal}</th>
@@ -322,9 +321,8 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
                       <td className={tdEnd}>{x.tickets}</td>
                       <td className={td}><bdi dir="ltr">{x.customer_phone || "—"}</bdi></td>
                       <td className={td}>{date(x.purchase_date)}</td>
-                      <td className={td}><bdi dir="auto">{x.flight_from || "—"}</bdi>{x.trip_type === "return" && <span className="mt-1 block"><TripBadge /></span>}</td>
-                      <td className={td}><bdi dir="auto">{x.flight_to || "—"}</bdi>{x.stops.length > 0 && <span className="block text-xs text-muted-foreground"><bdi dir="auto">{via(x.stops)}</bdi></span>}</td>
-                      <td className={td}>{date(x.travel_date)}{x.trip_type === "return" && <span className="block text-xs text-muted-foreground">{t.tiBack}: {date(x.return_date)}{x.return_stops.length > 0 && <> · <bdi dir="auto">{via(x.return_stops)}</bdi></>}</span>}</td>
+                      <td className="whitespace-nowrap px-3 py-3"><RouteLines x={x} /></td>
+                      <td className={td}><span className="grid gap-y-1 leading-5"><span>{date(x.travel_date)}</span>{x.trip_type === "return" && <span>{date(x.return_date)}</span>}</span></td>
                       <td className={`border-s border-border ${tdEnd}`}><Amount n={x.sell_price} /></td>
                       <td className={`${tdEnd} font-semibold`}><Amount n={r.totalSell} /></td>
                       <td className={`border-s border-border ${td}`}>{r.agencyName || <span className="text-xs font-semibold text-destructive">{t.tkNoAgencyShort}</span>}</td>
@@ -351,7 +349,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
                 <tr>
                   <td className="sticky start-0 z-10 bg-card px-4 py-3 whitespace-nowrap">{fill(t.tiRowsShown, { n: filtered.length })}</td>
                   <td className={tdEnd}>{s.tickets}</td>
-                  <td colSpan={5} />
+                  <td colSpan={4} />
                   <td className="border-s border-border" />
                   <td className={tdEnd}><Amount n={s.sales} /></td>
                   <td className="border-s border-border" colSpan={2} />
@@ -379,11 +377,11 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
                 <div className="flex items-start justify-between gap-2">
                   <button type="button" onClick={() => open(r)} className="min-w-0 cursor-pointer text-start">
                     <span className="block font-semibold">{x.customer_name} <span className="text-xs font-normal text-muted-foreground">· {fill(t.tkTicketsN, { n: x.tickets })}</span></span>
-                    <span className="block text-xs text-muted-foreground"><bdi dir="auto">{outboundCities(x).join(" → ")}</bdi> · {date(x.travel_date)}{flyingSoon(r) && <b className="text-[#8a5a12]"> · {t.tkSoonLabel}</b>}</span>
-                    {x.trip_type === "return" && <span className="block text-xs text-muted-foreground">{t.tiBack}: <bdi dir="auto">{returnCities(x).join(" → ")}</bdi> · {date(x.return_date)}</span>}
+                    {flyingSoon(r) && <span className="block text-xs font-bold text-[#8a5a12]">{t.tkSoonLabel}</span>}
                   </button>
                   <MoreMenu size="icon" actions={actions(r)} />
                 </div>
+                <button type="button" onClick={() => open(r)} className="mt-1.5 block w-full cursor-pointer text-start text-sm"><RouteLines x={x} date={date} /></button>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
                   <div><dt className="text-muted-foreground">{t.tiTotalSell}</dt><dd className="font-semibold"><Amount n={r.totalSell} /></dd></div>
                   <div><dt className="text-muted-foreground">{t.tiTotalBuy}</dt><dd className="font-semibold"><Amount n={r.totalBuy} /></dd></div>
@@ -481,12 +479,8 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
             {info(t.acPhone, x.customer_phone ? <a className="underline" href={`tel:${x.customer_phone}`}><bdi dir="ltr">{x.customer_phone}</bdi></a> : "—")}
             {info(t.tkPurchaseDate, date(x.purchase_date))}
             {info(t.tiTripType, x.trip_type === "return" ? t.tiReturn : t.tiOneWay)}
-            {info(t.tkFlightFrom, <bdi dir="auto">{x.flight_from || "—"}</bdi>)}
-            {info(t.tkFlightTo, <bdi dir="auto">{x.flight_to || "—"}</bdi>)}
-            {info(x.trip_type === "return" ? t.tiOutbound : t.tiFlight, <><bdi dir="auto">{outboundCities(x).join(" → ")}</bdi><span className="block text-xs text-muted-foreground">{x.stops.length ? fill(t.tiStopsN, { n: x.stops.length }) : t.tiDirectShort}</span></>)}
-            {info(t.tkTravelDate, date(x.travel_date))}
-            {x.trip_type === "return" && info(t.tiReturnFlight, <><bdi dir="auto">{returnCities(x).join(" → ")}</bdi><span className="block text-xs text-muted-foreground">{x.return_stops.length ? fill(t.tiStopsN, { n: x.return_stops.length }) : t.tiDirectShort}</span></>)}
-            {x.trip_type === "return" && info(t.tiReturnDate, date(x.return_date))}
+            {info(t.tiOutbound, <><RoutePath codes={outboundRoute(x)} full={outboundCities(x)} /><span className="block text-xs text-muted-foreground">{date(x.travel_date)} · {x.stops.length ? fill(t.tiStopsN, { n: x.stops.length }) : t.tiDirectShort}</span></>)}
+            {x.trip_type === "return" && info(t.tiReturnFlight, <><RoutePath codes={returnRoute(x)} full={returnCities(x)} /><span className="block text-xs text-muted-foreground">{date(x.return_date)} · {x.return_stops.length ? fill(t.tiStopsN, { n: x.return_stops.length }) : t.tiDirectShort}</span></>)}
             {x.notes && info(t.notesOpt, <bdi dir="auto">{x.notes}</bdi>)}
             {invoiceNo && info(t.tiBooking, invoiceNo)}
           </dl>
@@ -666,7 +660,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
   const [f, setF] = useState({
     customer_name: ticket?.customer_name ?? "", customer_phone: ticket?.customer_phone ?? "", tickets: ticket ? String(ticket.tickets) : "1",
     purchase_date: ticket?.purchase_date ?? today(), flight_from: ticket?.flight_from ?? "", flight_to: ticket?.flight_to ?? "",
-    travel_date: ticket?.travel_date ?? "", trip_type: (ticket?.trip_type ?? "oneway") as TripType, stops: ticket?.stops ?? [], return_date: ticket?.return_date ?? "", return_stops: ticket?.return_stops ?? [], sell_price: ticket ? String(ticket.sell_price) : "", agency_id: ticket?.agency_id ?? "", buy_price: ticket ? String(ticket.buy_price) : "", notes: ticket?.notes ?? "",
+    travel_date: ticket?.travel_date ?? "", trip_type: (ticket?.trip_type ?? "oneway") as TripType, stops: ticket?.stops ?? [], return_date: ticket?.return_date ?? "", return_stops: ticket?.return_stops ?? [], return_from: ticket?.return_from ?? "", return_to: ticket?.return_to ?? "", sell_price: ticket ? String(ticket.sell_price) : "", agency_id: ticket?.agency_id ?? "", buy_price: ticket ? String(ticket.buy_price) : "", notes: ticket?.notes ?? "",
   });
   const [newAgency, setNewAgency] = useState({ name: "", kind: "ticketing" as AgencyKind });
   const [missing, setMissing] = useState<string[]>([]);
@@ -684,6 +678,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
       ["tickets", !(count >= 1) || String(count) !== f.tickets.trim()], ["purchase_date", !f.purchase_date],
       ["flight_from", !f.flight_from.trim()], ["flight_to", !f.flight_to.trim()], ["travel_date", !f.travel_date],
       ["return_date", f.trip_type === "return" && (!f.return_date || (!!f.travel_date && f.return_date < f.travel_date))],
+      ["return_from", f.trip_type === "return" && !f.return_from.trim()], ["return_to", f.trip_type === "return" && !f.return_to.trim()],
       ["sell_price", !(sell > 0)], ["agency_id", !f.agency_id || (f.agency_id === "__new" && !newAgency.name.trim())], ["buy_price", !(buy > 0)],
     ];
     const miss = need.filter(([, b]) => b).map(([k]) => k);
@@ -703,6 +698,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
       flight_from: f.flight_from.trim(), flight_to: f.flight_to.trim(), travel_date: f.travel_date, sell_price: sell, buy_price: buy,
       trip_type: f.trip_type, stops: f.stops.map((x) => x.trim()).filter(Boolean),
       return_date: f.trip_type === "return" ? f.return_date : null, return_stops: f.trip_type === "return" ? f.return_stops.map((x) => x.trim()).filter(Boolean) : [],
+      return_from: f.trip_type === "return" ? f.return_from.trim() : "", return_to: f.trip_type === "return" ? f.return_to.trim() : "",
       agency_id: agencyId, agency: agencyName, notes: f.notes.trim(),
     };
     const sb = getSupabase();
@@ -738,7 +734,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
           <h3 className="font-display text-lg">{t.tiSecFlight}</h3>
           <div role="radiogroup" aria-label={t.tiTripType} className="inline-flex rounded-lg border border-border bg-muted/50 p-1">
             {(["oneway", "return"] as TripType[]).map((v) => (
-              <button key={v} type="button" role="radio" aria-checked={f.trip_type === v} onClick={() => set({ trip_type: v })}
+              <button key={v} type="button" role="radio" aria-checked={f.trip_type === v} onClick={() => set(v === "return" && !f.return_from.trim() && !f.return_to.trim() ? { trip_type: v, return_from: f.flight_to, return_to: f.flight_from, return_stops: f.return_stops.length ? f.return_stops : [...f.stops].reverse() } : { trip_type: v })}
                 className={`min-h-9 cursor-pointer rounded-md px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${f.trip_type === v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                 {v === "oneway" ? t.tiOneWay : t.tiReturn}
               </button>
@@ -746,22 +742,26 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
           </div>
         </div>
         <div className="mt-4 space-y-3">
-          <p className="text-sm font-semibold text-muted-foreground">{f.trip_type === "return" ? t.tiOutbound : t.tiFlight}</p>
+          <p className="text-sm font-semibold text-muted-foreground">{t.tiOutbound} <span className="font-normal">· {t.tiCodeHint}</span></p>
           <div className="grid gap-4 md:grid-cols-3">
             <Field label={t.tkFlightFrom} error={bad("flight_from")}><input dir="auto" required className={inputCls("flight_from")} aria-invalid={bad("flight_from")} placeholder={t.tkFromPh} value={f.flight_from} onChange={(e) => set({ flight_from: e.target.value })} /></Field>
             <Field label={t.tkFlightTo} error={bad("flight_to")}><input dir="auto" required className={inputCls("flight_to")} aria-invalid={bad("flight_to")} placeholder={t.tkToPh} value={f.flight_to} onChange={(e) => set({ flight_to: e.target.value })} /></Field>
             <Field label={t.tkTravelDate} error={bad("travel_date")}><input type="date" required dir="ltr" className={inputCls("travel_date", "text-start")} aria-invalid={bad("travel_date")} value={f.travel_date} onChange={(e) => set({ travel_date: e.target.value })} /></Field>
           </div>
-          <StopsEditor id="out" stops={f.stops} onChange={(stops) => set({ stops })} from={f.flight_from} to={f.flight_to} />
+          <StopsEditor id="out" label={t.tiOutbound} stops={f.stops} onChange={(stops) => set({ stops })} from={f.flight_from} to={f.flight_to} />
         </div>
         {f.trip_type === "return" && (
           <div className="mt-5 space-y-3 border-t border-border pt-4">
-            <p className="text-sm font-semibold text-muted-foreground">{t.tiReturnFlight}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-muted-foreground">{t.tiReturnFlight}</p>
+              <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => set({ return_from: f.flight_to, return_to: f.flight_from, return_stops: [...f.stops].reverse() })}><ArrowLeftRight /> {t.tiReverseOutbound}</Button>
+            </div>
             <div className="grid gap-4 md:grid-cols-3">
-              <div className="grid content-start gap-1.5 text-sm"><span className="font-semibold">{t.tiReturnRoute}</span><span className="flex min-h-11 items-center rounded-md bg-muted/60 px-3"><bdi dir="auto">{f.flight_to.trim() || "?"} → {f.flight_from.trim() || "?"}</bdi></span></div>
+              <Field label={t.tkFlightFrom} error={bad("return_from")}><input dir="auto" required className={inputCls("return_from")} aria-invalid={bad("return_from")} placeholder={t.tkToPh} value={f.return_from} onChange={(e) => set({ return_from: e.target.value })} /></Field>
+              <Field label={t.tkFlightTo} error={bad("return_to")}><input dir="auto" required className={inputCls("return_to")} aria-invalid={bad("return_to")} placeholder={t.tkFromPh} value={f.return_to} onChange={(e) => set({ return_to: e.target.value })} /></Field>
               <Field label={t.tiReturnDate} error={bad("return_date")} hint={bad("return_date") && f.return_date ? t.tiReturnBefore : undefined}><input type="date" required dir="ltr" min={f.travel_date || undefined} className={inputCls("return_date", "text-start")} aria-invalid={bad("return_date")} value={f.return_date} onChange={(e) => set({ return_date: e.target.value })} /></Field>
             </div>
-            <StopsEditor id="ret" stops={f.return_stops} onChange={(return_stops) => set({ return_stops })} from={f.flight_to} to={f.flight_from} />
+            <StopsEditor id="ret" label={t.tiReturnFlight} stops={f.return_stops} onChange={(return_stops) => set({ return_stops })} from={f.return_from} to={f.return_to} />
           </div>
         )}
       </Panel>
@@ -814,26 +814,56 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
   );
 }
 
-function TripBadge() {
+/** A route as airport codes joined by arrows: ISB → DXB → JED. Hover shows the names as typed. */
+function RoutePath({ codes, full }: { codes: string[]; full?: string[] }) {
   const { t } = useAdminI18n();
-  return <span className="inline-block whitespace-nowrap rounded-full border border-secondary/30 bg-secondary/10 px-2 py-0.5 text-[11px] font-bold text-secondary">⇄ {t.tiReturn}</span>;
+  return (
+    <bdi dir="ltr" title={full?.join(" → ")} className="inline font-semibold tracking-wide">
+      {codes.map((c, i) => (
+        <span key={i} className="whitespace-nowrap">
+          {i > 0 && <><span aria-hidden="true" className="px-1 font-normal text-muted-foreground">→</span><span className="sr-only"> {t.tiTo} </span></>}{c}
+        </span>
+      ))}
+    </bdi>
+  );
 }
 
-/** Layover cities for one direction, in travel order. Shows the whole route as you type. */
-function StopsEditor({ id, stops, onChange, from, to }: { id: string; stops: string[]; onChange: (s: string[]) => void; from: string; to: string }) {
+/** Outbound and Return routes, one labelled line each. Pass `date` to show the travel date next to each. */
+function RouteLines({ x, date }: { x: TicketRecord; date?: ((d: string | null) => string) | undefined }) {
   const { t } = useAdminI18n();
-  const route = [from.trim() || "?", ...stops.map((x) => x.trim()).filter(Boolean), to.trim() || "?"];
+  const legs = [
+    { key: "out", label: t.tiOutbound, codes: outboundRoute(x), full: outboundCities(x), when: x.travel_date },
+    ...(x.trip_type === "return" ? [{ key: "ret", label: t.tiReturnFlight, codes: returnRoute(x), full: returnCities(x), when: x.return_date }] : []),
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-2.5 gap-y-1 leading-5">
+      {legs.map((l) => (
+        <Fragment key={l.key}>
+          <dt className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{l.label}</dt>
+          <dd><RoutePath codes={l.codes} full={l.full} />{date && <span className="ms-2 whitespace-nowrap text-xs text-muted-foreground">{date(l.when)}</span>}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** Connecting airports for one journey, in travel order. Shows the whole route as you type. */
+function StopsEditor({ id, label, stops, onChange, from, to }: { id: string; label: string; stops: string[]; onChange: (s: string[]) => void; from: string; to: string }) {
+  const { t } = useAdminI18n();
+  const route = [from, ...stops.filter((x) => x.trim()), to].map((x) => airportCode(x));
+  const move = (i: number) => onChange(stops.map((x, j) => (j === i - 1 ? stops[i]! : j === i ? stops[i - 1]! : x)));
   return (
     <div className="space-y-2">
       {stops.map((st, i) => (
-        <div key={`${id}-${i}`} className="flex items-end gap-2">
+        <div key={`${id}-${i}`} className="flex items-end gap-1">
           <Field label={fill(t.tiStopN, { n: i + 1 })} className="flex-1 md:max-w-sm"><input dir="auto" className="field" placeholder={t.tiStopPh} value={st} autoFocus={!st} onChange={(e) => onChange(stops.map((x, j) => (j === i ? e.target.value : x)))} /></Field>
+          {i > 0 && <Button type="button" variant="ghost" size="icon" aria-label={fill(t.tiMoveStopUp, { n: i + 1 })} onClick={() => move(i)}><ArrowUp /></Button>}
           <Button type="button" variant="ghost" size="icon" aria-label={fill(t.tiRemoveStop, { n: i + 1 })} onClick={() => onChange(stops.filter((_, j) => j !== i))}><X /></Button>
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {stops.length < 5 && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...stops, ""])}><Plus /> {t.tiAddStop}</Button>}
-        <span className="text-xs text-muted-foreground">{stops.length ? <bdi dir="auto">{route.join(" → ")}</bdi> : t.tiDirect}</span>
+        {stops.length < 10 && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...stops, ""])}><Plus /> {t.tiAddStop}</Button>}
+        <span className="text-sm text-muted-foreground">{label}: <bdi dir="ltr" className="font-semibold text-foreground">{route.join(" → ")}</bdi>{!stops.length && <> · {t.tiDirectShort}</>}</span>
       </div>
     </div>
   );
