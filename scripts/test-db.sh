@@ -21,10 +21,11 @@ run_suite() { # $1 = db name, $2... = sql files
   for f in "$@"; do psql -X -q -v ON_ERROR_STOP=1 $CONN -d "$db" -f "$f" 2>&1 | grep -E 'ok - |FAILED|ERROR' || true; done
 }
 FAIL=0
-for t in invoice_payment_guard record_invoice_payment undo_quote_approval; do
+for t in invoice_payment_guard record_invoice_payment undo_quote_approval record_agency_payment; do
   echo "# $t"
   OUT=$(run_suite "t_$t" "$ROOT/supabase/tests/bootstrap.sql" "$ROOT/supabase/migrations/20261012_invoice_payment_guard.sql" \
-    "$ROOT/supabase/migrations/20261012_undo_quote_approval.sql" "$ROOT/supabase/tests/$t.test.sql")
+    "$ROOT/supabase/migrations/20261012_undo_quote_approval.sql" "$ROOT/supabase/migrations/20261014_agency_payment_atomic.sql" \
+    "$ROOT/supabase/tests/$t.test.sql")
   echo "$OUT"
   if echo "$OUT" | grep -qE 'FAILED|ERROR'; then FAIL=1; fi
 done
@@ -106,5 +107,67 @@ echo "# concurrency"
 for f in bootstrap.sql; do psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_race -f "$ROOT/supabase/tests/$f" >/dev/null; done
 psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_race -f "$ROOT/supabase/migrations/20261012_invoice_payment_guard.sql" >/dev/null
 "$ROOT/supabase/tests/concurrency.test.sh" "$CONN -d t_race" || FAIL=1
+echo "# 20261014: pre-flight, apply in one transaction (twice), verify, rollback keeps every record, re-apply"
+"$PGBIN/createdb" $CONN -T t_pre_base t_ag
+qa() { psql -X -q -tA $CONN -d t_ag -c "$1"; }
+psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_ag -c "create schema supabase_migrations; create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text)" >/dev/null
+AGPRE=$(psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_ag -f "$ROOT/supabase/checks/20261014_preflight.sql" 2>&1 || true)
+echo "$AGPRE" | grep -q 'pre-flight part A passed' && ! echo "$AGPRE" | grep -q ERROR && echo "ok - 20261014 pre-flight passes on a complete schema" || { echo "FAILED: 20261014 pre-flight"; echo "$AGPRE" | tail -3; FAIL=1; }
+NOTYET=$(psql -X -q -tA $CONN -d t_ag -f "$ROOT/supabase/checks/20261014_verify.sql" 2>&1 || true)
+if echo "$NOTYET" | grep -qE '\|t$|ERROR' || [ "$(echo "$NOTYET" | grep -c '|f$')" -ne 9 ]; then echo "FAILED: 20261014 verify before applying should be all false"; echo "$NOTYET"; FAIL=1;
+else echo "ok - 20261014 verify: every check false before applying (none always true)"; fi
+# Older data, as it exists before the migration: one payment with nothing allocated, one fully allocated.
+qa "insert into admin_emails values ('admin@example.com') on conflict do nothing; insert into agencies (id, name) values ('00000000-0000-0000-0000-0000000f0001', 'Old Agency');
+    insert into agency_bills (id, agency_id, source, description, amount) values ('00000000-0000-0000-0000-0000000f0002', '00000000-0000-0000-0000-0000000f0001', 'manual', 'Old bill', 100000);
+    insert into agency_payments (id, agency, agency_id, amount) values ('00000000-0000-0000-0000-0000000f0003', 'Old Agency', '00000000-0000-0000-0000-0000000f0001', 30000),
+                                                                ('00000000-0000-0000-0000-0000000f0004', 'Old Agency', '00000000-0000-0000-0000-0000000f0001', 20000);
+    insert into agency_payment_allocations (payment_id, bill_id, amount) values ('00000000-0000-0000-0000-0000000f0004', '00000000-0000-0000-0000-0000000f0002', 20000);" >/dev/null
+SNAP="select string_agg(id||':'||voucher_number||':'||amount, ',' order by id) from agency_payments"
+ASNAP="select string_agg(payment_id||':'||bill_id||':'||amount, ',' order by payment_id, bill_id) from agency_payment_allocations"
+P0=$(qa "$SNAP"); A0=$(qa "$ASNAP")
+APPLY="psql -X -q -v ON_ERROR_STOP=1 --single-transaction $CONN -d t_ag -f $ROOT/supabase/migrations/20261014_agency_payment_atomic.sql -f $ROOT/supabase/rollout/20261014_record_history.sql"
+if $APPLY >/dev/null 2>&1 && $APPLY >/dev/null 2>&1; then echo "ok - 20261014 applies in one transaction, twice"; else echo "FAILED: 20261014 apply"; FAIL=1; fi
+[ "$(qa "$SNAP")" = "$P0" ] && [ "$(qa "$ASNAP")" = "$A0" ] && [ "$(qa "select count(*) from agency_payments where explicit_allocation or request_id is not null")" = "0" ] \
+  && echo "ok - applying changed no existing payment or allocation (none marked explicit)" || { echo "FAILED: apply changed existing rows"; FAIL=1; }
+AV=$(psql -X -q -tA -v ON_ERROR_STOP=1 $CONN -d t_ag -f "$ROOT/supabase/checks/20261014_verify.sql" 2>&1)
+if echo "$AV" | grep -qE '\|f$|ERROR'; then echo "FAILED: 20261014 verify"; echo "$AV"; FAIL=1; else echo "ok - 20261014 verify: every check true after applying"; fi
+[ "$(qa "select count(*) from supabase_migrations.schema_migrations where version = '20261014000001'")" = "1" ] && echo "ok - recorded once in the migration history" || { echo "FAILED: history"; FAIL=1; }
+# A new payment and a later allocation, then roll back: everything saved must still be there.
+qa "select set_config('request.jwt.claims', '{\"email\":\"admin@example.com\"}', false);
+    select record_agency_payment('00000000-0000-0000-0000-0000000f0001', null, 50000, 'bank', '', '', 'new', '[{\"bill_id\":\"00000000-0000-0000-0000-0000000f0002\",\"amount\":10000}]', '55555555-5555-5555-5555-555555555555');" >/dev/null
+P1=$(qa "$SNAP"); A1=$(qa "$ASNAP")
+if psql -X -q -v ON_ERROR_STOP=1 --single-transaction $CONN -d t_ag -f "$ROOT/supabase/rollback/20261014_rollback.sql" >/dev/null 2>&1 \
+   && [ "$(qa "$SNAP")" = "$P1" ] && [ "$(qa "$ASNAP")" = "$A1" ] \
+   && [ "$(qa "select count(*) from pg_proc where proname in ('record_agency_payment','allocate_agency_advance','agency_allocation_lines_check','agency_allocation_lines_norm')")" = "0" ] \
+   && [ "$(qa "select count(*) from supabase_migrations.schema_migrations where version = '20261014000001'")" = "0" ] \
+   && [ "$(qa "select explicit_allocation from agency_payments where request_id = '55555555-5555-5555-5555-555555555555'")" = "t" ]; then
+  echo "ok - rollback removes only the functions and the history row; every payment, voucher number and allocation is kept"
+else echo "FAILED: 20261014 rollback"; FAIL=1; fi
+if $APPLY >/dev/null 2>&1 && ! psql -X -q -tA $CONN -d t_ag -f "$ROOT/supabase/checks/20261014_verify.sql" 2>&1 | grep -qE '\|f$|ERROR'; then
+  echo "ok - 20261014 applies again after the rollback and verifies"; else echo "FAILED: 20261014 re-apply"; FAIL=1; fi
+echo "# 20261014 pre-flight stops when a dependency is missing"
+m=0
+while IFS='|' read -r what break expect; do
+  m=$((m+1)); "$PGBIN/createdb" $CONN -T t_pre_base "t_agpre_$m"
+  psql -X -q -v ON_ERROR_STOP=1 $CONN -d "t_agpre_$m" -c "$break" >/dev/null 2>&1
+  PRE=$(psql -X -q -v ON_ERROR_STOP=1 $CONN -d "t_agpre_$m" -f "$ROOT/supabase/checks/20261014_preflight.sql" 2>&1 || true)
+  if echo "$PRE" | grep -q 'PRE-FLIGHT FAILED' && echo "$PRE" | grep -qF "$expect" && ! echo "$PRE" | grep -q 'part A passed'; then
+    echo "ok - 20261014 pre-flight stops: $what"
+  else echo "FAILED: 20261014 pre-flight did not stop for: $what"; echo "$PRE" | tail -3; FAIL=1; fi
+done <<'CASES'
+no voucher-number sequence|drop sequence public.voucher_number_seq cascade|sequence public.voucher_number_seq
+admin role can't use the voucher sequence|revoke usage on sequence public.voucher_number_seq from authenticated|USAGE on public.voucher_number_seq
+no allocation trigger|drop trigger agency_allocations_before_write on public.agency_payment_allocations|trigger agency_allocations_before_write
+no voucher trigger|drop trigger agency_payments_before_write on public.agency_payments|trigger agency_payments_before_write
+allocations not unique per payment and bill|alter table public.agency_payment_allocations drop constraint agency_payment_allocations_payment_id_bill_id_key|unique (payment_id, bill_id)
+agencies missing contact details|alter table public.agencies drop column phone|column public.agencies.phone
+row-level security off on agency payments|alter table public.agency_payments disable row level security|row-level security on public.agency_payments
+request_id already there with another type|alter table public.agency_payments add column request_id text|wrong type
+CASES
+echo "# agency payment concurrency"
+"$PGBIN/createdb" $CONN t_agrace
+psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_agrace -f "$ROOT/supabase/tests/bootstrap.sql" >/dev/null
+psql -X -q -v ON_ERROR_STOP=1 --single-transaction $CONN -d t_agrace -f "$ROOT/supabase/migrations/20261014_agency_payment_atomic.sql" >/dev/null
+"$ROOT/supabase/tests/agency_concurrency.test.sh" "$CONN -d t_agrace" || FAIL=1
 PASSED=$(echo "$OUT" | grep -c 'ok - ' || true)
 [ "$FAIL" = "0" ] && echo "# all database tests passed" || { echo "# database tests FAILED"; exit 1; }

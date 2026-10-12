@@ -63,7 +63,13 @@ begin
 end; $$;
 create trigger invoice_payments_before_write before insert or update on public.invoice_payments for each row execute function public.invoice_payments_before_write();
 
-create table public.agencies (id uuid primary key default gen_random_uuid(), name text not null);
+create table public.agencies (
+  id uuid primary key default gen_random_uuid(), name text not null check (length(trim(name)) between 1 and 200),
+  kind text not null default 'package' check (kind in ('package','ticketing')), contact text not null default '' check (length(contact) <= 200),
+  phone text not null default '' check (length(phone) <= 40), email text not null default '' check (length(email) <= 200),
+  address text not null default '' check (length(address) <= 500), notes text not null default '' check (length(notes) <= 1000),
+  created_at timestamptz not null default now()
+);
 create table public.tickets (id uuid primary key default gen_random_uuid(), customer_name text not null, invoice_id uuid references public.invoices(id) on delete set null);
 create table public.package_quotes (
   id uuid primary key default gen_random_uuid(), quote_number text not null, travellers integer not null default 1,
@@ -74,13 +80,61 @@ create table public.package_quotes (
 create table public.agency_bills (
   id uuid primary key default gen_random_uuid(), agency_id uuid not null references public.agencies(id) on delete restrict, source text not null,
   ticket_id uuid references public.tickets(id) on delete cascade, quote_id uuid references public.package_quotes(id) on delete cascade,
-  invoice_id uuid references public.invoices(id) on delete set null, description text not null default '', amount numeric not null
+  invoice_id uuid references public.invoices(id) on delete set null, bill_date date not null default current_date,
+  description text not null default '' check (length(description) <= 500), amount numeric(12,2) not null check (amount >= 0),
+  created_at timestamptz not null default now()
 );
-create table public.agency_payments (id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id), amount numeric not null);
+-- Agency payments, allocations and their triggers: copied from the live schema (read 2026-10-12).
+create sequence public.voucher_number_seq;
+create table public.agency_payments (
+  id uuid primary key default gen_random_uuid(), agency text not null check (length(trim(agency)) between 1 and 200),
+  invoice_id uuid references public.invoices(id) on delete set null, paid_on date not null default current_date,
+  amount numeric(12,2) not null check (amount > 0),
+  method text not null default 'bank' check (method in ('cash','bank','jazzcash','easypaisa','cheque','other')),
+  reference text not null default '' check (length(reference) <= 200), description text not null default '' check (length(description) <= 1000),
+  created_at timestamptz not null default now(), voucher_number text not null unique,
+  agency_contact text not null default '' check (length(agency_contact) <= 200), agency_phone text not null default '' check (length(agency_phone) <= 40),
+  agency_email text not null default '' check (length(agency_email) <= 200), agency_address text not null default '' check (length(agency_address) <= 500),
+  paid_from text not null default '' check (length(paid_from) <= 200), issued_by_email text, emailed_at timestamptz, emailed_to text,
+  agency_id uuid references public.agencies(id) on delete restrict, legacy boolean not null default false,
+  ticket_id uuid references public.tickets(id) on delete cascade
+);
 create table public.agency_payment_allocations (
   id uuid primary key default gen_random_uuid(), payment_id uuid not null references public.agency_payments(id) on delete cascade,
-  bill_id uuid not null references public.agency_bills(id) on delete cascade, amount numeric not null
+  bill_id uuid not null references public.agency_bills(id) on delete cascade, amount numeric(12,2) not null check (amount > 0),
+  unique (payment_id, bill_id)
 );
+create or replace function public.agency_payments_before_write() returns trigger language plpgsql set search_path to '' as $$
+begin
+  if tg_op = 'INSERT' then
+    new.voucher_number := 'KH-PV-' || to_char(coalesce(new.paid_on, current_date), 'YYYY') || '-' ||
+                          lpad(nextval('public.voucher_number_seq')::text, 4, '0');
+    new.issued_by_email := auth.jwt() ->> 'email';
+    new.created_at := now();
+  else
+    new.voucher_number := old.voucher_number;
+    new.issued_by_email := old.issued_by_email;
+    new.created_at := old.created_at;
+  end if;
+  return new;
+end; $$;
+create trigger agency_payments_before_write before insert or update on public.agency_payments for each row execute function public.agency_payments_before_write();
+create or replace function public.agency_allocations_before_write() returns trigger language plpgsql set search_path to 'public' as $$
+declare v_bill numeric; v_other numeric; v_pay numeric; v_pay_other numeric;
+begin
+  select amount into v_bill from public.agency_bills where id = new.bill_id for update;
+  select coalesce(sum(amount), 0) into v_other from public.agency_payment_allocations where bill_id = new.bill_id and id <> new.id;
+  if v_other + new.amount > v_bill + 0.005 then
+    raise exception 'Payment cannot exceed the remaining agency balance of %.', public.fmt_rs(greatest(v_bill - v_other, 0)) using errcode = 'check_violation';
+  end if;
+  select amount into v_pay from public.agency_payments where id = new.payment_id;
+  select coalesce(sum(amount), 0) into v_pay_other from public.agency_payment_allocations where payment_id = new.payment_id and id <> new.id;
+  if v_pay_other + new.amount > v_pay + 0.005 then
+    raise exception 'The amounts given to bills add up to more than the payment.' using errcode = 'check_violation';
+  end if;
+  return new;
+end; $$;
+create trigger agency_allocations_before_write before insert or update on public.agency_payment_allocations for each row execute function public.agency_allocations_before_write();
 create or replace function public.reset_quote_approval(p_quote_id uuid, p_cancel_invoice boolean) returns void language plpgsql set search_path to '' as $$
 declare q public.package_quotes;
 begin
@@ -102,6 +156,9 @@ alter table public.invoices enable row level security;
 alter table public.invoice_payments enable row level security;
 alter table public.package_quotes enable row level security;
 alter table public.agency_bills enable row level security;
+alter table public.agencies enable row level security;
+alter table public.agency_payments enable row level security;
+alter table public.agency_payment_allocations enable row level security;
 grant usage on schema public to anon, authenticated;
 grant all on all tables in schema public to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;

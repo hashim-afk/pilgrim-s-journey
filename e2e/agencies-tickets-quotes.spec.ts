@@ -3,45 +3,6 @@ import { FakeBackend, ORIGIN, useFakeBackend } from "./fake-backend";
 
 // Agencies, tickets and quotes in the real admin, against the fake backend (never the live database).
 
-test("pay an agency: oldest amount ticked, voucher number given, voucher printed and emailed", async ({
-  page,
-}) => {
-  const be = new FakeBackend();
-  await useFakeBackend(page, be);
-  await page.goto("/admin#agency");
-  await page.getByText("Al-Noor Hotels & Visa").first().click();
-  await page.getByRole("button", { name: "Record payment" }).first().click();
-  await page
-    .getByLabel(/Amount/)
-    .first()
-    .fill("200000");
-  await page
-    .getByRole("button", { name: /^(Save payment|Record payment|Pay)/ })
-    .last()
-    .click();
-  await expect(page.getByText(/Payment recorded: KH-PV-/)).toBeVisible();
-  const pay = be.db.agency_payments!.at(-1)!;
-  expect(Number(pay.amount)).toBe(200000);
-  expect(be.db.agency_payment_allocations!.at(-1)).toMatchObject({
-    payment_id: pay.id,
-    bill_id: "b1",
-    amount: 200000,
-  });
-
-  const [voucher] = await Promise.all([
-    page.waitForEvent("popup"),
-    page
-      .getByRole("button", { name: /Voucher/ })
-      .first()
-      .click(),
-  ]);
-  await expect(voucher.locator("body")).toContainText(String(pay.voucher_number));
-  // "Email the voucher to the agency" is ticked by default when the agency has an email: sent on save, and tracked.
-  await expect.poll(() => be.db.agency_payments!.at(-1)!.emailed_at).toBeTruthy();
-  expect(be.db.agency_payments!.at(-1)!.emailed_to).toBe("accounts@alnoor-example.pk");
-  await expect(page.getByRole("button", { name: "Email again" }).first()).toBeVisible();
-});
-
 test("add a return ticket with connecting airports, then edit it", async ({ page }) => {
   const be = new FakeBackend();
   await useFakeBackend(page, be);

@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Building2, HandCoins, Mail, Pencil, Plane, Plus, Printer, Save, ScrollText, Search, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { buildStatementHtml, openPrintWindow, statementSubject, type StatementData } from "@/lib/documents";
-import { agencyLedger, suggestAllocation, totalOwed, type Agency, type AgencyKind, type AgencyLedger, type BillSource } from "@/lib/agency-ledger";
+import { agencyLedger, suggestAllocation, totalOwed, unallocatedOf, type Agency, type AgencyKind, type AgencyLedger, type BillState, type BillSource } from "@/lib/agency-ledger";
+import { allocateAdvance, newRequestId, recordAgencyPayment, type AgencyPayClient, type AllocationLine } from "@/lib/agency-payment";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles } from "@/components/admin-attachments";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
 import {
@@ -17,6 +18,25 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export const kindLabel = (t: AdminDict, k: AgencyKind) => (k === "ticketing" ? t.agKind_ticketing : t.agKind_package);
 const kindShort = (t: AdminDict, k: AgencyKind) => (k === "ticketing" ? t.agKindShort_ticketing : t.agKindShort_package);
 const sourceLabel = (t: AdminDict, s: BillSource) => ({ ticket: t.agSrc_ticket, package: t.agSrc_package, manual: t.agSrc_manual })[s];
+
+/** The database's reason for refusing, in the admin's language (never raw technical text). */
+function refusalText(t: AdminDict, message: string): string {
+  let m: RegExpMatchArray | null;
+  if ((m = message.match(/more than is left to pay on "(.*)" \((.*) left\)/))) return fill(t.agErrBillLeft, { bill: m[1] ?? "", left: m[2] ?? "" });
+  if (/add up to more than the payment/i.test(message)) return t.agPayOver;
+  if (/does not belong to this agency/i.test(message)) return t.agErrOtherAgency;
+  if (/listed twice/i.test(message)) return t.agErrTwice;
+  if ((m = message.match(/more than the advance left on this payment \((.*)\)/))) return fill(t.agErrAdvanceLeft, { left: m[1] ?? "" });
+  if ((m = message.match(/already pays "(.*)"/))) return fill(t.agErrSameBill, { bill: m[1] ?? "" });
+  if (/Older payments can't be allocated/i.test(message)) return t.agErrOlder;
+  if (/more than zero|amount in rupees/i.test(message)) return t.acPayNeedAmount;
+  return t.agErrGeneric;
+}
+/** Bills linked to a customer invoice that has been cancelled: still payable (the agency is still owed), with a warning. */
+const cancelledInvoiceOf = (data: Accounts, s: BillState) => {
+  const inv = s.bill.invoice_id ? data.invoices.find((i) => i.id === s.bill.invoice_id) : null;
+  return inv && inv.cancelled ? inv.number : null;
+};
 
 function KindBadge({ kind }: { kind: AgencyKind }) {
   const { t } = useAdminI18n();
@@ -210,6 +230,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [addingBill, setAddingBill] = useState(false);
+  const [allocating, setAllocating] = useState<string | null>(null);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [statementEmail, setStatementEmail] = useState<string | null>(null);
@@ -265,6 +286,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
               <span><span className="block text-muted-foreground">{ledger.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(ledger.balance)} className={`text-lg font-bold ${ledger.balance > 0 ? "text-foreground" : "text-success"}`} /></span>
             </div>
           </div>
+          {ledger.advance > 0.5 && <p className="mt-3 rounded-md bg-secondary/10 p-3 text-sm">{fill(t.agUnallocatedTotal, { n: money(ledger.advance) })}</p>}
           <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
             <Button variant="gold" onClick={() => { setPaying((v) => !v); setAddingBill(false); }}><HandCoins /> {t.agRecordPay}</Button>
             <Button variant="outline" onClick={() => { setAddingBill((v) => !v); setPaying(false); }}><Plus /> {t.agAddBill}</Button>
@@ -309,7 +331,9 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{p.voucher_number}</bdi><ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: p.id }).length} />{date(p.paid_on)} · {methodLabel(t, p.method)}{p.reference && <span className="font-normal text-muted-foreground"> · <bdi dir="auto">{p.reference}</bdi></span>}</span>
                       {allocs.length > 0 && <span className="block text-xs text-muted-foreground">{fill(t.agPaidFor, { list: allocs.map((x) => billDesc(x.bill_id)).filter(Boolean).join("; ") })}</span>}
-                      {!p.legacy && p.amount - tied > 0.5 && <span className="block text-xs text-muted-foreground">{t.agAdvanceNote}</span>}
+                      {!p.legacy && p.amount - tied > 0.5 && (p.explicit_allocation
+                        ? <span className="block text-xs font-semibold text-secondary">{fill(t.agUnallocated, { n: money(r2(p.amount - tied)) })}</span>
+                        : <span className="block text-xs text-muted-foreground">{t.agAdvanceNote}</span>)}
                       {p.legacy && <span className="block text-xs text-muted-foreground">{t.agLegacy}</span>}
                       {p.emailed_at && <span className="block text-xs text-success">{fill(t.acEmailedOn, { to: p.emailed_to ?? "", when: new Date(p.emailed_at).toLocaleString(locale, DATE_TIME) })}</span>}
                     </span>
@@ -319,6 +343,9 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
                       <ArmedDelete label={t.del} onConfirm={() => void removePayment(p)} />
                     </span>
                   </div>
+                  {p.explicit_allocation && !p.legacy && p.amount - tied > 0.5 && (allocating === p.id
+                    ? <AllocateForm data={data} ledger={ledger} payment={p} reload={reload} onDone={() => setAllocating(null)} />
+                    : <Button variant="outline" size="sm" className="mt-2" onClick={() => setAllocating(p.id)}><HandCoins /> {t.agAllocate}</Button>)}
                   <EmailVoucher payment={p} invoiceNumber={invoiceNo(p.invoice_id) || null} onSent={reload} />
                   <Attachments owner={{ agency_payment_id: p.id }} all={data.attachments} reload={reload} compact />
                 </li>
@@ -429,13 +456,28 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
   const [description, setDescription] = useState("");
   const [emailAfter, setEmailAfter] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const saving = useRef(false);
+  // One request id per payment being entered: kept for every retry of the same submission (the database then returns
+  // the payment saved earlier instead of saving it twice), new when the agency changes or a payment is confirmed.
+  const requestId = useRef(newRequestId());
 
-  useEffect(() => { setAlloc({}); setAmount(""); }, [aid]);
+  useEffect(() => { setAlloc({}); setAmount(""); setNotice(""); requestId.current = newRequestId(); }, [aid]);
   const tied = r2(Object.values(alloc).reduce((s, v) => s + (v || 0), 0));
   const amt = num(amount);
-  const autoDesc = openBills.filter((b) => (alloc[b.bill.id] ?? 0) > 0).map((b) => b.bill.description).filter(Boolean).join("; ");
+  const selected = openBills.filter((b) => (alloc[b.bill.id] ?? 0) > 0);
+  const autoDesc = selected.map((b) => b.bill.description).filter(Boolean).join("; ");
 
-  function onAmount(v: string) { setAmount(v); setAlloc(suggestAllocation(openBills, num(v))); }
+  // Typing the amount never picks bills by itself. With exactly one bill chosen, that bill gets the amount (up to
+  // what is left on it); the rest is an advance.
+  function onAmount(v: string) {
+    setAmount(v);
+    const only = Object.keys(alloc);
+    if (only.length === 1) {
+      const s = openBills.find((b) => b.bill.id === only[0]);
+      if (s) setAlloc({ [s.bill.id]: Math.min(s.balance, r2(num(v))) || 0 });
+    }
+  }
   function toggle(id: string, on: boolean) {
     const s = openBills.find((b) => b.bill.id === id);
     const next = { ...alloc };
@@ -445,30 +487,38 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
   }
 
   async function save() {
+    if (saving.current) return; // a double click can't send the payment twice
     if (!ledger) { toast.error(t.paNeedAgency); return; }
     if (amt <= 0) { toast.error(t.acPayNeedAmount); return; }
     if (tied - amt > 0.5) { toast.error(t.agPayOver); return; }
     const a = ledger.agency;
-    const tiedBills = openBills.filter((b) => (alloc[b.bill.id] ?? 0) > 0);
-    const invoiceIds = Array.from(new Set(tiedBills.map((b) => b.bill.invoice_id).filter(Boolean)));
-    setBusy(true);
-    const sb = getSupabase();
-    const { data: row, error } = await sb.from("agency_payments").insert({
-      agency: a.name, agency_id: a.id, agency_contact: a.contact, agency_phone: a.phone, agency_email: a.email, agency_address: a.address,
-      invoice_id: invoiceIds.length === 1 ? invoiceIds[0] : null, paid_on: date || today(), amount: amt, method,
-      reference: reference.trim(), paid_from: paidFrom.trim(), description: (description.trim() || autoDesc).slice(0, 1000),
-    }).select("id, voucher_number").single();
-    if (error) { setBusy(false); toast.error(fill(t.notSaved, { msg: error.message })); return; }
-    const pid = String((row as { id: string }).id);
-    if (tiedBills.length) {
-      const res = await sb.from("agency_payment_allocations").insert(tiedBills.map((b) => ({ payment_id: pid, bill_id: b.bill.id, amount: r2(alloc[b.bill.id] ?? 0) })));
-      if (res.error) toast.error(fill(t.notSaved, { msg: res.error.message }));
+    const lines: AllocationLine[] = selected.map((b) => ({ bill_id: b.bill.id, amount: r2(alloc[b.bill.id] ?? 0) }));
+    const invoiceIds = Array.from(new Set(selected.map((b) => b.bill.invoice_id).filter(Boolean)));
+    saving.current = true; setBusy(true); setNotice("");
+    const outcome = await recordAgencyPayment(getSupabase() as unknown as AgencyPayClient, {
+      agencyId: a.id, paidOn: date || today(), amount: amt, method, reference: reference.trim(), paidFrom: paidFrom.trim(),
+      description: (description.trim() || autoDesc).slice(0, 1000), lines, requestId: requestId.current,
+      agencySnapshot: { name: a.name, contact: a.contact, phone: a.phone, email: a.email, address: a.address },
+      invoiceId: invoiceIds.length === 1 ? (invoiceIds[0] as string) : null,
+    });
+    saving.current = false; setBusy(false);
+    if (outcome.kind === "saved") {
+      requestId.current = newRequestId();
+      toast.success(fill(outcome.repeat ? t.agPaySavedEarlier : t.agPaySaved, { n: outcome.voucher }));
+      // The voucher email goes only after the database confirmed the payment, and only once.
+      if (!outcome.repeat && a.email && emailAfter) await sendVoucher(outcome.id, a.email, t);
+      await reload();
+      onDone();
+      return;
     }
-    toast.success(fill(t.agPaySaved, { n: (row as { voucher_number: string }).voucher_number }));
-    if (a.email && emailAfter) await sendVoucher(pid, a.email, t);
-    setBusy(false);
+    if (outcome.kind === "partial") {
+      requestId.current = newRequestId();
+      setNotice(fill(t.agPayPartial, { n: outcome.voucher }));
+    } else if (outcome.kind === "refused") setNotice(fill(t.agPayRefused, { msg: refusalText(t, outcome.message) }));
+    else if (outcome.kind === "reused") { requestId.current = newRequestId(); setNotice(t.agPayReused); }
+    else if (outcome.kind === "not_saved") setNotice(t.agPayNotSavedRetry);
+    else setNotice(t.agPayUnknown);
     await reload();
-    onDone();
   }
 
   return (
@@ -482,7 +532,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
               {ledgers.slice().sort((x, y) => x.agency.name.localeCompare(y.agency.name)).map((l) => <option key={l.agency.id} value={l.agency.id}>{l.agency.name} ({kindShort(t, l.agency.kind)})</option>)}
             </select>
           </Lbl>
-          {ledger && <div className="self-end rounded-md bg-muted/60 p-3 text-sm"><span className="block text-muted-foreground">{t.agBalanceNow}</span><Money n={Math.max(0, ledger.balance)} className="font-bold" />{ledger.balance < 0 && <span className="block text-xs text-success">{t.agAdvance}: <Money n={-ledger.balance} /></span>}</div>}
+          {ledger && <div className="self-end rounded-md bg-muted/60 p-3 text-sm"><span className="block text-muted-foreground">{t.agBalanceNow}</span><Money n={Math.max(0, ledger.balance)} className="font-bold" />{ledger.balance < 0 && <span className="block text-xs text-success">{t.agAdvance}: <Money n={-ledger.balance} /></span>}{ledger.advance > 0.5 && <span className="block text-xs text-secondary">{fill(t.agUnallocatedTotal, { n: money(ledger.advance) })}</span>}</div>}
           {ledger && !ledger.agency.email && <p className="self-end text-xs text-muted-foreground">{t.agNoEmail}</p>}
         </div>
 
@@ -494,17 +544,22 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
               <ul className="mt-2 divide-y divide-border rounded-md border border-border">
                 {openBills.map((s) => {
                   const on = (alloc[s.bill.id] ?? 0) > 0;
+                  const cancelledInv = cancelledInvoiceOf(data, s);
                   return (
                     <li key={s.bill.id} className="grid gap-2 p-3 text-sm sm:grid-cols-[auto_1fr_10rem] sm:items-center">
                       <input type="checkbox" aria-label={s.bill.description} checked={on} onChange={(e) => toggle(s.bill.id, e.target.checked)} className="h-5 w-5" />
-                      <span className="min-w-0"><span className="block font-semibold"><bdi dir="auto">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi></span><span className="block text-xs text-muted-foreground">{sourceLabel(t, s.bill.source)} · {new Date(s.bill.bill_date + "T00:00:00").toLocaleDateString(locale, DATE)} · {t.agBalance}: <Money n={s.balance} /></span></span>
-                      <input type="number" min={0} step="100" dir="ltr" aria-label={t.acPayAmount} className="field h-10 text-start" value={on ? alloc[s.bill.id] : ""} placeholder="0"
+                      <span className="min-w-0">
+                        <span className="block font-semibold"><bdi dir="auto">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi></span>
+                        <span className="block text-xs text-muted-foreground">{sourceLabel(t, s.bill.source)} · {new Date(s.bill.bill_date + "T00:00:00").toLocaleDateString(locale, DATE)} · {t.agBalance}: <Money n={s.balance} /></span>
+                        {cancelledInv && <span className="mt-1 block text-xs font-semibold text-destructive">{fill(t.agBillCancelledInvoice, { n: cancelledInv })}</span>}
+                      </span>
+                      <input type="number" min={0} step="100" dir="ltr" aria-label={fill(t.agAmountFor, { bill: s.bill.description })} className="field h-10 text-start" value={on ? alloc[s.bill.id] : ""} placeholder="0"
                         onChange={(e) => { const v = Math.min(num(e.target.value), s.balance); const next = { ...alloc, [s.bill.id]: v }; if (!v) delete next[s.bill.id]; setAlloc(next); setAmount(String(r2(Object.values(next).reduce((x, y) => x + y, 0)) || "")); }} />
                     </li>
                   );
                 })}
               </ul>
-              <Button variant="link" size="sm" className="mt-1 h-auto px-0" onClick={() => onAmount(String(r2(openBills.reduce((s, b) => s + b.balance, 0))))}>{fill(t.agPayAll, { n: `PKR ${Math.round(openBills.reduce((s, b) => s + b.balance, 0)).toLocaleString("en-PK")}` })}</Button>
+              <Button variant="link" size="sm" className="mt-1 h-auto px-0" onClick={() => { const all = suggestAllocation(openBills, r2(openBills.reduce((s, b) => s + b.balance, 0))); setAlloc(all); setAmount(String(r2(Object.values(all).reduce((x, y) => x + y, 0)))); }}>{fill(t.agPayAll, { n: `PKR ${Math.round(openBills.reduce((s, b) => s + b.balance, 0)).toLocaleString("en-PK")}` })}</Button>
             </>}
           </div>
         )}
@@ -517,15 +572,79 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
           <Lbl label={t.acAgPaidFrom}><input dir="auto" className="field" placeholder={t.acAgPaidFromPh} value={paidFrom} onChange={(e) => setPaidFrom(e.target.value)} /></Lbl>
           <Lbl label={t.acAgDesc}><input dir="auto" className="field" placeholder={autoDesc || t.acAgDescPh} value={description} onChange={(e) => setDescription(e.target.value)} /></Lbl>
         </div>
-        {amt > 0 && amt - tied > 0.5 && <p className="mt-2 text-sm text-muted-foreground">{fill(t.agPayLeft, { n: `PKR ${Math.round(amt - tied).toLocaleString("en-PK")}` })}</p>}
+        {amt > 0 && (
+          <p className="mt-3 rounded-md bg-muted/60 p-3 text-sm" data-testid="pay-summary">
+            {fill(t.agPaySummary, { tied: money(Math.min(tied, amt)), advance: money(Math.max(0, r2(amt - tied))) })}
+          </p>
+        )}
         {tied - amt > 0.5 && <p className="mt-2 text-sm font-semibold text-destructive">{t.agPayOver}</p>}
+        {notice && <p role="alert" className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{notice}</p>}
         <div className="mt-4 flex flex-wrap items-center justify-end gap-4">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={emailAfter} disabled={!ledger?.agency.email} onChange={(e) => setEmailAfter(e.target.checked)} /> {t.acAgEmailAfter}</label>
           <Button variant="ghost" onClick={onDone}>{t.close}</Button>
-          <Button variant="gold" disabled={busy || !ledger} onClick={() => void save()}><Save /> {busy ? t.acSaving : t.acAgSave}</Button>
+          <Button variant="gold" disabled={busy || !ledger} aria-busy={busy || undefined} onClick={() => void save()}><Save /> {busy ? t.acSaving : t.acAgSave}</Button>
         </div>
       </>}
     </Panel>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Allocate an unallocated advance to bills later                      */
+/* ------------------------------------------------------------------ */
+function AllocateForm({ data, ledger, payment, reload, onDone }: { data: Accounts; ledger: AgencyLedger; payment: AgencyPayment; reload: () => Promise<void>; onDone: () => void }) {
+  const { t } = useAdminI18n();
+  const left = unallocatedOf(payment, data.allocations);
+  const already = new Set(data.allocations.filter((a) => a.payment_id === payment.id).map((a) => a.bill_id));
+  const bills = ledger.bills.filter((b) => b.balance > 0 && !already.has(b.bill.id));
+  const [alloc, setAlloc] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const saving = useRef(false);
+  const requestId = useRef(newRequestId());
+  const total = r2(Object.values(alloc).reduce((s, v) => s + (v || 0), 0));
+
+  async function save() {
+    if (saving.current) return;
+    if (total <= 0) { setNotice(t.agAllocateNone); return; }
+    if (total - left > 0.5) { setNotice(fill(t.agErrAdvanceLeft, { left: money(left) })); return; }
+    saving.current = true; setBusy(true); setNotice("");
+    const lines = Object.entries(alloc).filter(([, v]) => v > 0).map(([bill_id, amount]) => ({ bill_id, amount }));
+    const out = await allocateAdvance(getSupabase() as unknown as AgencyPayClient, payment.id, lines, requestId.current);
+    saving.current = false; setBusy(false);
+    if (out.kind === "saved") { toast.success(t.agAllocated); await reload(); onDone(); return; }
+    if (out.kind === "refused") setNotice(fill(t.agPayRefused, { msg: refusalText(t, out.message) }));
+    else if (out.kind === "reused") { requestId.current = newRequestId(); setNotice(t.agPayReused); }
+    else if (out.kind === "not_saved") setNotice(t.agPayNotSavedRetry);
+    else if (out.kind === "unavailable") setNotice(t.agAllocateUnavailable);
+    else setNotice(t.agAllocateUnknown);
+    await reload();
+  }
+
+  return (
+    <div className="mt-2 rounded-md border border-dashed border-border p-3" data-testid="allocate-form">
+      <p className="text-sm font-semibold">{fill(t.agAllocateTitle, { n: money(left) })}</p>
+      {!bills.length ? <p className="mt-1 text-sm text-muted-foreground">{t.agPayNoOpen}</p> : (
+        <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+          {bills.map((s) => {
+            const cancelledInv = cancelledInvoiceOf(data, s);
+            return (
+              <li key={s.bill.id} className="grid gap-2 p-2 text-sm sm:grid-cols-[1fr_9rem] sm:items-center">
+                <span className="min-w-0"><bdi dir="auto" className="font-semibold">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi> · {t.agBalance}: <Money n={s.balance} />
+                  {cancelledInv && <span className="block text-xs font-semibold text-destructive">{fill(t.agBillCancelledInvoice, { n: cancelledInv })}</span>}</span>
+                <input type="number" min={0} step="100" dir="ltr" aria-label={fill(t.agAmountFor, { bill: s.bill.description })} className="field h-10 text-start" placeholder="0" value={alloc[s.bill.id] ?? ""}
+                  onChange={(e) => { const v = Math.min(num(e.target.value), s.balance); const next = { ...alloc, [s.bill.id]: v }; if (!v) delete next[s.bill.id]; setAlloc(next); }} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {notice && <p role="alert" className="mt-2 rounded-md bg-destructive/10 p-2 text-sm text-destructive">{notice}</p>}
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onDone}>{t.close}</Button>
+        <Button variant="navy" size="sm" disabled={busy || !bills.length} aria-busy={busy || undefined} onClick={() => void save()}>{busy ? t.acSaving : fill(t.agAllocateSave, { n: money(total) })}</Button>
+      </div>
+    </div>
   );
 }
 

@@ -3,8 +3,11 @@
  * - A bill is an amount owed: created automatically for a ticket sale (tickets × purchase price),
  *   for an approved package quote (hotels + visa, and tickets if the same agency supplied them),
  *   or added by hand.
- * - A payment can be tied to specific bills (allocations). Any part of a payment that is not tied
- *   to a bill pays off the oldest unpaid bills first.
+ * - A payment can be tied to specific bills (allocations).
+ * - Payments saved from 2026-10 on (explicit_allocation = true) pay ONLY the bills they are allocated to. Any part not
+ *   allocated is an unallocated advance: it is never applied to a bill automatically (it can be allocated later).
+ * - Older payments (explicit_allocation = false, everything saved before) keep their original behaviour: any part that
+ *   is not tied to a bill pays off the oldest unpaid bills first. Nothing about them was changed.
  * - Payments recorded before bills existed ("legacy") are shown but not counted in the balance.
  */
 
@@ -18,7 +21,7 @@ export type AgencyBill = {
   bill_date: string; description: string; amount: number; created_at: string;
 };
 export type Allocation = { id: string; payment_id: string; bill_id: string; amount: number };
-export type LedgerPayment = { id: string; agency_id: string | null; amount: number; legacy: boolean; paid_on: string; created_at: string };
+export type LedgerPayment = { id: string; agency_id: string | null; amount: number; legacy: boolean; paid_on: string; created_at: string; explicit_allocation?: boolean };
 
 export type BillStatus = "unpaid" | "partly" | "paid";
 export type BillState = { bill: AgencyBill; paid: number; balance: number; status: BillStatus };
@@ -29,6 +32,8 @@ export type AgencyLedger = {
   paid: number; // total of counted payments
   balance: number; // owed - paid (negative = we have paid in advance)
   legacyPaid: number;
+  /** Unallocated advances on payments saved with explicit allocation (not applied to any bill). */
+  advance: number;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -40,9 +45,11 @@ export function agencyLedger(agency: Agency, allBills: AgencyBill[], allPayments
   const counted = payments.filter((p) => !p.legacy);
   const billIds = new Set(bills.map((b) => b.id));
 
-  // Money tied to specific bills, and money that is free to pay the oldest bills.
+  // Money tied to specific bills; older payments' untied money is free to pay the oldest bills; newer payments'
+  // untied money is an unallocated advance that stays where it is.
   const tied = new Map<string, number>();
   let pool = 0;
+  let advance = 0;
   for (const p of counted) {
     const mine = allocations.filter((a) => a.payment_id === p.id && billIds.has(a.bill_id));
     let used = 0;
@@ -51,7 +58,8 @@ export function agencyLedger(agency: Agency, allBills: AgencyBill[], allPayments
       used += take;
       tied.set(a.bill_id, (tied.get(a.bill_id) ?? 0) + take);
     }
-    pool += p.amount - used;
+    if (p.explicit_allocation) advance += p.amount - used;
+    else pool += p.amount - used;
   }
   // A bill can't be paid more than its amount; any extra goes back into the pool.
   const paidOn = new Map<string, number>();
@@ -76,10 +84,16 @@ export function agencyLedger(agency: Agency, allBills: AgencyBill[], allPayments
   });
   const owed = r2(bills.reduce((s, b) => s + b.amount, 0));
   const paid = r2(counted.reduce((s, p) => s + p.amount, 0));
-  return { agency, bills: states, owed, paid, balance: r2(owed - paid), legacyPaid: r2(payments.filter((p) => p.legacy).reduce((s, p) => s + p.amount, 0)) };
+  return { agency, bills: states, owed, paid, balance: r2(owed - paid), legacyPaid: r2(payments.filter((p) => p.legacy).reduce((s, p) => s + p.amount, 0)), advance: r2(advance) };
 }
 
-/** Spread an amount over open bills, oldest first. Returns bill id -> amount. */
+/** The part of one payment that is not allocated to any bill. */
+export function unallocatedOf(payment: { id: string; amount: number }, allocations: Allocation[]): number {
+  return r2(Math.max(0, payment.amount - allocations.filter((a) => a.payment_id === payment.id).reduce((s, a) => s + a.amount, 0)));
+}
+
+/** Spread an amount over open bills, oldest first. Returns bill id -> amount. Only used when the admin asks for it
+ *  ("pay the full balance"); a typed amount is never spread over bills automatically. */
 export function suggestAllocation(bills: BillState[], amount: number): Record<string, number> {
   const out: Record<string, number> = {};
   let left = Math.max(0, amount);

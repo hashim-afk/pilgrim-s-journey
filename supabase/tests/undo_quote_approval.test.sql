@@ -9,7 +9,7 @@ insert into package_quotes (id, quote_number, status, approved_at, agency_id, in
   ('00000000-0000-0000-0000-0000000000c5', 'KH-Q-2026-0010', 'draft', null, null, null, 'none', null, null);
 insert into agency_bills (id, agency_id, source, quote_id, invoice_id, amount) values
   ('00000000-0000-0000-0000-0000000000c6', '00000000-0000-0000-0000-0000000000c1', 'package', '00000000-0000-0000-0000-0000000000c4', '00000000-0000-0000-0000-0000000000c2', 300000);
-insert into agency_payments (id, agency_id, amount) values ('00000000-0000-0000-0000-0000000000c7', '00000000-0000-0000-0000-0000000000c1', 100000);
+insert into agency_payments (id, agency, agency_id, amount) values ('00000000-0000-0000-0000-0000000000c7', 'Al-Noor', '00000000-0000-0000-0000-0000000000c1', 100000);
 insert into agency_payment_allocations (payment_id, bill_id, amount) values ('00000000-0000-0000-0000-0000000000c7', '00000000-0000-0000-0000-0000000000c6', 100000);
 
 -- not an admin: refused, nothing changes

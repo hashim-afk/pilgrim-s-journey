@@ -20,8 +20,8 @@ const data: Accounts = {
     { id: "p2", receipt_number: "KH-RC-2026-0002", created_at: "2026-01-01T00:00:00Z", invoice_id: "b", paid_on: `${ym}-05`, amount: 250000, method: "cash", reference: "" },
   ],
   agency: [
-    { ticket_id: null, id: "g1", voucher_number: "KH-PV-2026-0001", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: "a", paid_on: `${ym}-06`, amount: 100000, method: "bank", reference: "", description: "2 visas" },
-    { ticket_id: null, id: "g2", voucher_number: "KH-PV-2026-0002", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, invoice_id: null, paid_on: `${ym}-07`, amount: 50000, method: "bank", reference: "", description: "" },
+    { ticket_id: null, id: "g1", voucher_number: "KH-PV-2026-0001", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, explicit_allocation: false, invoice_id: "a", paid_on: `${ym}-06`, amount: 100000, method: "bank", reference: "", description: "2 visas" },
+    { ticket_id: null, id: "g2", voucher_number: "KH-PV-2026-0002", agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", paid_from: "", created_at: "", emailed_at: null, emailed_to: null, agency: "Al Noor Visas", agency_id: "ag1", legacy: false, explicit_allocation: false, invoice_id: null, paid_on: `${ym}-07`, amount: 50000, method: "bank", reference: "", description: "" },
   ],
   attachments: [],
   agencies: [
@@ -89,15 +89,21 @@ describe("admin accounts", () => {
     expect(screen.getByText(adminDicts.en.agAdvanceNote)).toBeTruthy(); // the 50k payment isn't tied to a bill
   });
 
-  it("ticks the oldest amounts when recording a payment", () => {
+  it("never ticks a bill by itself: a typed amount is an advance until the admin chooses what it pays", () => {
     wrap(<AgencyTab data={data} reload={async () => {}} />);
     fireEvent.click(screen.getByText("Sky Tickets"));
     fireEvent.click(screen.getByText(adminDicts.en.agRecordPay));
     const amount = screen.getAllByLabelText(adminDicts.en.acPayAmount).at(-1)!;
     fireEvent.change(amount, { target: { value: "100000" } });
     const box = screen.getByLabelText("2 ticket(s) · Bilal") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(screen.getByTestId("pay-summary").textContent).toBe("Paying amounts due: PKR 0 · Advance (not tied to any amount due): PKR 100,000");
+    // Choosing the bill gives it what is left on it; a different amount typed afterwards goes to that one bill.
+    fireEvent.click(box);
     expect(box.checked).toBe(true);
-    expect(screen.getAllByDisplayValue("100000")).toHaveLength(2); // the bill line and the payment total
+    fireEvent.change(amount, { target: { value: "40000" } });
+    expect((screen.getByLabelText("Amount for 2 ticket(s) · Bilal") as HTMLInputElement).value).toBe("40000");
+    expect(screen.getByTestId("pay-summary").textContent).toBe("Paying amounts due: PKR 40,000 · Advance (not tied to any amount due): PKR 0");
   });
 
   it("searches all payments by customer and sorts them", () => {

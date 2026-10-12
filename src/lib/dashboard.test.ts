@@ -20,7 +20,7 @@ const data: Accounts = {
     { id: "p1", invoice_id: "late", receipt_number: "", paid_on: today, amount: 600000, method: "bank", reference: "", created_at: "" },
     { id: "p2", invoice_id: "paid", receipt_number: "", paid_on: today, amount: 200000, method: "bank", reference: "", created_at: "" },
   ],
-  agency: [{ ticket_id: null, id: "ap", voucher_number: "", agency: "A", agency_id: "a1", legacy: false, agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", invoice_id: null, paid_on: today, amount: 100000, method: "bank", reference: "", paid_from: "", description: "", created_at: "", emailed_at: null, emailed_to: null }],
+  agency: [{ ticket_id: null, id: "ap", voucher_number: "", agency: "A", agency_id: "a1", legacy: false, explicit_allocation: false, agency_contact: "", agency_phone: "", agency_email: "", agency_address: "", invoice_id: null, paid_on: today, amount: 100000, method: "bank", reference: "", paid_from: "", description: "", created_at: "", emailed_at: null, emailed_to: null }],
   attachments: [],
   agencies: [
     { id: "a1", name: "Al Noor", kind: "package", contact: "", phone: "", email: "", address: "", notes: "", created_at: "" },

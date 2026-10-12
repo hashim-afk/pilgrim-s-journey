@@ -317,6 +317,17 @@ export class FakeBackend {
       row.voucher_number = `KH-PV-2026-${pad(20 + (this.db.agency_payments?.length ?? 0))}`;
       row.created_at = now();
       row.legacy ??= false;
+      row.explicit_allocation ??= false;
+      row.request_id ??= null;
+    }
+    if (table === "agency_payment_allocations" && !old) {
+      // The live allocation trigger: a bill can't be paid more than its amount.
+      const b = this.db.agency_bills!.find((x) => x.id === row.bill_id);
+      const used = this.db
+        .agency_payment_allocations!.filter((x) => x.bill_id === row.bill_id)
+        .reduce((t, x) => t + Number(x.amount), 0);
+      if (b && used + Number(row.amount) > Number(b.amount) + 0.005)
+        return `Payment cannot exceed the remaining agency balance of ${pkr(Math.max(Number(b.amount) - used, 0))}.`;
     }
     if (table === "tickets") {
       row.total_sell = Number(row.tickets ?? 1) * Number(row.sell_price ?? 0);
@@ -480,7 +491,178 @@ export class FakeBackend {
       return { status: 200, body: null };
     }
     if (name === "save_ticket_agency_payment") return { status: 200, body: { id: uuid() } };
+    if (
+      this.opts.oldDatabase &&
+      (name === "record_agency_payment" || name === "allocate_agency_advance")
+    )
+      return {
+        status: 404,
+        body: { code: "PGRST202", message: `Could not find the function public.${name}` },
+      };
+    if (name === "record_agency_payment") return this.recordAgencyPayment(a);
+    if (name === "allocate_agency_advance") return this.allocateAgencyAdvance(a);
     return err(`Unknown function ${name}`, 404);
+  }
+
+  /** Same rules as migration 20261014 (record_agency_payment / allocate_agency_advance). */
+  private agencyLines(
+    agencyId: unknown,
+    paymentId: string | null,
+    lines: Row[],
+  ): { sum: number } | string {
+    let sum = 0;
+    const seen = new Set<string>();
+    for (const l of [...lines].sort((x, y) => String(x.bill_id).localeCompare(String(y.bill_id)))) {
+      const amount = Math.round(Number(l.amount) * 100) / 100;
+      if (!(amount > 0)) return "Each amount for a bill must be more than zero.";
+      if (seen.has(String(l.bill_id))) return "The same bill is listed twice.";
+      seen.add(String(l.bill_id));
+      const b = this.db.agency_bills!.find((x) => x.id === l.bill_id);
+      if (!b || b.agency_id !== agencyId) return "One of the bills does not belong to this agency.";
+      if (
+        paymentId &&
+        this.db.agency_payment_allocations!.some(
+          (x) => x.payment_id === paymentId && x.bill_id === b.id,
+        )
+      )
+        return `Part of this payment already pays "${String(b.description)}". Choose a different bill.`;
+      const used = this.db
+        .agency_payment_allocations!.filter((x) => x.bill_id === b.id)
+        .reduce((t, x) => t + Number(x.amount), 0);
+      if (used + amount > Number(b.amount) + 0.005)
+        return `That is more than is left to pay on "${String(b.description)}" (${pkr(Math.max(Number(b.amount) - used, 0))} left).`;
+      sum += amount;
+    }
+    return { sum };
+  }
+  private normLines(lines: Row[]) {
+    return JSON.stringify(
+      [...lines].map((l) => [String(l.bill_id), Math.round(Number(l.amount) * 100) / 100]).sort(),
+    );
+  }
+  private recordAgencyPayment(a: Row): { status: number; body: unknown } {
+    const err = (message: string) => ({ status: 400, body: { message, code: "23514" } });
+    const lines = (a.p_allocations as Row[] | null) ?? [];
+    const amount = Number(a.p_amount);
+    if (!a.p_request_id) return err("Missing request id.");
+    if (!(amount > 0)) return err("Enter an amount more than zero.");
+    const ag = this.db.agencies!.find((x) => x.id === a.p_agency_id);
+    if (!ag) return err("Agency not found.");
+    const prev = this.db.agency_payments!.find(
+      (p) => p.request_id && p.request_id === a.p_request_id,
+    );
+    if (prev) {
+      const saved = this.db.agency_payment_allocations!.filter(
+        (x) => x.payment_id === prev.id && x.request_id === a.p_request_id,
+      );
+      const same =
+        prev.agency_id === a.p_agency_id &&
+        Number(prev.amount) === amount &&
+        prev.paid_on === (a.p_paid_on ?? now().slice(0, 10)) &&
+        prev.method === (a.p_method ?? "bank") &&
+        prev.reference === (a.p_reference ?? "") &&
+        prev.paid_from === (a.p_paid_from ?? "") &&
+        prev.description === String(a.p_description ?? "").slice(0, 1000) &&
+        this.normLines(saved) === this.normLines(lines);
+      if (!same) return err("This payment request was already used for a different payment.");
+      return {
+        status: 200,
+        body: { id: prev.id, voucher_number: prev.voucher_number, repeat: true },
+      };
+    }
+    const check = this.agencyLines(ag.id, null, lines);
+    if (typeof check === "string") return err(check);
+    if (check.sum > amount + 0.005)
+      return err("The amounts for the bills add up to more than the payment.");
+    const invs = new Set(
+      lines.map((l) => this.db.agency_bills!.find((b) => b.id === l.bill_id)?.invoice_id ?? null),
+    );
+    const row: Row = {
+      id: uuid(),
+      agency: ag.name,
+      agency_id: ag.id,
+      agency_contact: ag.contact ?? "",
+      agency_phone: ag.phone ?? "",
+      agency_email: ag.email ?? "",
+      agency_address: ag.address ?? "",
+      invoice_id: lines.length && invs.size === 1 && !invs.has(null) ? [...invs][0] : null,
+      paid_on: a.p_paid_on ?? now().slice(0, 10),
+      amount,
+      method: a.p_method ?? "bank",
+      reference: a.p_reference ?? "",
+      paid_from: a.p_paid_from ?? "",
+      description: String(a.p_description ?? "").slice(0, 1000),
+      request_id: a.p_request_id,
+      explicit_allocation: true,
+      legacy: false,
+      ticket_id: null,
+      emailed_at: null,
+      emailed_to: null,
+    };
+    this.beforeWrite("agency_payments", row, null);
+    this.db.agency_payments!.push(row);
+    for (const l of lines)
+      this.db.agency_payment_allocations!.push({
+        id: uuid(),
+        payment_id: row.id,
+        bill_id: l.bill_id,
+        amount: Math.round(Number(l.amount) * 100) / 100,
+        request_id: a.p_request_id,
+      });
+    return {
+      status: 200,
+      body: { id: row.id, voucher_number: row.voucher_number, repeat: false, allocated: check.sum },
+    };
+  }
+  private allocateAgencyAdvance(a: Row): { status: number; body: unknown } {
+    const err = (message: string) => ({ status: 400, body: { message, code: "23514" } });
+    const lines = (a.p_allocations as Row[] | null) ?? [];
+    const p = this.db.agency_payments!.find((x) => x.id === a.p_payment_id);
+    if (!p) return err("Payment not found.");
+    const used = () =>
+      this.db
+        .agency_payment_allocations!.filter((x) => x.payment_id === p.id)
+        .reduce((t, x) => t + Number(x.amount), 0);
+    const done = this.db.agency_payment_allocations!.filter((x) => x.request_id === a.p_request_id);
+    if (done.length) {
+      if (done.some((x) => x.payment_id !== p.id) || this.normLines(done) !== this.normLines(lines))
+        return err("This payment request was already used for a different payment.");
+      return {
+        status: 200,
+        body: {
+          payment_id: p.id,
+          repeat: true,
+          advance_left: Math.max(Number(p.amount) - used(), 0),
+        },
+      };
+    }
+    if (!p.explicit_allocation || p.legacy)
+      return err(
+        "Older payments can't be allocated here: their unallocated part already counts against the oldest bills.",
+      );
+    if (!lines.length) return err("Choose at least one bill.");
+    const check = this.agencyLines(p.agency_id, String(p.id), lines);
+    if (typeof check === "string") return err(check);
+    if (used() + check.sum > Number(p.amount) + 0.005)
+      return err(
+        `That is more than the advance left on this payment (${pkr(Math.max(Number(p.amount) - used(), 0))}).`,
+      );
+    for (const l of lines)
+      this.db.agency_payment_allocations!.push({
+        id: uuid(),
+        payment_id: p.id,
+        bill_id: l.bill_id,
+        amount: Math.round(Number(l.amount) * 100) / 100,
+        request_id: a.p_request_id,
+      });
+    return {
+      status: 200,
+      body: {
+        payment_id: p.id,
+        repeat: false,
+        advance_left: Math.max(Number(p.amount) - used(), 0),
+      },
+    };
   }
 
   async handle(route: Route) {
