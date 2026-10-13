@@ -136,13 +136,19 @@ if echo "$AV" | grep -qE '\|f$|ERROR'; then echo "FAILED: 20261014 verify"; echo
 qa "select set_config('request.jwt.claims', '{\"email\":\"admin@example.com\"}', false);
     select record_agency_payment('00000000-0000-0000-0000-0000000f0001', null, 50000, 'bank', '', '', 'new', '[{\"bill_id\":\"00000000-0000-0000-0000-0000000f0002\",\"amount\":10000}]', '55555555-5555-5555-5555-555555555555');" >/dev/null
 P1=$(qa "$SNAP"); A1=$(qa "$ASNAP")
-if psql -X -q -v ON_ERROR_STOP=1 --single-transaction $CONN -d t_ag -f "$ROOT/supabase/rollback/20261014_rollback.sql" >/dev/null 2>&1 \
+RB14="psql -X -q -v ON_ERROR_STOP=1 $CONN -f $ROOT/supabase/rollback/20261014_rollback.sql" # has its own BEGIN/COMMIT
+echo "# 20261014 rollback: refusals, snapshot checks before COMMIT, concurrent payments (each case on its own copy)"
+"$ROOT/supabase/tests/agency_rollback.test.sh" "$CONN" "$PGBIN" t_ag || FAIL=1
+if $RB14 -d t_ag >/dev/null 2>&1 \
    && [ "$(qa "$SNAP")" = "$P1" ] && [ "$(qa "$ASNAP")" = "$A1" ] \
    && [ "$(qa "select count(*) from pg_proc where proname in ('record_agency_payment','allocate_agency_advance','agency_allocation_lines_check','agency_allocation_lines_norm')")" = "0" ] \
    && [ "$(qa "select count(*) from supabase_migrations.schema_migrations where version = '20261014000001'")" = "0" ] \
    && [ "$(qa "select explicit_allocation from agency_payments where request_id = '55555555-5555-5555-5555-555555555555'")" = "t" ]; then
   echo "ok - rollback removes only the functions and the history row; every payment, voucher number and allocation is kept"
 else echo "FAILED: 20261014 rollback"; FAIL=1; fi
+TWICE=$($RB14 -d t_ag 2>&1 || true)
+echo "$TWICE" | grep -qF "STOP (pre-check): history row 20261014000001 agency_payment_atomic found 0 times" \
+  && echo "ok - 20261014 rollback refuses to run a second time" || { echo "FAILED: 20261014 rollback ran twice"; FAIL=1; }
 if $APPLY >/dev/null 2>&1 && ! psql -X -q -tA $CONN -d t_ag -f "$ROOT/supabase/checks/20261014_verify.sql" 2>&1 | grep -qE '\|f$|ERROR'; then
   echo "ok - 20261014 applies again after the rollback and verifies"; else echo "FAILED: 20261014 re-apply"; FAIL=1; fi
 echo "# 20261014 pre-flight stops when a dependency is missing"

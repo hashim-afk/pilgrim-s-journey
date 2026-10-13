@@ -48,9 +48,36 @@ Both directions are compatible:
 
 ## Rollback
 
-`psql "$DB_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/rollback/20261014_rollback.sql`
+`psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/rollback/20261014_rollback.sql`
 
-- **What it does:** removes the four functions and the history row.
+The file has its own `BEGIN` and `COMMIT`, so it is run **without** `--single-transaction` (in the SQL editor: the whole
+file as one query). It cannot tell which project it is connected to, so confirm the project first.
+
+- **Preconditions (production included):** 20261014 was applied with the documented command, so history row
+  `20261014000001 agency_payment_atomic` exists; the four functions exist with their exact signatures; and the role
+  running it may drop those functions, delete from the history table and lock the two agency payment tables (the
+  `postgres` role of the SQL editor can).
+- **Before changing anything it stops if:** the migration-history table is missing; that history row is not there
+  exactly once (wrong database, applied some other way, or already rolled back); any of the four functions is missing;
+  or schema `public` has more than these four functions with those names.
+- **While it runs:** it locks `agency_payments` and `agency_payment_allocations` in `SHARE` mode until `COMMIT`. Reading
+  is not affected. Saving an agency payment or allocation waits for the rollback (normally well under a second; about
+  1.4 s in the slowed-down local test) and then goes ahead. If a payment is being saved at the moment the rollback
+  starts, the rollback waits at most 5 seconds (`lock_timeout`), then stops with a lock-timeout error and nothing has
+  changed; run it again.
+- **Before `COMMIT` it compares with a snapshot taken after the lock:**
+  - every agency payment and allocation row in full (voucher numbers included), their counts, and the voucher sequence;
+  - in schema `public` only, by full definition: every other function (body, settings, security, grants), every table,
+    view, sequence and index (kind, row-level security, grants), every column (type, not null, default, grants),
+    constraint, index, trigger (and whether it is enabled) and row-level security policy (command, roles, expressions).
+
+  It also checks that the four functions and the history row are gone and that the kept columns and indexes are still
+  there. Any difference raises one error listing every problem, and the whole transaction rolls back.
+- **Not checked:** other schemas (`auth`, `storage`, …), data in tables other than the two above, other sequences,
+  ownership, comments, types and extensions. The rollback changes none of them: its only changes are the four `RESTRICT`
+  drops and one history row. A schema change made by someone else at the same moment in `public` makes it stop (safe;
+  run it again).
+- **What it does:** removes the four functions (`RESTRICT`, never `CASCADE`) and the history row.
 - **What it keeps:** every payment, voucher number and allocation, plus the new columns and indexes. Payments saved
   while the migration was in place keep `explicit_allocation = true`, so their advances stay unallocated on screen
   rather than suddenly paying the oldest bills.
