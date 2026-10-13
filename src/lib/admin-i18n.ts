@@ -570,7 +570,11 @@ const en = {
   agErrOlder: "Older payments can’t be allocated here: their unallocated part already counts against the oldest amounts due.",
   agErrGeneric: "The payment was refused. Check the amounts and try again.",
   agUnallocated: "Unallocated advance: {n} (not tied to any amount due yet)",
-  agUnallocatedTotal: "Unallocated advances: {n}. They are not counted against any amount due until you allocate them.",
+  agUnallocatedTotal:
+    "Unallocated advances: {n}. Already paid, so the balance includes them, but they don't pay any amount due until you allocate them.",
+  agOlderBadge: "Older payment",
+  agErrDecimals:
+    "Amounts can have at most 2 decimals (paisa). Please correct the amount; nothing was saved.",
   agAllocate: "Allocate advance",
   agAllocateTitle: "Allocate the advance ({n} left) to amounts due",
   agAllocateSave: "Allocate {n}",
@@ -1533,7 +1537,11 @@ const ur: AdminDict = {
   agErrOlder: "پرانی ادائیگیاں یہاں کسی رقم میں نہیں لگائی جا سکتیں: ان کا بغیر منسلک حصہ پہلے ہی سب سے پرانی واجب رقوم میں شمار ہوتا ہے۔",
   agErrGeneric: "ادائیگی قبول نہیں ہوئی۔ رقوم دیکھ کر دوبارہ کوشش کریں۔",
   agUnallocated: "پیشگی رقم جو ابھی کسی واجب رقم میں نہیں لگی: {n}",
-  agUnallocatedTotal: "بغیر منسلک پیشگی رقوم: {n}۔ جب تک آپ انہیں کسی رقم میں نہ لگائیں، یہ کسی واجب رقم میں شمار نہیں ہوں گی۔",
+  agUnallocatedTotal:
+    "بغیر منسلک پیشگی رقوم: {n}۔ یہ ادا ہو چکی ہیں اس لیے باقی رقم میں شامل ہیں، لیکن جب تک آپ انہیں کسی واجب رقم میں نہ لگائیں یہ کوئی خاص رقم ادا نہیں کرتیں۔",
+  agOlderBadge: "پرانی ادائیگی",
+  agErrDecimals:
+    "رقم میں زیادہ سے زیادہ دو اعشاریہ (پیسے) ہو سکتے ہیں۔ براہِ کرم رقم درست کریں؛ کچھ محفوظ نہیں ہوا۔",
   agAllocate: "پیشگی رقم لگائیں",
   agAllocateTitle: "پیشگی رقم ({n} باقی) واجب رقوم میں لگائیں",
   agAllocateSave: "{n} لگائیں",

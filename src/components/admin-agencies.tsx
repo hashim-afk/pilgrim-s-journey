@@ -32,6 +32,20 @@ function refusalText(t: AdminDict, message: string): string {
   if (/more than zero|amount in rupees/i.test(message)) return t.acPayNeedAmount;
   return t.agErrGeneric;
 }
+/** True when an amount has more than 2 decimals (paisa): refused rather than silently rounded. */
+const tooManyDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) > 1e-6;
+/** A bill's name for labels: its description, or its type when it has none (so labels are never empty). */
+const billName = (t: AdminDict, s: BillState) =>
+  s.bill.description || sourceLabel(t, s.bill.source);
+/** Payments saved before explicit allocation: any part not tied to a bill counts against the oldest bills. */
+function OlderPaymentBadge() {
+  const { t } = useAdminI18n();
+  return (
+    <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+      {t.agOlderBadge}
+    </span>
+  );
+}
 /** Bills linked to a customer invoice that has been cancelled: still payable (the agency is still owed), with a warning. */
 const cancelledInvoiceOf = (data: Accounts, s: BillState) => {
   const inv = s.bill.invoice_id ? data.invoices.find((i) => i.id === s.bill.invoice_id) : null;
@@ -329,7 +343,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
                 <li key={p.id} className="px-5 py-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{p.voucher_number}</bdi><ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: p.id }).length} />{date(p.paid_on)} · {methodLabel(t, p.method)}{p.reference && <span className="font-normal text-muted-foreground"> · <bdi dir="auto">{p.reference}</bdi></span>}</span>
+                      <span className="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{p.voucher_number}</bdi><ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: p.id }).length} />{!p.legacy && !p.explicit_allocation && <OlderPaymentBadge />}{date(p.paid_on)} · {methodLabel(t, p.method)}{p.reference && <span className="font-normal text-muted-foreground"> · <bdi dir="auto">{p.reference}</bdi></span>}</span>
                       {allocs.length > 0 && <span className="block text-xs text-muted-foreground">{fill(t.agPaidFor, { list: allocs.map((x) => billDesc(x.bill_id)).filter(Boolean).join("; ") })}</span>}
                       {!p.legacy && p.amount - tied > 0.5 && (p.explicit_allocation
                         ? <span className="block text-xs font-semibold text-secondary">{fill(t.agUnallocated, { n: money(r2(p.amount - tied)) })}</span>
@@ -490,6 +504,10 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
     if (saving.current) return; // a double click can't send the payment twice
     if (!ledger) { toast.error(t.paNeedAgency); return; }
     if (amt <= 0) { toast.error(t.acPayNeedAmount); return; }
+    if (tooManyDecimals(amt) || Object.values(alloc).some((v) => tooManyDecimals(v || 0))) {
+      setNotice(t.agErrDecimals);
+      return;
+    }
     if (tied - amt > 0.5) { toast.error(t.agPayOver); return; }
     const a = ledger.agency;
     const lines: AllocationLine[] = selected.map((b) => ({ bill_id: b.bill.id, amount: r2(alloc[b.bill.id] ?? 0) }));
@@ -547,13 +565,13 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
                   const cancelledInv = cancelledInvoiceOf(data, s);
                   return (
                     <li key={s.bill.id} className="grid gap-2 p-3 text-sm sm:grid-cols-[auto_1fr_10rem] sm:items-center">
-                      <input type="checkbox" aria-label={s.bill.description} checked={on} onChange={(e) => toggle(s.bill.id, e.target.checked)} className="h-5 w-5" />
+                      <input type="checkbox" aria-label={billName(t, s)} checked={on} onChange={(e) => toggle(s.bill.id, e.target.checked)} className="h-5 w-5" />
                       <span className="min-w-0">
                         <span className="block font-semibold"><bdi dir="auto">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi></span>
                         <span className="block text-xs text-muted-foreground">{sourceLabel(t, s.bill.source)} · {new Date(s.bill.bill_date + "T00:00:00").toLocaleDateString(locale, DATE)} · {t.agBalance}: <Money n={s.balance} /></span>
                         {cancelledInv && <span className="mt-1 block text-xs font-semibold text-destructive">{fill(t.agBillCancelledInvoice, { n: cancelledInv })}</span>}
                       </span>
-                      <input type="number" min={0} step="100" dir="ltr" aria-label={fill(t.agAmountFor, { bill: s.bill.description })} className="field h-10 text-start" value={on ? alloc[s.bill.id] : ""} placeholder="0"
+                      <input type="number" min={0} step="100" dir="ltr" aria-label={fill(t.agAmountFor, { bill: billName(t, s) })} className="field h-10 text-start" value={on ? alloc[s.bill.id] : ""} placeholder="0"
                         onChange={(e) => { const v = Math.min(num(e.target.value), s.balance); const next = { ...alloc, [s.bill.id]: v }; if (!v) delete next[s.bill.id]; setAlloc(next); setAmount(String(r2(Object.values(next).reduce((x, y) => x + y, 0)) || "")); }} />
                     </li>
                   );
@@ -607,6 +625,10 @@ function AllocateForm({ data, ledger, payment, reload, onDone }: { data: Account
   async function save() {
     if (saving.current) return;
     if (total <= 0) { setNotice(t.agAllocateNone); return; }
+    if (Object.values(alloc).some((v) => tooManyDecimals(v || 0))) {
+      setNotice(t.agErrDecimals);
+      return;
+    }
     if (total - left > 0.5) { setNotice(fill(t.agErrAdvanceLeft, { left: money(left) })); return; }
     saving.current = true; setBusy(true); setNotice("");
     const lines = Object.entries(alloc).filter(([, v]) => v > 0).map(([bill_id, amount]) => ({ bill_id, amount }));
@@ -632,7 +654,7 @@ function AllocateForm({ data, ledger, payment, reload, onDone }: { data: Account
               <li key={s.bill.id} className="grid gap-2 p-2 text-sm sm:grid-cols-[1fr_9rem] sm:items-center">
                 <span className="min-w-0"><bdi dir="auto" className="font-semibold">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi> · {t.agBalance}: <Money n={s.balance} />
                   {cancelledInv && <span className="block text-xs font-semibold text-destructive">{fill(t.agBillCancelledInvoice, { n: cancelledInv })}</span>}</span>
-                <input type="number" min={0} step="100" dir="ltr" aria-label={fill(t.agAmountFor, { bill: s.bill.description })} className="field h-10 text-start" placeholder="0" value={alloc[s.bill.id] ?? ""}
+                <input type="number" min={0} step="100" dir="ltr" aria-label={fill(t.agAmountFor, { bill: billName(t, s) })} className="field h-10 text-start" placeholder="0" value={alloc[s.bill.id] ?? ""}
                   onChange={(e) => { const v = Math.min(num(e.target.value), s.balance); const next = { ...alloc, [s.bill.id]: v }; if (!v) delete next[s.bill.id]; setAlloc(next); }} />
               </li>
             );
@@ -712,8 +734,15 @@ function PaymentsList({ data, reload, locale }: { data: Accounts; reload: () => 
               <li key={a.id} className="px-5 py-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0">
-                    <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{a.voucher_number}</bdi> <ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: a.id }).length} /> {a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
+                    <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{a.voucher_number}</bdi> <ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: a.id }).length} /> {!a.legacy && !a.explicit_allocation && <OlderPaymentBadge />} {a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
                     <span className="block text-xs text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale, DATE)} · {methodLabel(t, a.method)}{a.reference && <> · <bdi dir="auto">{a.reference}</bdi></>}{inv && <> · <bdi dir="auto">{inv.number} · {inv.customer_name}</bdi></>}</span>
+                    {a.explicit_allocation &&
+                      !a.legacy &&
+                      unallocatedOf(a, data.allocations) > 0.5 && (
+                        <span className="block text-xs font-semibold text-secondary">
+                          {fill(t.agUnallocated, { n: money(unallocatedOf(a, data.allocations)) })}
+                        </span>
+                      )}
                   </span>
                   <span className="flex flex-wrap items-center gap-2">
                     <Money n={a.amount} className="font-semibold" />

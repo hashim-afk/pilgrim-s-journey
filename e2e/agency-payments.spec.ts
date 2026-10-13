@@ -300,3 +300,167 @@ test("before the database update: older two steps, and a failed second step give
   expect(be.db.agency_payments![0]!.explicit_allocation).toBe(false); // behaves like every older payment
   expect(be.log.filter((l) => l.includes("/functions/v1/send-voucher"))).toHaveLength(0);
 });
+
+// ---------------------------------------------------------------- preparation for the staging Preview (2026-10-14)
+const pushPayment = (be: FakeBackend, p: Record<string, unknown>) =>
+  be.db.agency_payments!.push({
+    agency: "Al-Noor Hotels & Visa",
+    agency_id: "ag1",
+    method: "bank",
+    reference: "",
+    description: "",
+    legacy: false,
+    created_at: "",
+    ...p,
+  });
+
+test("older payments are labelled and still pay the oldest amounts first; a new advance is not spread over bills", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  be.db.agency_bills!.push({
+    id: "b0",
+    agency_id: "ag1",
+    source: "manual",
+    ticket_id: null,
+    quote_id: null,
+    invoice_id: null,
+    bill_date: "2020-01-01",
+    description: "Older bill",
+    amount: 30000,
+    created_at: "",
+  });
+  // Saved before explicit allocation: 20,000 with nothing tied to a bill.
+  pushPayment(be, {
+    id: "op1",
+    amount: 20000,
+    voucher_number: "KH-PV-2026-0001",
+    paid_on: "2026-10-01",
+    explicit_allocation: false,
+  });
+  // Saved with explicit allocation: 40,000 with nothing tied yet, an unallocated advance.
+  pushPayment(be, {
+    id: "np1",
+    amount: 40000,
+    voucher_number: "KH-PV-2026-0002",
+    paid_on: "2026-10-02",
+    explicit_allocation: true,
+  });
+  await connectFakeBackend(page, be);
+  await page.goto("/admin#agency");
+  await page.getByText("Al-Noor Hotels & Visa").first().click();
+
+  const older = page.getByRole("listitem").filter({ hasText: "KH-PV-2026-0001" });
+  await expect(older.getByText("Older payment", { exact: true })).toBeVisible();
+  await expect(older.getByText(/counts against the oldest amounts due/)).toBeVisible();
+  const newer = page.getByRole("listitem").filter({ hasText: "KH-PV-2026-0002" });
+  await expect(newer.getByText("Older payment", { exact: true })).toHaveCount(0);
+  await expect(
+    newer.getByText("Unallocated advance: PKR 40,000 (not tied to any amount due yet)"),
+  ).toBeVisible();
+
+  // Oldest-first for the older payment only: the older bill has 10,000 left, the newer bill is untouched.
+  const olderBill = page.getByRole("listitem").filter({ hasText: "Older bill" });
+  await expect(olderBill.getByText("Part paid")).toBeVisible();
+  await expect(olderBill.getByText("PKR 10,000")).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: BILL }).getByText("Not paid"),
+  ).toBeVisible();
+  // The header balance includes the advance (550,000 owed - 60,000 paid), and says so.
+  await expect(page.getByText("PKR 490,000").first()).toBeVisible();
+  await expect(
+    page.getByText(
+      "Unallocated advances: PKR 40,000. Already paid, so the balance includes them, but they don't pay any amount due until you allocate them.",
+    ),
+  ).toBeVisible();
+
+  // The all-payments list shows the same.
+  await page
+    .getByRole("button", { name: /All agencies|Back/ })
+    .first()
+    .click();
+  await page
+    .getByRole("tab", { name: "All payments" })
+    .or(page.getByRole("button", { name: "All payments" }))
+    .first()
+    .click();
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: "KH-PV-2026-0001" })
+      .getByText("Older payment", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: "KH-PV-2026-0002" })
+      .getByText(/Unallocated advance: PKR 40,000/),
+  ).toBeVisible();
+});
+
+test("an amount with more than 2 decimals is refused, never rounded; nothing is sent", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  await openPayForm(page, be);
+  await page.getByLabel(BILL, { exact: true }).check();
+  await page.getByLabel(`Amount for ${BILL}`).fill("1000.555");
+  await save(page).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Amounts can have at most 2 decimals (paisa). Please correct the amount; nothing was saved.",
+  );
+  expect(be.log.filter((l) => l.includes("/rpc/record_agency_payment"))).toHaveLength(0);
+  expect(be.db.agency_payments).toHaveLength(0);
+});
+
+for (const width of [320, 375]) {
+  test(`${width}px: the agency page and payment form fit, every control has a name, and bills can be ticked by keyboard`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const be = new FakeBackend();
+    addBill(be, "b2", "", 15000); // no description: the label falls back to the bill's type
+    await openPayForm(page, be);
+    await expect(page.getByLabel(BILL, { exact: true })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const { count, unnamed } = await page.evaluate(() => {
+      const title = [...document.querySelectorAll("main h2")].find(
+        (h) => h.textContent?.trim() === "Record a payment to an agency",
+      );
+      const scope = title?.parentElement;
+      if (!scope) return { count: 0, unnamed: ["payment form not found"] };
+      const controls = [...scope.querySelectorAll("input, select, button")];
+      const unnamed = controls
+        .filter((el) => {
+          const e = el as HTMLInputElement;
+          const name =
+            e.getAttribute("aria-label") ||
+            (e.labels &&
+              [...e.labels]
+                .map((l) => l.textContent)
+                .join("")
+                .trim()) ||
+            e.textContent?.trim();
+          return !name;
+        })
+        .map((el) => el.outerHTML.slice(0, 80));
+      return { count: controls.length, unnamed };
+    });
+    expect(count).toBeGreaterThan(10);
+    expect(unnamed).toEqual([]);
+    await expect(page.getByLabel("Added by hand", { exact: true })).toBeVisible(); // the bill without a description
+    // Keyboard: Tab reaches the first bill's checkbox and Space ticks it.
+    const box = page.getByLabel(BILL, { exact: true });
+    let reached = false;
+    for (let i = 0; i < 60 && !reached; i++) {
+      await page.keyboard.press("Tab");
+      reached = await box.evaluate((el) => el === document.activeElement);
+    }
+    expect(reached).toBe(true);
+    await page.keyboard.press("Space");
+    await expect(box).toBeChecked();
+  });
+}
