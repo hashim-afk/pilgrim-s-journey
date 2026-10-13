@@ -19,6 +19,8 @@ const en = {
   password: "Password",
   signingIn: "Signing in…",
   badLogin: "That email and password don't match. Check them and try again.",
+  notConnected:
+    "This copy of the site isn't connected to a database, so you can't sign in here. It needs its Supabase settings (VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY).",
 
   tabOverview: "Overview",
   tabEnquiries: "Enquiries",
@@ -982,6 +984,8 @@ const ur: AdminDict = {
   password: "پاس ورڈ",
   signingIn: "سائن اِن ہو رہا ہے…",
   badLogin: "ای میل اور پاس ورڈ میل نہیں کھاتے۔ دوبارہ چیک کر کے کوشش کریں۔",
+  notConnected:
+    "ویب سائٹ کی یہ کاپی کسی ڈیٹا بیس سے منسلک نہیں، اس لیے یہاں سائن اِن نہیں ہو سکتا۔ اسے Supabase کی سیٹنگز (VITE_SUPABASE_URL اور VITE_SUPABASE_PUBLISHABLE_KEY) درکار ہیں۔",
 
   tabOverview: "خلاصہ",
   tabEnquiries: "انکوائریز",

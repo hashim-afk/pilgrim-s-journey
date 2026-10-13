@@ -8,7 +8,7 @@ import {
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { GALLERY_BUCKET, getSupabase } from "@/lib/supabase";
+import { GALLERY_BUCKET, getSupabase, SUPABASE_TARGET } from "@/lib/supabase";
 import { defaultContent, type ContentKey, type SiteContent } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site-content";
 import { checkRestorable, loadPhotoReferences, publicFileExists, removePublishedPhoto } from "@/lib/photo-remove";
@@ -64,6 +64,8 @@ function AdminShell() {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
 
   useEffect(() => {
+    // Not connected to any database (src/lib/supabase-target.ts): show the sign-in form with its notice straight away.
+    if (SUPABASE_TARGET.source === "blocked") { setReady(true); return; }
     const supabase = getSupabase();
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
     const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
@@ -132,11 +134,16 @@ function LoginForm() {
     <Card className="p-6 shadow-lg md:p-8">
       <h1 className="font-display text-2xl">{t.signIn}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{t.signInSub}</p>
+      {SUPABASE_TARGET.source === "blocked" && (
+        <p role="alert" className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+          {t.notConnected}
+        </p>
+      )}
       <form onSubmit={submit} className="mt-6 grid gap-4">
         <Field label={t.email}><input id="admin-email" name="email" type="email" dir="ltr" autoComplete="email" required className="field text-start" /></Field>
         <Field label={t.password}><input id="admin-password" name="password" type="password" dir="ltr" autoComplete="current-password" required className="field text-start" /></Field>
         {error && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-        <Button type="submit" variant="navy" disabled={busy}>{busy ? t.signingIn : t.signIn}</Button>
+        <Button type="submit" variant="navy" disabled={busy || SUPABASE_TARGET.source === "blocked"}>{busy ? t.signingIn : t.signIn}</Button>
       </form>
     </Card>
   );

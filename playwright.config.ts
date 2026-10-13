@@ -22,6 +22,8 @@ assertFakeSupabaseEnv(fakeEnv);
 
 export default defineConfig({
   testDir: "./e2e",
+  // The "not connected" safety tests need servers without a complete configuration: playwright.guard.config.ts.
+  testIgnore: ["**/supabase-guard.spec.ts"],
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,

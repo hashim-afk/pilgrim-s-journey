@@ -12,4 +12,11 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    define: {
+      // Vercel's environment ("production" | "preview" | "development"); empty outside Vercel. Only the production
+      // build may fall back to the production Supabase project (src/lib/supabase-target.ts).
+      __DEPLOY_ENV__: JSON.stringify(process.env["VERCEL_ENV"] ?? ""),
+    },
+  },
 });
