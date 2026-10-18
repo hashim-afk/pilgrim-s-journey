@@ -81,7 +81,7 @@ function AdminShell() {
   const frame = `min-h-screen bg-muted/50 text-foreground ${ur ? "font-urdu leading-loose" : "font-sans"}`;
   if (ready && session && isAdmin) {
     return (
-      <div dir={ur ? "rtl" : "ltr"} lang={lang} className={frame}>
+      <div data-admin-ui="" dir={ur ? "rtl" : "ltr"} lang={lang} className={frame}>
         <Toaster position="top-center" richColors dir={ur ? "rtl" : "ltr"} />
         <Dashboard email={session.user.email ?? ""} />
       </div>
@@ -89,7 +89,7 @@ function AdminShell() {
   }
 
   return (
-    <div dir={ur ? "rtl" : "ltr"} lang={lang} className={`${frame} relative flex flex-col`}>
+    <div data-admin-ui="" dir={ur ? "rtl" : "ltr"} lang={lang} className={`${frame} relative flex flex-col`}>
       <Toaster position="top-center" richColors dir={ur ? "rtl" : "ltr"} />
       <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-0 h-64 bg-primary" />
       <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4">

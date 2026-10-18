@@ -177,16 +177,76 @@ html[lang="ur"] h2 { line-height: 1.9; }
 [dir="rtl"] .hero-shade { background: linear-gradient(270deg, color-mix(in oklab, var(--color-primary) 93%, transparent) 0%, color-mix(in oklab, var(--color-primary) 72%, transparent) 38%, color-mix(in oklab, var(--color-primary) 20%, transparent) 100%); }
 @media (max-width: 640px) { .section-space { padding-block: 3.5rem; } }
 
-/* Admin panel: easier to read for the person using it every day.
-   Small text is never under 12px, body text in lists is 15px, and status colours meet WCAG AA (4.5:1). */
-.admin-ui .text-xs { font-size: .8125rem; line-height: 1.25rem; }
-.admin-ui .text-\[11px\], .admin-ui .text-\[10px\] { font-size: .75rem; line-height: 1.1rem; }
-.admin-ui .text-sm { font-size: .9375rem; line-height: 1.45rem; }
-.admin-ui .text-secondary { color: oklch(0.45 0.12 245); }
-.admin-ui .text-destructive { color: #b42318; }
+/* ------------------------------------------------------------------
+   Admin theme (redesign phase 1): the "Karwan-e-Hasnat Admin Redesign" design system (kh.css) mapped onto the
+   variables the existing components already read. It applies only while the admin is on the page: the admin's
+   root element carries data-admin-ui, and :root:has([data-admin-ui]) also reaches the admin's dialogs, menus and
+   toasts, which render outside that element. The public website never has the attribute and keeps :root above.
+   ------------------------------------------------------------------ */
+:root:has([data-admin-ui]) {
+  /* kh.css tokens (hex in the design file, converted to oklch here) */
+  --kh-navy: oklch(0.254 0.063 258.4);        /* #0E2240 menu, headings */
+  --kh-ink: oklch(0.262 0.055 260.3);         /* #14243F body text */
+  --kh-muted: oklch(0.447 0.034 261.3);       /* #4A5568 secondary text, 6.7:1 on paper */
+  --kh-paper: oklch(0.962 0.013 86.8);        /* #F6F2E9 page */
+  --kh-surface: oklch(1 0 0);                 /* #FFFFFF cards, lists, forms */
+  --kh-gold: oklch(0.680 0.137 74.7);         /* #C98A1B the one primary action */
+  --kh-gold-on-navy: oklch(0.794 0.132 81.0); /* #E7B24C focus ring on the navy menu */
+  --kh-line: oklch(0.896 0.024 85.8);         /* #E4DCCB card borders */
+  --kh-line-2: oklch(0.935 0.018 86.1);       /* #EFE9DC row dividers, bars, quiet fills */
+  --kh-field: oklch(0.608 0.028 78.8);        /* #8C8170 input borders, 3.8:1 on white */
+  --kh-focus: oklch(0.502 0.164 259.0);       /* #1F5FBF focus ring, 5.5:1 on paper */
+  --kh-red: oklch(0.500 0.182 29.5);          /* #B42318 */
+  --kh-green: oklch(0.470 0.100 155.8);       /* #1D6B42 */
+  --kh-tap: 44px;
+
+  /* what the existing components read */
+  --radius: 0.625rem;                         /* 10px (kh --kh-r-md); cards use radius-xl = 14px (kh --kh-r-lg) */
+  /* --background is what dialogs, outline buttons and tracks are filled with: white surface, as in the design.
+     The paper colour is the page itself, set on the admin's root element below. */
+  --background: var(--kh-surface);
+  --foreground: var(--kh-ink);
+  --card: var(--kh-surface);
+  --card-foreground: var(--kh-ink);
+  --popover: var(--kh-surface);
+  --popover-foreground: var(--kh-ink);
+  --primary: var(--kh-navy);
+  --primary-foreground: var(--kh-paper);
+  --secondary: var(--kh-focus);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: var(--kh-line-2);
+  --muted-foreground: var(--kh-muted);
+  --accent: var(--kh-gold);
+  --accent-foreground: var(--kh-navy);
+  --success: var(--kh-green);
+  --success-foreground: oklch(1 0 0);
+  --destructive: var(--kh-red);
+  --destructive-foreground: oklch(1 0 0);
+  --border: var(--kh-line);
+  --input: var(--kh-field);
+  --ring: var(--kh-focus);
+}
+:root:has([data-admin-ui]) body, [data-admin-ui] { background-color: var(--kh-paper); }
+
+/* Focus: one 3px ring everywhere (kh.css), gold on the navy menu and the navy cards. */
+:root:has([data-admin-ui]) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--kh-focus);
+  outline-offset: 2px;
+}
+:root:has([data-admin-ui]) .bg-primary :focus-visible { outline-color: var(--kh-gold-on-navy); }
+
+/* Type: small text is never under 12px and list text is 15px. The design's 14px floor (kh --kh-fs-sm) comes with
+   the menu and list restyles (phases 2–3): today's phone menu and summary tiles cut words off at 14px. */
+:root:has([data-admin-ui]) .text-xs { font-size: .8125rem; line-height: 1.25rem; }
+:root:has([data-admin-ui]) .text-\[11px\], :root:has([data-admin-ui]) .text-\[10px\] { font-size: .75rem; line-height: 1.1rem; }
+:root:has([data-admin-ui]) .text-sm { font-size: .9375rem; line-height: 1.45rem; }
 html[lang="ur"] .admin-ui h1 { font-size: revert-layer; }
-/* On touch screens every admin button and dropdown is at least 44px tall, so it can be hit with a thumb. */
+
+/* Control size: every button, dropdown, tab and menu item is at least 44px tall (kh --kh-tap), on every screen. */
+:root:has([data-admin-ui]) :is(button, select, [role="tab"], [role="menuitem"], [role="option"]):not([role="checkbox"], [role="switch"], [role="radio"]),
+:root:has([data-admin-ui]) input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]) {
+  min-height: var(--kh-tap);
+}
 @media (pointer: coarse) {
-  .admin-ui button, .admin-ui select, .admin-ui [role="tab"] { min-height: 44px; }
   .admin-ui input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
 }
