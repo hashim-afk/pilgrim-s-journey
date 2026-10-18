@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { business } from "@/lib/site-data";
 
-const paths = ["/", "/about", "/packages", "/contact", "/gallery", "/guides", "/guides/umrah-step-by-step", "/guides/umrah-packing-list", "/guides/umrah-with-elderly-parents"];
+const paths = ["/", "/about", "/packages", "/hotels", "/contact", "/gallery", "/guides", "/guides/umrah-step-by-step", "/guides/umrah-packing-list", "/guides/umrah-with-elderly-parents"];
 
 export const Route = createFileRoute("/sitemap.xml")({
   server: {

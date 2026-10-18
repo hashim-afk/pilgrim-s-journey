@@ -4,7 +4,7 @@
  */
 export const en = {
   meta: { langName: "English" },
-  nav: { home: "Home", about: "About", packages: "Packages", guides: "Guides", contact: "Contact Us", gallery: "Gallery", main: "Main navigation", mobile: "Mobile navigation", openMenu: "Open menu", closeMenu: "Close menu", language: "Language" },
+  nav: { home: "Home", about: "About", packages: "Packages", hotels: "Hotels", guides: "Guides", contact: "Contact Us", gallery: "Gallery", main: "Main navigation", mobile: "Mobile navigation", openMenu: "Open menu", closeMenu: "Close menu", language: "Language" },
   brand: { name: "Karwan-e-Hasnat", tagline: "Travel & Tours", logoAlt: "Karwan-e-Hasnat Travel & Tours logo" },
   common: {
     whatsappUs: "WhatsApp Us",
@@ -192,6 +192,25 @@ export const en = {
     prev: "Previous photo",
     next: "Next photo",
     of: "{i} of {n}",
+  },
+  hotels: {
+    eyebrow: "Hotels",
+    title: "Hotels in Makkah & Madina",
+    text: "Browse the hotels we offer for your Umrah stay in the two holy cities.",
+    heroAlt: "Al Kiswah Towers Hotel in Makkah at dusk",
+    choose: "Choose a city",
+    makkah: "Makkah Hotels",
+    madina: "Madina Hotels",
+    cityMakkah: "Makkah",
+    cityMadina: "Madina",
+    distance: "{m} m from Haram",
+    shuttle: "Shuttle Service",
+    categories: { economy: "Economy", economy_plus: "Economy Plus", "3_star": "3 Star", "4_star": "4 Star", "5_star": "5 Star" },
+    photoAlt: "{name} hotel, {city}",
+    noPhoto: "Photo of {name} coming soon",
+    empty: "Hotels in {city} will be added soon.",
+    error: "We couldn't load the hotels just now. Please refresh the page, or contact us on WhatsApp.",
+    loading: "Loading hotels…",
   },
   payment: {
     eyebrow: "Payments",

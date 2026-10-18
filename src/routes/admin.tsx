@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, ImagePlus, Images, Inbox,
+  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
   Landmark, LayoutDashboard, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
@@ -22,6 +22,7 @@ import { FilterChips, ago, type Chip } from "@/components/admin-ui";
 import { AgencyTab } from "@/components/admin-agencies";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { TicketsTab } from "@/components/admin-tickets";
+import { HotelsTab } from "@/components/admin-hotels";
 import logo from "@/assets/logo.png";
 import { DATE_TIME } from "@/lib/admin-format";
 
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type TabId = "overview" | "enquiries" | "invoices" | "agency" | "reports" | "builder" | "tickets" | ContentKey;
+type TabId = "overview" | "enquiries" | "invoices" | "agency" | "reports" | "builder" | "tickets" | "hotels" | ContentKey;
 
 /* ------------------------------------------------------------------ */
 /* Shell: language → login → admin check → dashboard                   */
@@ -146,7 +147,7 @@ function LoginForm() {
 type Enquiry = { id: string; created_at: string; name: string; phone: string; package: string | null; travellers: number | null; preferred_month: string | null; message: string | null; language: string | null; status: string; admin_note: string | null };
 const ENQUIRY_STATUSES = ["new", "contacted", "booked", "closed"] as const;
 
-const TAB_IDS: TabId[] = ["overview", "enquiries", "invoices", "agency", "reports", "builder", "tickets", "packages", "departures", "estimator", "payment", "gallery"];
+const TAB_IDS: TabId[] = ["overview", "enquiries", "invoices", "agency", "reports", "builder", "tickets", "packages", "departures", "estimator", "payment", "gallery", "hotels"];
 function readHash(): TabId {
   if (typeof window === "undefined") return "overview";
   const h = window.location.hash.replace("#", "") as TabId;
@@ -232,6 +233,7 @@ function Dashboard({ email }: { email: string }) {
       { id: "estimator", label: t.tabEstimator, icon: SlidersHorizontal },
       { id: "payment", label: t.tabPayment, icon: Landmark },
       { id: "gallery", label: t.tabGallery, icon: Images },
+      { id: "hotels", label: t.tabHotels, icon: Hotel },
     ] },
   ];
   const all = groups.flatMap((g) => g.items);
@@ -260,6 +262,7 @@ function Dashboard({ email }: { email: string }) {
       case "departures": body = <DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} />; break;
       case "estimator": body = <EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} />; break;
       case "payment": body = <PaymentEditor value={content.payment} note={stamp("payment")} onSave={(v) => save("payment", v)} />; break;
+      case "hotels": body = <HotelsTab />; break;
       case "gallery": body = <><GalleryEditor value={content.gallery} note={stamp("gallery")} onSave={(v) => save("gallery", v)} /><PostersEditor value={content.posters} note={stamp("posters")} onSave={(v) => save("posters", v)} /></>; break;
     }
   }
