@@ -11,6 +11,7 @@ const navItems = [
   { key: "home", to: "/" },
   { key: "about", to: "/about" },
   { key: "packages", to: "/packages" },
+  { key: "hotels", to: "/hotels" },
   { key: "guides", to: "/guides" },
   { key: "contact", to: "/contact" },
 ] as const;

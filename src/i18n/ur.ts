@@ -7,7 +7,7 @@ import type { Dict } from "./en";
 
 export const ur: Dict = {
   meta: { langName: "اردو" },
-  nav: { home: "ہوم", about: "ہمارے بارے میں", packages: "پیکجز", guides: "رہنمائی", contact: "رابطہ کریں", gallery: "گیلری", main: "مرکزی مینو", mobile: "موبائل مینو", openMenu: "مینو کھولیں", closeMenu: "مینو بند کریں", language: "زبان" },
+  nav: { home: "ہوم", about: "ہمارے بارے میں", packages: "پیکجز", hotels: "ہوٹلز", guides: "رہنمائی", contact: "رابطہ کریں", gallery: "گیلری", main: "مرکزی مینو", mobile: "موبائل مینو", openMenu: "مینو کھولیں", closeMenu: "مینو بند کریں", language: "زبان" },
   brand: { name: "کاروانِ حسنات", tagline: "ٹریول اینڈ ٹورز", logoAlt: "کاروانِ حسنات ٹریول اینڈ ٹورز کا لوگو" },
   common: {
     whatsappUs: "واٹس ایپ کریں",
@@ -195,6 +195,25 @@ export const ur: Dict = {
     prev: "پچھلی تصویر",
     next: "اگلی تصویر",
     of: "{n} میں سے {i}",
+  },
+  hotels: {
+    eyebrow: "ہوٹلز",
+    title: "مکہ اور مدینہ کے ہوٹلز",
+    text: "دونوں مقدس شہروں میں اپنے عمرہ قیام کے لیے ہمارے ہوٹلز دیکھیں۔",
+    heroAlt: "مکہ میں شام کے وقت الکسوہ ٹاورز ہوٹل",
+    choose: "شہر منتخب کریں",
+    makkah: "مکہ کے ہوٹلز",
+    madina: "مدینہ کے ہوٹلز",
+    cityMakkah: "مکہ",
+    cityMadina: "مدینہ",
+    distance: "حرم سے {m} میٹر",
+    shuttle: "شٹل سروس",
+    categories: { economy: "اکانومی", economy_plus: "اکانومی پلس", "3_star": "3 اسٹار", "4_star": "4 اسٹار", "5_star": "5 اسٹار" },
+    photoAlt: "{name} ہوٹل، {city}",
+    noPhoto: "{name} کی تصویر جلد شامل کی جائے گی",
+    empty: "{city} کے ہوٹلز جلد شامل کیے جائیں گے۔",
+    error: "اس وقت ہوٹلز لوڈ نہیں ہو سکے۔ براہِ کرم صفحہ دوبارہ کھولیں یا واٹس ایپ پر رابطہ کریں۔",
+    loading: "ہوٹلز لوڈ ہو رہے ہیں…",
   },
   payment: {
     eyebrow: "ادائیگی",
