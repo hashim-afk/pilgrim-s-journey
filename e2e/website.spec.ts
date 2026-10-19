@@ -173,3 +173,151 @@ test("uploading pictures puts them in storage and on the website straight away",
   const name = live.at(-1)!.src.split("/gallery/")[1]!;
   expect(be.db["storage:gallery"]!.map((f) => f.name)).toContain(decodeURIComponent(name));
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Deleting a picture's file is only reported as done when storage confirms it removed that file. Storage can answer
+// "OK" and remove nothing (e.g. without permission to see the file), so an answer without an error is not proof.
+// ---------------------------------------------------------------------------------------------------------------
+const GAL_NOT_CONFIRMED =
+  "Picture removed from the website, but deleting its file from storage could not be confirmed.";
+const POS_NOT_CONFIRMED =
+  "Poster removed from the Packages page, but deleting its file from storage could not be confirmed.";
+
+/** A gallery picture that no restorable version uses any more, so its file is due to be deleted. */
+function onlyLivePicture(be: FakeBackend) {
+  be.db["storage:gallery"]!.push({ name: "only-live.jpg" });
+  const live = be.db.site_content!.find((r) => r.key === "gallery")!;
+  live.value = [
+    ...(live.value as object[]),
+    { src: g("only-live.jpg"), caption: { en: "", ur: "" }, season: "" },
+  ];
+  for (let i = 0; i < 30; i++)
+    be.db.site_content_history!.push({
+      id: 700 + i,
+      key: "gallery",
+      value: [{ src: g("keep.jpg") }],
+      saved_at: `2026-10-11T11:${String(i).padStart(2, "0")}:00+00:00`,
+      saved_by_email: ADMIN_EMAIL,
+    });
+}
+
+/** One package poster, live, in storage and in no saved version. */
+function onePoster(be: FakeBackend) {
+  be.db["storage:gallery"]!.push({ name: "posters/nov.jpg" });
+  be.db.site_content!.find((r) => r.key === "posters")!.value = [
+    { src: g("posters/nov.jpg"), title: "November" },
+  ];
+}
+
+const storedFiles = (be: FakeBackend) => be.db["storage:gallery"]!.map((f) => f.name);
+const liveList = (be: FakeBackend, key: string) =>
+  (be.db.site_content!.find((r) => r.key === key)!.value as Array<{ src: string }>).map(
+    (x) => x.src,
+  );
+
+async function deletePicture(
+  page: import("@playwright/test").Page,
+  src: string,
+  yes = "Yes, delete",
+) {
+  const card = page.getByRole("listitem").filter({ has: page.locator(`img[src="${src}"]`) });
+  await card.getByRole("button", { name: /^(Delete|حذف کریں)$/ }).click();
+  await card.getByRole("button", { name: yes }).click();
+}
+
+test("a confirmed file deletion shows no warning", async ({ page }) => {
+  const be = new FakeBackend();
+  onlyLivePicture(be);
+  await useFakeBackend(page, be);
+  await page.goto("/admin#gallery");
+  await deletePicture(page, g("only-live.jpg"));
+  await expect.poll(() => storedFiles(be)).not.toContain("only-live.jpg");
+  await expect(page.getByText("Saved").first()).toBeVisible();
+  await expect(page.getByText(GAL_NOT_CONFIRMED)).toHaveCount(0);
+});
+
+test("if storage answers OK but doesn't remove the file, the admin is told deletion was not confirmed", async ({
+  page,
+}) => {
+  const be = new FakeBackend({ keepFiles: new Set(["only-live.jpg"]) });
+  onlyLivePicture(be);
+  await useFakeBackend(page, be);
+  await page.goto("/admin#gallery");
+  await deletePicture(page, g("only-live.jpg"));
+  await expect(page.getByText(GAL_NOT_CONFIRMED)).toBeVisible();
+  // The website no longer shows it; the file is still stored.
+  await expect(page.locator(`img[src="${g("only-live.jpg")}"]`)).toHaveCount(0);
+  expect(liveList(be, "gallery")).not.toContain(g("only-live.jpg"));
+  expect(storedFiles(be)).toContain("only-live.jpg");
+});
+
+test("if storage reports an error, the deletion is likewise reported as not confirmed", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  onlyLivePicture(be);
+  await useFakeBackend(page, be);
+  await page.goto("/admin#gallery");
+  await expect(page.locator(`img[src="${g("only-live.jpg")}"]`)).toHaveCount(1);
+  be.opts.fail = new Set(["storage:gallery"]);
+  await deletePicture(page, g("only-live.jpg"));
+  await expect(page.getByText(GAL_NOT_CONFIRMED)).toBeVisible();
+  expect(liveList(be, "gallery")).not.toContain(g("only-live.jpg"));
+  expect(storedFiles(be)).toContain("only-live.jpg");
+});
+
+test("a file kept on purpose for older versions is not reported as a failed deletion", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  let deleteCalls = 0;
+  page.on("request", (r) => {
+    if (r.method() === "DELETE" && r.url().endsWith("/storage/v1/object/gallery")) deleteCalls++;
+  });
+  await useFakeBackend(page, be);
+  await page.goto("/admin#gallery");
+  await deletePicture(page, g("old-shared.jpg"));
+  await expect(page.locator(`img[src="${g("old-shared.jpg")}"]`)).toHaveCount(0);
+  await expect(page.getByText("Saved").first()).toBeVisible();
+  expect(storedFiles(be)).toContain("old-shared.jpg");
+  expect(deleteCalls).toBe(0);
+  await expect(page.getByText(GAL_NOT_CONFIRMED)).toHaveCount(0);
+});
+
+test("posters: a confirmed deletion removes the file without a warning", async ({ page }) => {
+  const be = new FakeBackend();
+  onePoster(be);
+  await useFakeBackend(page, be);
+  await page.goto("/admin#gallery");
+  await deletePicture(page, g("posters/nov.jpg"));
+  await expect.poll(() => storedFiles(be)).not.toContain("posters/nov.jpg");
+  expect(liveList(be, "posters")).toEqual([]);
+  await expect(page.getByText(POS_NOT_CONFIRMED)).toHaveCount(0);
+});
+
+test("posters: storage answering OK without removing the file is reported as not confirmed", async ({
+  page,
+}) => {
+  const be = new FakeBackend({ keepFiles: new Set(["posters/nov.jpg"]) });
+  onePoster(be);
+  await useFakeBackend(page, be);
+  await page.goto("/admin#gallery");
+  await deletePicture(page, g("posters/nov.jpg"));
+  await expect(page.getByText(POS_NOT_CONFIRMED)).toBeVisible();
+  expect(liveList(be, "posters")).toEqual([]);
+  expect(storedFiles(be)).toContain("posters/nov.jpg");
+});
+
+test("the not-confirmed message is shown in Urdu too", async ({ page }) => {
+  const be = new FakeBackend({ keepFiles: new Set(["only-live.jpg"]) });
+  onlyLivePicture(be);
+  await useFakeBackend(page, be, "ur");
+  await page.goto("/admin#gallery");
+  await deletePicture(page, g("only-live.jpg"), "ہاں، حذف کریں");
+  await expect(
+    page.getByText(
+      "تصویر ویب سائٹ سے ہٹا دی گئی، لیکن اسٹوریج سے اس کی فائل حذف ہونے کی تصدیق نہیں ہو سکی۔",
+    ),
+  ).toBeVisible();
+  expect(storedFiles(be)).toContain("only-live.jpg");
+});

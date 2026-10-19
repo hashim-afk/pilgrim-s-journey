@@ -77,7 +77,7 @@ describe("deleting a published picture", () => {
       },
       deleteFile: async (p) => {
         order.push(`delete ${p}`);
-        return { error: null };
+        return { data: [{ name: p }], error: null };
       },
     });
     expect(result).toBe("removed");
@@ -151,6 +151,48 @@ describe("deleting a published picture", () => {
       }),
     ).toBe("removed");
     expect(deleteFile).not.toHaveBeenCalled();
+  });
+  // Storage can answer "OK" and remove nothing (e.g. without permission to see the file). Only a reply that names
+  // the file counts as proof it was deleted.
+  it.each<[string, unknown]>([
+    ["an empty reply", []],
+    ["no reply at all", null],
+    ["a reply naming other files", [{ name: "other.jpg" }]],
+    ["a malformed reply", [{ nope: PATH }, 3, null]],
+  ])("an OK answer with %s is not proof: deletion not confirmed", async (_label, data) => {
+    expect(
+      await removePublishedPhoto({
+        src: SRC,
+        bucket: "gallery",
+        publish: async () => true,
+        loadReferences: noRefs,
+        deleteFile: async () => ({ data, error: null }),
+      }),
+    ).toBe("file_not_confirmed");
+  });
+
+  it("a reply naming the file confirms the deletion, even among others", async () => {
+    expect(
+      await removePublishedPhoto({
+        src: SRC,
+        bucket: "gallery",
+        publish: async () => true,
+        loadReferences: noRefs,
+        deleteFile: async () => ({ data: [{ name: "x.jpg" }, { name: PATH }], error: null }),
+      }),
+    ).toBe("removed");
+  });
+
+  it("an error with a reply that names the file still counts as not removed", async () => {
+    expect(
+      await removePublishedPhoto({
+        src: SRC,
+        bucket: "gallery",
+        publish: async () => true,
+        loadReferences: noRefs,
+        deleteFile: async () => ({ data: [{ name: PATH }], error: { message: "x" } }),
+      }),
+    ).toBe("removed_file_kept");
   });
 });
 

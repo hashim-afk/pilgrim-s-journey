@@ -931,6 +931,8 @@ function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery
       deleteFile: (path) => getSupabase().storage.from(GALLERY_BUCKET).remove([path]),
     });
     if (result !== "not_published") setItems(next);
+    // Off the website, but storage didn't confirm the file is gone: say so rather than imply it was deleted.
+    if (result === "file_not_confirmed" || result === "removed_file_kept") toast.warning(t.galFileNotConfirmed, { duration: 10000 });
     setBusyDelete(false);
     setConfirming(null);
   }
@@ -1036,11 +1038,12 @@ function PostersEditor({ value, note, onSave }: EditorProps<SiteContent["posters
   async function remove(src: string) {
     setBusy(true);
     // Publish without the poster first, then delete its file (audit P1-1).
-    await removePublishedPhoto({
+    const result = await removePublishedPhoto({
       src, bucket: GALLERY_BUCKET, publish: () => onSave(value.filter((p) => p.src !== src)),
       loadReferences: () => loadPhotoReferences(getSupabase() as unknown as Parameters<typeof loadPhotoReferences>[0]),
       deleteFile: (path) => getSupabase().storage.from(GALLERY_BUCKET).remove([path]),
     });
+    if (result === "file_not_confirmed" || result === "removed_file_kept") toast.warning(t.posFileNotConfirmed, { duration: 10000 });
     setBusy(false);
     setConfirming(null);
   }

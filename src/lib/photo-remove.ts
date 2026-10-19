@@ -9,6 +9,8 @@
  *    and it is deleted only if NO list still points at it: not the live gallery or posters list, and not any of the
  *    versions the admin can restore (the last HISTORY_WINDOW saved versions of each). Otherwise it is kept, so a
  *    restore never brings back a broken picture. If we can't check (network error), the file is kept.
+ *    A file counts as deleted only when storage's answer names it as removed: storage can answer "OK" and remove
+ *    nothing (e.g. when the admin isn't allowed to see the file), so an answer without an error is not proof.
  *  - Restore: before an older list is loaded into the editor, every picture in it is checked; pictures whose file
  *    no longer exists are left out and the admin is told how many.
  *
@@ -41,7 +43,23 @@ export function referencedPaths(lists: unknown[], bucket: string): Set<string> {
   return out;
 }
 
-export type RemoveResult = "removed" | "not_published" | "removed_file_kept" | "kept_for_history";
+/**
+ * - removed: off the website, and storage confirmed it removed the file (or there was no stored file).
+ * - not_published: the website couldn't be updated; nothing changed.
+ * - kept_for_history: off the website; the file is kept on purpose because a restorable version still uses it.
+ * - removed_file_kept: off the website; storage reported an error, so the file is treated as still there.
+ * - file_not_confirmed: off the website; storage answered without an error but didn't confirm removing the file.
+ */
+export type RemoveResult =
+  "removed" | "not_published" | "removed_file_kept" | "kept_for_history" | "file_not_confirmed";
+
+/** True only when storage's answer to a removal names this path as removed. */
+export function removalConfirmed(path: string, data: unknown): boolean {
+  return (
+    Array.isArray(data) &&
+    data.some((o) => !!o && typeof o === "object" && (o as { name?: unknown }).name === path)
+  );
+}
 
 export async function removePublishedPhoto(opts: {
   src: string;
@@ -49,15 +67,17 @@ export async function removePublishedPhoto(opts: {
   publish: () => Promise<boolean>;
   /** All lists that may still point at files: live gallery + posters and their restorable versions. null = couldn't load. */
   loadReferences: () => Promise<unknown[] | null>;
-  deleteFile: (path: string) => Promise<{ error: { message: string } | null }>;
+  /** Storage's removal: `data` is its list of removed objects. */
+  deleteFile: (path: string) => Promise<{ data?: unknown; error: { message: string } | null }>;
 }): Promise<RemoveResult> {
   if (!(await opts.publish())) return "not_published";
   const path = storagePathFromUrl(opts.src, opts.bucket);
   if (!path) return "removed";
   const lists = await opts.loadReferences();
   if (lists === null || referencedPaths(lists, opts.bucket).has(path)) return "kept_for_history";
-  const { error } = await opts.deleteFile(path);
-  return error ? "removed_file_kept" : "removed";
+  const { data, error } = await opts.deleteFile(path);
+  if (error) return "removed_file_kept";
+  return removalConfirmed(path, data) ? "removed" : "file_not_confirmed";
 }
 
 type HistoryClient = {
