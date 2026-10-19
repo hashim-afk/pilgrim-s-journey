@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
@@ -25,6 +25,8 @@ import { AgencyTab } from "@/components/admin-agencies";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { TicketsTab } from "@/components/admin-tickets";
 import { HotelsTab } from "@/components/admin-hotels";
+import { DraftStore } from "@/components/admin-drafts";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
 import { DATE_TIME } from "@/lib/admin-format";
 
@@ -183,6 +185,14 @@ function Dashboard({ email }: { email: string }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [drafts]);
+  // Signing out would drop every unsaved draft (website sections, a hotel being edited) without a word,
+  // so while any is left it asks first, in the page (I19).
+  const [askSignOut, setAskSignOut] = useState(false);
+  const signOut = useCallback(() => {
+    setMenuOpen(false);
+    if (drafts.size) { setAskSignOut(true); return; }
+    void getSupabase().auth.signOut();
+  }, [drafts]);
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
   const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
   const { data: pkgData, reload: reloadPkg, error: pkgError } = usePackagesData();
@@ -339,7 +349,7 @@ function Dashboard({ email }: { email: string }) {
         <button type="button" lang="ur" aria-pressed={ur} onClick={() => setLang("ur")} className={`min-h-9 cursor-pointer rounded font-urdu text-sm transition-colors ${ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80 hover:text-primary-foreground"}`}>اردو</button>
       </div>
       <a href="/" target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><ExternalLink className="h-4 w-4" aria-hidden="true" /> {t.viewSite}</a>
-      <button type="button" onClick={() => void getSupabase().auth.signOut()} className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-start text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" /> {t.signOut}</button>
+      <button type="button" onClick={signOut} className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-start text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" /> {t.signOut}</button>
       <p className="truncate px-3 text-xs text-primary-foreground/75" title={email}><bdi dir="ltr">{email}</bdi></p>
     </div>
   );
@@ -400,6 +410,19 @@ function Dashboard({ email }: { email: string }) {
           <Menu className="h-5 w-5" aria-hidden="true" /><span>{t.navMore}</span>
         </button>
       </nav>
+
+      <AlertDialog open={askSignOut} onOpenChange={setAskSignOut}>
+        <AlertDialogContent dir={ur ? "rtl" : "ltr"} className={ur ? "font-urdu leading-loose" : "font-sans"}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.unsavedLeaveTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.unsavedSignOutBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.unsavedKeepEditing}</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { drafts.clear(); void getSupabase().auth.signOut(); }}>{t.unsavedSignOut}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
     </DraftStore.Provider>
   );
@@ -1139,9 +1162,6 @@ function applyPatch<T extends object>(base: T, patch: Patch<T>): T {
 }
 
 type EditorProps<T> = { value: T; note: string; onSave: (v: T) => Promise<boolean> };
-
-/** Local editable copy that resets when the saved value changes. */
-const DraftStore = createContext<Map<string, unknown>>(new Map());
 
 /**
  * Local editable copy that resets when the saved value changes.

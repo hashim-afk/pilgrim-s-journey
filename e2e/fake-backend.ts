@@ -82,7 +82,11 @@ export function seed(): Db {
         saved_by_email: ADMIN_EMAIL,
       },
     ],
-    "storage:gallery": [{ name: "keep.jpg" }, { name: "old-shared.jpg" }],
+    "storage:gallery": [
+      { name: "keep.jpg" },
+      { name: "old-shared.jpg" },
+      { name: "hotels/sh1/front.jpg" },
+    ],
     "storage:proofs": [],
     enquiries: [
       {
@@ -196,6 +200,48 @@ export function seed(): Db {
     package_quotes: [],
     tickets: [],
     ticket_payments: [],
+    // The website's Hotels page (Admin → Hotels), separate from the package builder's "hotels" rate sheet.
+    site_hotels: [
+      {
+        id: "sh1",
+        name: "KISWA TOWER",
+        city: "makkah",
+        category: "4_star",
+        distance_m: 1000,
+        shuttle: true,
+        images: [{ path: "hotels/sh1/front.jpg", url: g("hotels/sh1/front.jpg") }],
+        cover: "hotels/sh1/front.jpg",
+        sort_order: 1,
+        created_at: "2026-10-18T10:00:00+00:00",
+        updated_at: "2026-10-18T10:00:00+00:00",
+      },
+      {
+        id: "sh2",
+        name: "QILA AJYAD",
+        city: "makkah",
+        category: "none",
+        distance_m: 1100,
+        shuttle: true,
+        images: [],
+        cover: null,
+        sort_order: 2,
+        created_at: "2026-10-18T10:00:00+00:00",
+        updated_at: "2026-10-18T10:00:00+00:00",
+      },
+      {
+        id: "sh3",
+        name: "NOVOTEL",
+        city: "madina",
+        category: "4_star",
+        distance_m: 150,
+        shuttle: false,
+        images: [],
+        cover: null,
+        sort_order: 1,
+        created_at: "2026-10-18T10:00:00+00:00",
+        updated_at: "2026-10-18T10:00:00+00:00",
+      },
+    ],
   };
 }
 
@@ -340,6 +386,28 @@ export class FakeBackend {
       row.created_at ??= now();
     }
     if (table === "site_content") row.updated_at = new Date(Date.now() + ++counter).toISOString();
+    if (table === "site_hotels") {
+      // The rules in supabase/migrations/20261018_site_hotels.sql (checks, trigger and unique index).
+      row.name = String(row.name ?? "").trim();
+      const len = String(row.name).length;
+      if (len < 1 || len > 120) return "new row violates check constraint \"site_hotels_name_check\"";
+      if (!["makkah", "madina"].includes(String(row.city))) return "violates check constraint (city)";
+      const d = row.distance_m;
+      if (d !== null && d !== undefined && !(Number(d) > 0 && Number(d) <= 50000))
+        return "violates check constraint (distance_m)";
+      if (!Array.isArray(row.images ?? []) || ((row.images as unknown[]) ?? []).length > 12)
+        return "violates check constraint (images)";
+      const clash = (this.db.site_hotels ?? []).some(
+        (h) =>
+          h.id !== row.id &&
+          h.city === row.city &&
+          String(h.name).trim().toLowerCase() === String(row.name).toLowerCase(),
+      );
+      if (clash)
+        return 'duplicate key value violates unique constraint "site_hotels_name_city_key"';
+      row.updated_at = now();
+      row.created_at = old ? old.created_at : (row.created_at ?? now());
+    }
     return null;
   }
   private afterWrite(table: string, row: Row) {
@@ -790,7 +858,7 @@ export class FakeBackend {
             : undefined;
         const row: Row = existing ? { ...existing, ...r } : { id: uuid(), ...r };
         const e = this.beforeWrite(table, row, existing ?? null);
-        if (e) return json(400, { message: e, code: "23514" });
+        if (e) return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
         if (existing) Object.assign(existing, row);
         else rows.push(row);
         this.afterWrite(table, row);
@@ -804,7 +872,7 @@ export class FakeBackend {
       for (const r of hit) {
         const next = { ...r, ...patch };
         const e = this.beforeWrite(table, next, r);
-        if (e) return json(400, { message: e, code: "23514" });
+        if (e) return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
         Object.assign(r, next);
         this.afterWrite(table, r);
       }

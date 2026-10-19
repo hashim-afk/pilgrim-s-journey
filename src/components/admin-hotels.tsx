@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Bus, ExternalLink, Hotel, ImagePlus, Pencil, Plus, RefreshCw, Replace, Save, Star, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import {
   CATEGORY_LABELS, HOTEL_CATEGORIES, HOTEL_CITIES, HOTEL_COLUMNS, HOTEL_IMAGE_TYPES, MAX_HOTEL_IMAGES, coverOf, hotelImagePath, hotelsIn, normaliseHotel, parseDistance,
   type HotelCategory, type HotelCity, type HotelImage, type SiteHotel,
 } from "@/lib/hotels";
+import { HOTEL_DRAFT_KEY, initialHotelDraft, isHotelDraftDirty, newPhotoCount, type DraftPhoto, type HotelDraft } from "@/lib/hotel-draft";
+import { DraftStore } from "@/components/admin-drafts";
 
 const cityName = (t: AdminDict, c: HotelCity) => (c === "makkah" ? t.htMakkah : t.htMadina);
 
@@ -26,7 +28,13 @@ export function HotelsTab() {
   const { t } = useAdminI18n();
   const [hotels, setHotels] = useState<SiteHotel[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<SiteHotel | "new" | null>(null);
+  const drafts = useContext(DraftStore);
+  // An unfinished add / edit kept from an earlier visit opens again straight away (I19).
+  const [editing, setEditing] = useState<{ draft: HotelDraft; restored: boolean } | null>(() => {
+    const kept = drafts.get(HOTEL_DRAFT_KEY) as HotelDraft | undefined;
+    return kept ? { draft: kept, restored: true } : null;
+  });
+  const open = (hotel: SiteHotel | null) => setEditing({ draft: newHotelDraft(hotel), restored: false });
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +65,7 @@ export function HotelsTab() {
   }
 
   if (editing) {
-    return <HotelForm hotel={editing === "new" ? null : editing} all={hotels ?? []}
+    return <HotelForm initial={editing.draft} restored={editing.restored} all={hotels ?? []}
       onDone={async (saved) => { setEditing(null); if (saved) await load(); window.scrollTo({ top: 0 }); }} />;
   }
 
@@ -70,7 +78,7 @@ export function HotelsTab() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><a href="/hotels" target="_blank" rel="noreferrer"><ExternalLink /> {t.htViewPage}</a></Button>
-          <Button variant="gold" onClick={() => setEditing("new")}><Plus /> {t.htAdd}</Button>
+          <Button variant="gold" onClick={() => open(null)}><Plus /> {t.htAdd}</Button>
         </div>
       </div>
 
@@ -112,7 +120,7 @@ export function HotelsTab() {
                       <td className="px-4 py-3 whitespace-nowrap">{h.distance_m !== null ? <Metres m={h.distance_m} /> : <span className="text-muted-foreground">{t.htNoDistance}</span>}</td>
                       <td className="px-4 py-3">{h.shuttle ? <span className="inline-flex items-center gap-1 font-semibold text-primary"><Bus className="h-4 w-4 text-secondary" aria-hidden="true" />{t.htYes}</span> : t.htNo}</td>
                       <td className="px-4 py-3"><PhotoStatus hotel={h} /></td>
-                      <td className="px-4 py-3"><RowActions hotel={h} confirming={confirming === h.id} busy={busy} onEdit={() => setEditing(h)} onAsk={() => setConfirming(h.id)} onCancel={() => setConfirming(null)} onDelete={() => void remove(h)} /></td>
+                      <td className="px-4 py-3"><RowActions hotel={h} confirming={confirming === h.id} busy={busy} onEdit={() => open(h)} onAsk={() => setConfirming(h.id)} onCancel={() => setConfirming(null)} onDelete={() => void remove(h)} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -135,7 +143,7 @@ export function HotelsTab() {
                     </div>
                   </div>
                   <div className="mt-3 border-t border-border pt-3">
-                    <RowActions hotel={h} confirming={confirming === h.id} busy={busy} onEdit={() => setEditing(h)} onAsk={() => setConfirming(h.id)} onCancel={() => setConfirming(null)} onDelete={() => void remove(h)} />
+                    <RowActions hotel={h} confirming={confirming === h.id} busy={busy} onEdit={() => open(h)} onAsk={() => setConfirming(h.id)} onCancel={() => setConfirming(null)} onDelete={() => void remove(h)} />
                   </div>
                 </li>
               ))}
@@ -193,47 +201,67 @@ function RowActions({ hotel, confirming, busy, onEdit, onAsk, onCancel, onDelete
 /* ------------------------------------------------------------------ */
 /* Add / edit form                                                     */
 /* ------------------------------------------------------------------ */
-/** A photo in the form: already stored, or picked now and uploaded only when the hotel is saved. */
-type FormPhoto =
-  | { key: string; kind: "stored"; img: HotelImage }
-  | { key: string; kind: "new"; blob: Blob; type: string; name: string; preview: string };
-
 let keySeq = 0;
 const nextKey = () => `p${++keySeq}`;
+const newHotelDraft = (hotel: SiteHotel | null) => initialHotelDraft(hotel, () => crypto.randomUUID(), nextKey);
 
-function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteHotel[]; onDone: (saved: boolean) => void | Promise<void> }) {
+/**
+ * The whole form is one HotelDraft. While it differs from the saved hotel it is also kept in the dashboard's
+ * DraftStore, so switching to another section and back shows it again, and the browser warns before the page is
+ * closed or reloaded (I19). Back and Cancel ask in the page before throwing changes away.
+ */
+function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; restored: boolean; all: SiteHotel[]; onDone: (saved: boolean) => void | Promise<void> }) {
   const { t } = useAdminI18n();
+  const drafts = useContext(DraftStore);
+  const [d, setD] = useState<HotelDraft>(initial);
+  const { hotel, id, name, city, category, distance, shuttle, photos, coverKey } = d;
   const isNew = !hotel;
-  const id = useRef(hotel?.id ?? crypto.randomUUID()).current;
-  const [name, setName] = useState(hotel?.name ?? "");
-  const [city, setCity] = useState<HotelCity | "">(hotel?.city ?? "");
-  const [category, setCategory] = useState<HotelCategory>(hotel?.category ?? "none");
-  const [distance, setDistance] = useState(hotel?.distance_m !== null && hotel?.distance_m !== undefined ? String(hotel.distance_m) : "");
-  const [shuttle, setShuttle] = useState(hotel?.shuttle ?? false);
-  const initialPhotos = useRef<FormPhoto[]>((hotel?.images ?? []).map((img) => ({ key: nextKey(), kind: "stored", img }))).current;
-  const [photos, setPhotos] = useState<FormPhoto[]>(initialPhotos);
-  const [coverKey, setCoverKey] = useState<string | null>(() => initialPhotos.find((p) => p.kind === "stored" && p.img.path === hotel?.cover)?.key ?? null);
+  const set = (patch: Partial<HotelDraft>) => setD((x) => ({ ...x, ...patch }));
   const [errors, setErrors] = useState<Partial<Record<"name" | "city" | "distance", string | undefined>>>({});
   const [photoErrors, setPhotoErrors] = useState<string[]>([]);
   const [preparing, setPreparing] = useState<{ i: number; n: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [askLeave, setAskLeave] = useState(false);
   const replaceInput = useRef<HTMLInputElement | null>(null);
   const replacing = useRef<string | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
+  const finished = useRef(false);
+  const keepEditingRef = useRef<HTMLButtonElement | null>(null);
+  // The question takes focus, so keyboard and screen-reader users land on the safe choice ("Keep editing").
+  useEffect(() => { if (askLeave) keepEditingRef.current?.focus(); }, [askLeave]);
 
-  // Free the local previews when leaving.
-  const photosRef = useRef(photos);
-  photosRef.current = photos;
-  useEffect(() => () => { for (const p of photosRef.current) if (p.kind === "new") URL.revokeObjectURL(p.preview); }, []);
+  // Previews for photos picked but not uploaded yet. Made from the kept file each time the form opens, and freed
+  // when it closes, so a draft brought back after switching sections still shows its photos.
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const urls: Record<string, string> = {};
+    for (const p of photos) if (p.kind === "new") urls[p.key] = URL.createObjectURL(p.blob);
+    setPreviews(urls);
+    return () => { for (const u of Object.values(urls)) URL.revokeObjectURL(u); };
+  }, [photos]);
   useEffect(() => { nameRef.current?.focus(); }, []);
 
-  const dirty = name !== (hotel?.name ?? "") || city !== (hotel?.city ?? "") || category !== (hotel?.category ?? "none") ||
-    distance !== (hotel?.distance_m != null ? String(hotel.distance_m) : "") || shuttle !== (hotel?.shuttle ?? false) || photos !== initialPhotos ||
-    coverKey !== (initialPhotos.find((p) => p.kind === "stored" && p.img.path === hotel?.cover)?.key ?? null);
+  const dirty = isHotelDraftDirty(d);
+  useEffect(() => {
+    if (finished.current) return;
+    if (dirty) drafts.set(HOTEL_DRAFT_KEY, d); else drafts.delete(HOTEL_DRAFT_KEY);
+  }, [d, dirty, drafts]);
 
+  /** Close the form for good: the draft is dropped (after a save, or when the user chose to leave without saving). */
+  function finish(saved: boolean) {
+    finished.current = true;
+    drafts.delete(HOTEL_DRAFT_KEY);
+    void onDone(saved);
+  }
+  const askedFrom = useRef<HTMLElement | null>(null);
   function leave() {
-    if (dirty && !window.confirm(t.htUnsaved)) return;
-    void onDone(false);
+    if (dirty) { askedFrom.current = document.activeElement as HTMLElement | null; setAskLeave(true); return; }
+    finish(false);
+  }
+  /** "Keep editing": close the question and put focus back where the user was. */
+  function stay() {
+    setAskLeave(false);
+    requestAnimationFrame(() => askedFrom.current?.focus());
   }
 
   /** Check, shrink and keep picked files; nothing is uploaded until Save. */
@@ -242,7 +270,7 @@ function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteH
     const list = Array.from(replaceKey ? [files[0]!] : files);
     const room = MAX_HOTEL_IMAGES - photos.length + (replaceKey ? 1 : 0);
     const problems: string[] = [];
-    const added: FormPhoto[] = [];
+    const added: DraftPhoto[] = [];
     for (const [i, file] of list.entries()) {
       if (added.length >= room) { problems.push(fill(t.htTooMany, { n: MAX_HOTEL_IMAGES })); break; }
       setPreparing({ i: i + 1, n: list.length });
@@ -250,7 +278,7 @@ function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteH
       if (file.size > MAX_INPUT_BYTES) { problems.push(fill(t.tooBig, { name: file.name })); continue; }
       try {
         const img = await prepareImage(file);
-        added.push({ key: nextKey(), kind: "new", blob: img.blob, type: img.type, name: img.name, preview: URL.createObjectURL(img.blob) });
+        added.push({ key: nextKey(), kind: "new", blob: img.blob, type: img.type, name: img.name });
       } catch (err) {
         problems.push(err instanceof ImageReadError ? fill(t.notImage, { name: file.name }) : `${file.name}: ${String(err)}`);
       }
@@ -260,21 +288,20 @@ function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteH
     if (!added.length) return;
     if (replaceKey) {
       const fresh = added[0]!;
-      setPhotos((ps) => ps.map((p) => { if (p.key !== replaceKey) return p; if (p.kind === "new") URL.revokeObjectURL(p.preview); return fresh; }));
-      setCoverKey((c) => (c === replaceKey || c === null ? fresh.key : c));
+      setD((x) => ({
+        ...x,
+        photos: x.photos.map((p) => (p.key === replaceKey ? fresh : p)),
+        coverKey: x.coverKey === replaceKey || x.coverKey === null ? fresh.key : x.coverKey,
+      }));
     } else {
-      setPhotos((ps) => [...ps, ...added]);
-      setCoverKey((c) => c ?? added[0]!.key);
+      setD((x) => ({ ...x, photos: [...x.photos, ...added], coverKey: x.coverKey ?? added[0]!.key }));
     }
   }
 
   function removePhoto(key: string) {
-    setPhotos((ps) => {
-      const gone = ps.find((p) => p.key === key);
-      if (gone?.kind === "new") URL.revokeObjectURL(gone.preview);
-      const next = ps.filter((p) => p.key !== key);
-      setCoverKey((c) => (c === key ? next[0]?.key ?? null : c));
-      return next;
+    setD((x) => {
+      const next = x.photos.filter((p) => p.key !== key);
+      return { ...x, photos: next, coverKey: x.coverKey === key ? next[0]?.key ?? null : x.coverKey };
     });
   }
 
@@ -283,11 +310,11 @@ function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteH
     const n = name.trim();
     if (!n) e.name = t.htNeedName;
     if (!city) e.city = t.htNeedCity;
-    const d = parseDistance(distance);
-    if (!d.ok) e.distance = { number: t.htDistNumber, positive: t.htDistPositive, whole: t.htDistWhole, tooFar: t.htDistTooFar }[d.error];
+    const dist = parseDistance(distance);
+    if (!dist.ok) e.distance = { number: t.htDistNumber, positive: t.htDistPositive, whole: t.htDistWhole, tooFar: t.htDistTooFar }[dist.error];
     if (n && city && all.some((h) => h.id !== id && h.city === city && h.name.trim().toLowerCase() === n.toLowerCase())) e.name = fill(t.htDuplicate, { name: n, city: cityName(t, city) });
     setErrors(e);
-    return { ok: Object.keys(e).length === 0, distance: d.ok ? d.value : null };
+    return { ok: Object.keys(e).length === 0, distance: dist.ok ? dist.value : null };
   }
 
   async function save(ev: FormEvent) {
@@ -337,40 +364,44 @@ function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteH
     if (cleanup) toast.warning(fill(t.htPhotoCleanup, { msg: cleanup }));
     toast.success(fill(t.htSaved, { name: name.trim() }));
     setSaving(false);
-    await onDone(true);
+    finish(true);
   }
 
+  const fresh = newPhotoCount(d);
+  const who = name.trim() || hotel?.name || t.htThisHotel;
+  const leaveBody = fresh ? fill(t.unsavedLeaveHotelPhotos, { name: who, n: fresh }) : fill(t.unsavedLeaveHotel, { name: who });
   const fieldCls = (bad: boolean) => `field ${bad ? "border-destructive ring-1 ring-destructive" : ""}`;
   return (
     <form onSubmit={(e) => void save(e)} noValidate className="space-y-5 pb-28" aria-labelledby="ht-form-title">
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="ghost" size="sm" onClick={leave}><ArrowLeft className="rtl:-scale-x-100" /> {t.htBack}</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={leave} disabled={saving}><ArrowLeft className="rtl:-scale-x-100" /> {t.htBack}</Button>
       </div>
       <h1 id="ht-form-title" className="font-display text-2xl">{isNew ? t.htNewTitle : fill(t.htEditTitle, { name: hotel.name })}</h1>
+      {restored && dirty && <p role="status" className="rounded-md border border-border bg-muted p-3 text-sm">{t.htDraftKept}</p>}
 
       <section className="grid gap-4 rounded-lg border border-border bg-card p-5 shadow-sm md:grid-cols-2">
         <FormField label={t.htName} required error={errors.name} htmlFor="ht-name" className="md:col-span-2">
           <input id="ht-name" ref={nameRef} dir="ltr" className={`${fieldCls(!!errors.name)} text-start`} maxLength={120} placeholder={t.htNamePh} value={name}
-            aria-required="true" aria-invalid={!!errors.name} aria-describedby={errors.name ? "ht-name-err" : undefined} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} />
+            aria-required="true" aria-invalid={!!errors.name} aria-describedby={errors.name ? "ht-name-err" : undefined} onChange={(e) => { set({ name: e.target.value }); setErrors((x) => ({ ...x, name: undefined })); }} />
         </FormField>
         <FormField label={t.htCity} required error={errors.city} hint={t.htCityHint} htmlFor="ht-city">
-          <select id="ht-city" className={fieldCls(!!errors.city)} value={city} aria-required="true" aria-invalid={!!errors.city} aria-describedby={errors.city ? "ht-city-err" : "ht-city-hint"} onChange={(e) => { setCity(e.target.value as HotelCity | ""); setErrors((x) => ({ ...x, city: undefined, name: undefined })); }}>
+          <select id="ht-city" className={fieldCls(!!errors.city)} value={city} aria-required="true" aria-invalid={!!errors.city} aria-describedby={errors.city ? "ht-city-err" : "ht-city-hint"} onChange={(e) => { set({ city: e.target.value as HotelCity | "" }); setErrors((x) => ({ ...x, city: undefined, name: undefined })); }}>
             <option value="" disabled>{t.htCityChoose}</option>
             <option value="makkah">{t.htMakkah}</option>
             <option value="madina">{t.htMadina}</option>
           </select>
         </FormField>
         <FormField label={t.htCategory} hint={t.htCategoryHint} htmlFor="ht-category">
-          <select id="ht-category" dir="ltr" className="field text-start" value={category} aria-describedby="ht-category-hint" onChange={(e) => setCategory(e.target.value as HotelCategory)}>
+          <select id="ht-category" dir="ltr" className="field text-start" value={category} aria-describedby="ht-category-hint" onChange={(e) => set({ category: e.target.value as HotelCategory })}>
             {HOTEL_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
           </select>
         </FormField>
         <FormField label={t.htDistance} error={errors.distance} hint={t.htDistanceHint} htmlFor="ht-distance">
           <input id="ht-distance" dir="ltr" inputMode="numeric" autoComplete="off" className={`${fieldCls(!!errors.distance)} text-start`} value={distance} placeholder="—"
-            aria-invalid={!!errors.distance} aria-describedby={errors.distance ? "ht-distance-err" : "ht-distance-hint"} onChange={(e) => { setDistance(e.target.value); setErrors((x) => ({ ...x, distance: undefined })); }} />
+            aria-invalid={!!errors.distance} aria-describedby={errors.distance ? "ht-distance-err" : "ht-distance-hint"} onChange={(e) => { set({ distance: e.target.value }); setErrors((x) => ({ ...x, distance: undefined })); }} />
         </FormField>
         <FormField label={t.htShuttle} hint={t.htShuttleHint} htmlFor="ht-shuttle">
-          <select id="ht-shuttle" className="field" value={shuttle ? "yes" : "no"} aria-describedby="ht-shuttle-hint" onChange={(e) => setShuttle(e.target.value === "yes")}>
+          <select id="ht-shuttle" className="field" value={shuttle ? "yes" : "no"} aria-describedby="ht-shuttle-hint" onChange={(e) => set({ shuttle: e.target.value === "yes" })}>
             <option value="no">{t.htNo}</option>
             <option value="yes">{t.htYes}</option>
           </select>
@@ -402,17 +433,17 @@ function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteH
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {photos.map((p, i) => {
             const isCover = p.key === coverKey;
-            const src = p.kind === "stored" ? p.img.url : p.preview;
+            const src = p.kind === "stored" ? p.img.url : previews[p.key];
             return (
               <li key={p.key} className={`overflow-hidden rounded-lg border bg-background ${isCover ? "border-2 border-accent" : "border-border"}`}>
                 <div className="relative aspect-[4/3] bg-muted">
-                  <img src={src} alt={fill(t.htPhotoN, { n: i + 1, name: name.trim() || "—" })} className="h-full w-full object-cover" />
+                  {src && <img src={src} alt={fill(t.htPhotoN, { n: i + 1, name: name.trim() || "—" })} className="h-full w-full object-cover" />}
                   {isCover && <span className="absolute start-2 top-2 inline-flex items-center gap-1 rounded-sm bg-accent px-2 py-0.5 text-xs font-bold text-accent-foreground"><Star className="h-3 w-3" aria-hidden="true" /> {t.htCover}</span>}
                   {p.kind === "new" && <span className="absolute end-2 top-2 rounded-sm bg-primary/85 px-2 py-0.5 text-xs font-semibold text-primary-foreground">{t.htNewPhoto}</span>}
                 </div>
                 <div className="flex flex-wrap items-center gap-1 p-2">
                   <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 px-2 text-sm font-semibold">
-                    <input type="radio" name="ht-cover" checked={isCover} onChange={() => setCoverKey(p.key)} className="h-4 w-4 accent-[var(--accent)]" />
+                    <input type="radio" name="ht-cover" checked={isCover} onChange={() => set({ coverKey: p.key })} className="h-4 w-4 accent-[var(--accent)]" />
                     {isCover ? t.htCover : t.htMakeCover}
                   </label>
                   <span className="ms-auto flex gap-1">
@@ -426,9 +457,21 @@ function HotelForm({ hotel, all, onDone }: { hotel: SiteHotel | null; all: SiteH
         </ul>
       </section>
 
-      <div className="sticky bottom-20 z-10 flex flex-wrap gap-2 rounded-lg border border-border bg-card/95 p-3 shadow-lg backdrop-blur md:bottom-4">
-        <Button type="submit" variant="navy" disabled={saving || !!preparing}><Save /> {saving ? t.htSaving : t.htSave}</Button>
-        <Button type="button" variant="outline" disabled={saving} onClick={leave}>{t.htCancel}</Button>
+      <div className="sticky bottom-20 z-10 rounded-lg border border-border bg-card/95 p-3 shadow-lg backdrop-blur md:bottom-4">
+        {askLeave ? (
+          <div role="alertdialog" aria-labelledby="ht-leave-title" aria-describedby="ht-leave-body" className="flex flex-wrap items-center gap-2"
+            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); stay(); } }}>
+            <p className="me-auto min-w-0 text-sm"><b id="ht-leave-title" className="block text-base">{t.unsavedLeaveTitle}</b><span id="ht-leave-body">{leaveBody}</span></p>
+            <Button ref={keepEditingRef} type="button" variant="navy" onClick={stay}>{t.unsavedKeepEditing}</Button>
+            <Button type="button" variant="destructive" onClick={() => finish(false)}>{t.unsavedLeave}</Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="navy" disabled={saving || !!preparing}><Save /> {saving ? t.htSaving : t.htSave}</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={leave}>{t.htCancel}</Button>
+            {dirty && <span className="text-sm text-muted-foreground">{t.unsaved}</span>}
+          </div>
+        )}
       </div>
     </form>
   );

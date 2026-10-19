@@ -1042,7 +1042,16 @@ const en = {
   htSaveError: "Not saved: {msg}",
   htPhotoCleanup: "Saved, but some old photo files could not be removed: {msg}",
   htFixErrors: "Please fix the highlighted fields.",
-  htUnsaved: "You have unsaved changes. Leave without saving?",
+  htThisHotel: "this new hotel",
+  htDraftKept: "Your unsaved changes to this hotel were kept. Save the hotel, or cancel when you're ready.",
+  // Unsaved changes: leaving a form or signing out (I19). Shown in the page, never as a browser pop-up.
+  unsavedLeaveTitle: "Leave without saving?",
+  unsavedLeaveHotel: "Your changes to {name} will be lost.",
+  unsavedLeaveHotelPhotos: "Your changes to {name}, including {n} new photo(s), will be lost.",
+  unsavedKeepEditing: "Keep editing",
+  unsavedLeave: "Leave without saving",
+  unsavedSignOutBody: "You have unsaved changes. If you sign out now, they will be lost.",
+  unsavedSignOut: "Sign out without saving",
 };
 
 export type AdminDict = typeof en;
@@ -2071,7 +2080,15 @@ const ur: AdminDict = {
   htSaveError: "محفوظ نہیں ہوا: {msg}",
   htPhotoCleanup: "محفوظ ہو گیا، لیکن کچھ پرانی تصاویر کی فائلیں نہیں ہٹ سکیں: {msg}",
   htFixErrors: "براہِ کرم نشان زدہ خانے درست کریں۔",
-  htUnsaved: "آپ کی تبدیلیاں محفوظ نہیں ہوئیں۔ محفوظ کیے بغیر واپس جائیں؟",
+  htThisHotel: "اس نئے ہوٹل",
+  htDraftKept: "اس ہوٹل میں آپ کی غیر محفوظ تبدیلیاں رکھ لی گئی ہیں۔ تیار ہوں تو ہوٹل محفوظ کریں یا منسوخ کریں۔",
+  unsavedLeaveTitle: "محفوظ کیے بغیر چھوڑ دیں؟",
+  unsavedLeaveHotel: "{name} میں کی گئی تبدیلیاں ضائع ہو جائیں گی۔",
+  unsavedLeaveHotelPhotos: "{name} میں کی گئی تبدیلیاں، {n} نئی تصویروں سمیت، ضائع ہو جائیں گی۔",
+  unsavedKeepEditing: "ترمیم جاری رکھیں",
+  unsavedLeave: "محفوظ کیے بغیر چھوڑ دیں",
+  unsavedSignOutBody: "آپ کی کچھ تبدیلیاں ابھی محفوظ نہیں ہوئیں۔ ابھی سائن آؤٹ کرنے پر وہ ضائع ہو جائیں گی۔",
+  unsavedSignOut: "محفوظ کیے بغیر سائن آؤٹ کریں",
 };
 
 export type AdminLang = "en" | "ur";
