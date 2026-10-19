@@ -225,3 +225,302 @@ test("deleting a hotel still asks first and removes it", async ({ page }) => {
   await expect(page.getByText("QILA AJYAD deleted.")).toBeVisible();
   expect(be.db.site_hotels!.some((h) => h.id === "sh2")).toBe(false);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// I16: safe deletion and photo-file clean-up. The record goes first and must be confirmed; files are removed only
+// afterwards, only inside the hotel's own folder, and anything storage didn't actually remove is reported and can
+// be retried.
+// ---------------------------------------------------------------------------------------------------------------
+const files = (be: FakeBackend) => be.db["storage:gallery"]!.map((f) => String(f.name));
+
+/** Gives KISWA TOWER (sh1) a second photo, so partial removals can be seen. */
+function twoPhotos(be: FakeBackend) {
+  const h = hotel(be, "sh1");
+  h.images = [
+    ...(h.images as Array<{ path: string; url: string }>),
+    {
+      path: "hotels/sh1/lobby.jpg",
+      url: "https://e2e-fake-supabase.invalid/storage/v1/object/public/gallery/hotels/sh1/lobby.jpg",
+    },
+  ];
+  be.db["storage:gallery"]!.push({ name: "hotels/sh1/lobby.jpg" });
+}
+
+async function deleteKiswa(page: Page) {
+  await page.getByRole("button", { name: "Delete: KISWA TOWER" }).click();
+  await page.getByRole("button", { name: "Yes, delete hotel" }).click();
+}
+
+test("deleting a hotel removes the record first, then only its own photo files", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  be.db["storage:gallery"]!.push(
+    { name: "hotels/page/hero-al-kiswah-towers.jpg" },
+    { name: "hotels/sh2/other.jpg" },
+  );
+  const order: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "DELETE" && /site_hotels|storage\/v1\/object\/gallery/.test(r.url()))
+      order.push(r.url().includes("site_hotels") ? "record" : "files");
+  });
+  await openHotels(page, be);
+  await deleteKiswa(page);
+  await expect(page.getByText("KISWA TOWER deleted.")).toBeVisible();
+  expect(order).toEqual(["record", "files"]);
+  expect(be.db.site_hotels!.some((h) => h.id === "sh1")).toBe(false);
+  expect(files(be)).not.toContain("hotels/sh1/front.jpg");
+  // Nothing outside the hotel's own folder is touched.
+  expect(files(be)).toEqual(
+    expect.arrayContaining([
+      "keep.jpg",
+      "old-shared.jpg",
+      "hotels/page/hero-al-kiswah-towers.jpg",
+      "hotels/sh2/other.jpg",
+    ]),
+  );
+  await expect(page.getByRole("region", { name: "Photo files still to remove" })).toHaveCount(0);
+});
+
+test("if the database refuses the delete, the hotel and its photos stay and a clear error is shown", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  await openHotels(page, be);
+  await page.route("**/rest/v1/site_hotels?*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ message: "Database unavailable" }),
+        })
+      : route.fallback(),
+  );
+  await deleteKiswa(page);
+  await expect(
+    page.getByText("KISWA TOWER was not deleted: Database unavailable. Nothing was changed."),
+  ).toBeVisible();
+  expect(hotel(be, "sh1").images).toHaveLength(1);
+  expect(files(be)).toContain("hotels/sh1/front.jpg");
+  await expect(page.getByRole("button", { name: "Edit: KISWA TOWER" })).toBeVisible();
+});
+
+test("a delete that removes no row (already gone, or not allowed) changes nothing", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  await openHotels(page, be);
+  await page.route("**/rest/v1/site_hotels?*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 200, contentType: "application/json", body: "[]" })
+      : route.fallback(),
+  );
+  await deleteKiswa(page);
+  await expect(
+    page.getByText(/KISWA TOWER was not deleted\. It may already have been removed/),
+  ).toBeVisible();
+  expect(files(be)).toContain("hotels/sh1/front.jpg");
+  expect(hotel(be, "sh1").images).toHaveLength(1);
+});
+
+test("if storage fails after the delete, the hotel stays deleted, the files are reported and Try again removes them", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  twoPhotos(be);
+  await openHotels(page, be);
+  let storageDown = true;
+  await page.route("**/storage/v1/object/gallery", (route) =>
+    storageDown && route.request().method() === "DELETE"
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ message: "Storage unavailable" }),
+        })
+      : route.fallback(),
+  );
+  await deleteKiswa(page);
+  await expect(
+    page.getByText("KISWA TOWER deleted, but 2 photo file(s) could not be removed."),
+  ).toBeVisible();
+  expect(be.db.site_hotels!.some((h) => h.id === "sh1")).toBe(false);
+  const left = page.getByRole("region", { name: "Photo files still to remove" });
+  await expect(left).toContainText("KISWA TOWER: 2 file(s)");
+  expect(files(be)).toEqual(
+    expect.arrayContaining(["hotels/sh1/front.jpg", "hotels/sh1/lobby.jpg"]),
+  );
+
+  // Still failing: nothing is lost and the list stays.
+  await left.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText(/2 photo file\(s\) still could not be removed/)).toBeVisible();
+  await expect(left).toContainText("KISWA TOWER: 2 file(s)");
+
+  storageDown = false;
+  await left.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Leftover photo files removed.")).toBeVisible();
+  await expect(left).toHaveCount(0);
+  expect(files(be)).not.toContain("hotels/sh1/front.jpg");
+  expect(files(be)).not.toContain("hotels/sh1/lobby.jpg");
+});
+
+test("a partial removal reports exactly the files left; the list survives switching sections", async ({
+  page,
+}) => {
+  const be = new FakeBackend({ keepFiles: new Set(["hotels/sh1/lobby.jpg"]) });
+  twoPhotos(be);
+  await openHotels(page, be);
+  await deleteKiswa(page);
+  await expect(
+    page.getByText("KISWA TOWER deleted, but 1 photo file(s) could not be removed."),
+  ).toBeVisible();
+  expect(files(be)).not.toContain("hotels/sh1/front.jpg");
+  expect(files(be)).toContain("hotels/sh1/lobby.jpg");
+
+  await page.getByRole("button", { name: "Overview", exact: true }).first().click();
+  await page.getByRole("button", { name: "Hotels", exact: true }).first().click();
+  const left = page.getByRole("region", { name: "Photo files still to remove" });
+  await expect(left).toContainText("KISWA TOWER: 1 file(s)");
+  be.opts.keepFiles!.clear();
+  await left.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Leftover photo files removed.")).toBeVisible();
+  expect(files(be)).not.toContain("hotels/sh1/lobby.jpg");
+});
+
+test("a hotel record pointing at files outside its own folder never gets those files deleted", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  const h = hotel(be, "sh1");
+  h.images = [
+    ...(h.images as Array<{ path: string; url: string }>),
+    { path: "hotels/page/hero-al-kiswah-towers.jpg", url: "x" },
+    { path: "keep.jpg", url: "x" },
+    { path: "hotels/sh2/other.jpg", url: "x" },
+  ];
+  be.db["storage:gallery"]!.push(
+    { name: "hotels/page/hero-al-kiswah-towers.jpg" },
+    { name: "hotels/sh2/other.jpg" },
+  );
+  await openHotels(page, be);
+  await deleteKiswa(page);
+  await expect(page.getByText("KISWA TOWER deleted.")).toBeVisible();
+  expect(files(be)).not.toContain("hotels/sh1/front.jpg");
+  expect(files(be)).toEqual(
+    expect.arrayContaining([
+      "keep.jpg",
+      "hotels/page/hero-al-kiswah-towers.jpg",
+      "hotels/sh2/other.jpg",
+    ]),
+  );
+});
+
+test("replacing a photo: the old file goes only after the save, and a failed removal is reported and retried", async ({
+  page,
+}) => {
+  const be = new FakeBackend({ keepFiles: new Set(["hotels/sh1/front.jpg"]) });
+  await openHotels(page, be);
+  await editKiswa(page);
+  await page.getByRole("button", { name: "Remove 1" }).click();
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([
+      { name: "New.png", mimeType: "image/png", buffer: Buffer.from(await pngBytes(page)) },
+    ]);
+  await page.getByRole("button", { name: "Save hotel" }).click();
+  await expect(
+    page.getByText("KISWA TOWER saved, but 1 old photo file(s) could not be removed."),
+  ).toBeVisible();
+  const images = hotel(be, "sh1").images as Array<{ path: string }>;
+  expect(images).toHaveLength(1);
+  expect(images[0]!.path).toMatch(/^hotels\/sh1\/\d+-new\.(png|jpg)$/);
+  expect(files(be)).toContain(images[0]!.path);
+  const left = page.getByRole("region", { name: "Photo files still to remove" });
+  await expect(left).toContainText("KISWA TOWER: 1 file(s)");
+  be.opts.keepFiles!.clear();
+  await left.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Leftover photo files removed.")).toBeVisible();
+  expect(files(be)).not.toContain("hotels/sh1/front.jpg");
+  expect(files(be)).toContain(images[0]!.path);
+});
+
+test("Try again never removes a file the hotel uses again by then", async ({ page }) => {
+  const be = new FakeBackend({ keepFiles: new Set(["hotels/sh1/front.jpg"]) });
+  await openHotels(page, be);
+  await editKiswa(page);
+  await page.getByRole("button", { name: "Remove 1" }).click();
+  await page.getByRole("button", { name: "Save hotel" }).click();
+  await expect(page.getByText(/1 old photo file\(s\) could not be removed/)).toBeVisible();
+  // Meanwhile the photo is put back on the hotel (e.g. from another device).
+  hotel(be, "sh1").images = [{ path: "hotels/sh1/front.jpg", url: "x" }];
+  be.opts.keepFiles!.clear();
+  await page
+    .getByRole("region", { name: "Photo files still to remove" })
+    .getByRole("button", { name: "Try again" })
+    .click();
+  await expect(page.getByText("Leftover photo files removed.")).toBeVisible();
+  expect(files(be)).toContain("hotels/sh1/front.jpg");
+});
+
+test("a failed save removes the photos it had just uploaded; any it can't are reported", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  await openHotels(page, be);
+  await editKiswa(page);
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([
+      { name: "Extra.png", mimeType: "image/png", buffer: Buffer.from(await pngBytes(page)) },
+    ]);
+  const before = files(be);
+  await page.route("**/rest/v1/site_hotels?*", (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ message: "Database unavailable" }),
+        })
+      : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Save hotel" }).click();
+  await expect(page.getByText("Not saved: Database unavailable")).toBeVisible();
+  await expect.poll(() => files(be).sort()).toEqual(before.sort());
+  expect(hotel(be, "sh1").images).toHaveLength(1);
+  // The form keeps the edit, so it can be saved again.
+  await expect(page.getByText("Not saved yet")).toBeVisible();
+
+  // Now storage also refuses to remove the fresh upload: it is reported for clean-up.
+  be.opts.keepFiles = new Set();
+  await page.route("**/storage/v1/object/gallery/hotels/sh1/*", async (route) => {
+    await route.fallback();
+    const name = decodeURIComponent(
+      new URL(route.request().url()).pathname.split("/object/gallery/")[1]!,
+    );
+    be.opts.keepFiles!.add(name);
+  });
+  await page.getByRole("button", { name: "Save hotel" }).click();
+  await expect(
+    page.getByText("1 photo file(s) uploaded before the failed save could not be removed."),
+  ).toBeVisible();
+});
+
+test("saving a hotel that was deleted elsewhere is refused, and its fresh uploads are removed", async ({
+  page,
+}) => {
+  const be = new FakeBackend();
+  await openHotels(page, be);
+  await editKiswa(page);
+  await page
+    .locator('input[type="file"][multiple]')
+    .setInputFiles([
+      { name: "Extra.png", mimeType: "image/png", buffer: Buffer.from(await pngBytes(page)) },
+    ]);
+  be.db.site_hotels = be.db.site_hotels!.filter((h) => h.id !== "sh1");
+  const before = files(be);
+  await page.getByRole("button", { name: "Save hotel" }).click();
+  await expect(
+    page.getByText("Not saved: this hotel no longer exists. It may have been deleted elsewhere."),
+  ).toBeVisible();
+  expect(be.db.site_hotels!.some((h) => h.id === "sh1")).toBe(false);
+  await expect.poll(() => files(be).sort()).toEqual(before.sort());
+});

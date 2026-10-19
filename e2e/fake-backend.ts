@@ -22,6 +22,11 @@ export type Options = {
   fail?: Set<string>;
   /** Pretend the 2026-10-12 migrations are not applied (record_invoice_payment / undo_quote_approval missing). */
   oldDatabase?: boolean;
+  /**
+   * Storage files a removal silently leaves in place (answers OK, but doesn't list them as removed) – like real
+   * storage does when a file can't be removed, e.g. without permission. Tests can change it at any time.
+   */
+  keepFiles?: Set<string>;
 };
 
 let counter = 0;
@@ -795,11 +800,15 @@ export class FakeBackend {
       if (this.opts.fail?.has(key)) return json(500, { message: "Storage unavailable" });
       this.db[key] ??= [];
       if (method === "DELETE") {
+        // Like real storage: answers with the files it actually removed (missing or kept files are left out).
         const { prefixes } = JSON.parse(req.postData() || "{}") as { prefixes: string[] };
-        this.db[key] = this.db[key]!.filter((f) => !prefixes.includes(String(f.name)));
+        const removable = (n: string) =>
+          !this.opts.keepFiles?.has(n) && this.db[key]!.some((f) => String(f.name) === n);
+        const removed = prefixes.filter(removable);
+        this.db[key] = this.db[key]!.filter((f) => !removed.includes(String(f.name)));
         return json(
           200,
-          prefixes.map((name) => ({ name })),
+          removed.map((name) => ({ name })),
         );
       }
       if (method === "POST" || method === "PUT") {

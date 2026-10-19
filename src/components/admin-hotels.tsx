@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Bus, ExternalLink, Hotel, ImagePlus, Pencil, Plus, RefreshCw, Replace, Save, Star, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,14 +11,126 @@ import {
 } from "@/lib/hotels";
 import { HOTEL_DRAFT_KEY, initialHotelDraft, isHotelDraftDirty, newPhotoCount, type DraftPhoto, type HotelDraft } from "@/lib/hotel-draft";
 import { DraftStore } from "@/components/admin-drafts";
+import { evaluateRemoval, splitOwned, stillUnused, type RemovalOutcome } from "@/lib/hotel-files";
 
 const cityName = (t: AdminDict, c: HotelCity) => (c === "makkah" ? t.htMakkah : t.htMadina);
 
-/** Remove stored photo files. Returns an error message, or null when everything went. */
-async function removeFiles(paths: string[]): Promise<string | null> {
-  if (!paths.length) return null;
-  const { error } = await getSupabase().storage.from(GALLERY_BUCKET).remove(paths);
-  return error ? error.message : null;
+/**
+ * Remove photo files of one hotel (I16). Only files directly inside hotels/<hotelId>/ are ever sent to storage;
+ * anything else in the list (the Hotels page photo, Gallery pictures, another hotel's files) is left alone. The
+ * result is judged by what storage says it actually removed, not by the absence of an error.
+ */
+async function removeHotelFiles(hotelId: string, paths: string[]): Promise<RemovalOutcome> {
+  const { owned } = splitOwned(hotelId, paths);
+  if (!owned.length) return { removed: [], remaining: [], error: null };
+  try {
+    const { data, error } = await getSupabase().storage.from(GALLERY_BUCKET).remove(owned);
+    return evaluateRemoval(owned, data, error ? error.message : null);
+  } catch (err) {
+    return evaluateRemoval(owned, null, err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** The hotel as stored now (only its photos), null when it no longer exists, or the error when that can't be told. */
+async function currentHotelImages(hotelId: string): Promise<{ row: { images?: unknown } | null; error: string | null }> {
+  try {
+    const { data, error } = await getSupabase().from("site_hotels").select("id, images").eq("id", hotelId);
+    if (error) return { row: null, error: error.message };
+    return { row: (data?.[0] as { images?: unknown } | undefined) ?? null, error: null };
+  } catch (err) {
+    return { row: null, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Removes only the files the hotel's current record does not use. If that can't be checked, nothing is removed. */
+async function removeUnusedHotelFiles(hotelId: string, paths: string[]): Promise<RemovalOutcome> {
+  const { owned } = splitOwned(hotelId, paths);
+  if (!owned.length) return { removed: [], remaining: [], error: null };
+  const now = await currentHotelImages(hotelId);
+  if (now.error) return { removed: [], remaining: owned, error: now.error };
+  const unused = stillUnused(owned, now.row);
+  const out = await removeHotelFiles(hotelId, unused);
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Photo files still to remove (kept while the admin is open)          */
+/* ------------------------------------------------------------------ */
+type LeftoverReason = "deleted" | "saved" | "failed-save";
+type Leftover = { hotelId: string; hotelName: string; paths: string[]; reason: LeftoverReason };
+
+/** Kept in memory for this admin visit (it survives switching sections, not a page reload). */
+const leftovers = (() => {
+  let list: Leftover[] = [];
+  const subs = new Set<() => void>();
+  const emit = () => subs.forEach((f) => f());
+  return {
+    get: () => list,
+    subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
+    add(e: Leftover) {
+      const { owned } = splitOwned(e.hotelId, e.paths);
+      if (!owned.length) return;
+      const same = list.find((x) => x.hotelId === e.hotelId);
+      list = same
+        ? list.map((x) => (x === same ? { ...x, hotelName: e.hotelName, paths: [...new Set([...x.paths, ...owned])] } : x))
+        : [...list, { ...e, paths: owned }];
+      emit();
+    },
+    /** Replaces one hotel's remaining files (an empty list drops the entry). */
+    set(hotelId: string, paths: string[]) {
+      list = list.flatMap((x) => (x.hotelId !== hotelId ? [x] : paths.length ? [{ ...x, paths }] : []));
+      emit();
+    },
+  };
+})();
+
+function useLeftovers() {
+  return useSyncExternalStore(leftovers.subscribe, leftovers.get, leftovers.get);
+}
+
+function LeftoverFiles() {
+  const { t } = useAdminI18n();
+  const list = useLeftovers();
+  const [busy, setBusy] = useState(false);
+  if (!list.length) return null;
+  async function retry() {
+    setBusy(true);
+    let left = 0;
+    let checkError: string | null = null;
+    for (const e of leftovers.get()) {
+      const out = await removeUnusedHotelFiles(e.hotelId, e.paths);
+      if (out.error && out.removed.length === 0 && out.remaining.length === e.paths.length && !checkError) checkError = out.error;
+      // Keep only what is still there; files the hotel uses again are dropped from the list, never removed.
+      const still = e.paths.filter((p) => out.remaining.includes(p));
+      leftovers.set(e.hotelId, still);
+      left += still.length;
+    }
+    setBusy(false);
+    if (left === 0) toast.success(t.htCleanupDone);
+    else toast.error(fill(t.htCleanupStill, { n: left }) + (checkError ? ` (${checkError})` : ""));
+  }
+  return (
+    <section aria-label={t.htCleanupTitle} className="rounded-lg border border-amber-500/50 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+      <h2 className="font-semibold">{t.htCleanupTitle}</h2>
+      <p className="mt-1">{t.htCleanupNote}</p>
+      <ul className="mt-2 space-y-1">
+        {list.map((e) => (
+          <li key={e.hotelId}>
+            <details>
+              <summary className="cursor-pointer">
+                {/* Only the hotel name is kept left-to-right, so the Urdu sentence around it reads correctly. */}
+                {fill(t.htCleanupItem, { n: e.paths.length }).split("{name}").flatMap((part, i) => (i ? [<bdi key={i} dir="ltr">{e.hotelName}</bdi>, part] : [part]))}
+              </summary>
+              <ul className="ms-5 mt-1 list-disc break-all font-mono text-xs" dir="ltr">
+                {e.paths.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+            </details>
+          </li>
+        ))}
+      </ul>
+      <Button className="mt-3" variant="outline" size="sm" disabled={busy} onClick={() => void retry()}><RefreshCw /> {t.htRetry}</Button>
+    </section>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -48,16 +160,28 @@ export function HotelsTab() {
 
   async function remove(h: SiteHotel) {
     setBusy(true);
-    // Photos first, so a deleted hotel never leaves files behind.
-    const fileError = await removeFiles(h.images.map((i) => i.path));
-    if (fileError) { toast.error(fill(t.htSaveError, { msg: fileError })); setBusy(false); return; }
-    const { error } = await getSupabase().from("site_hotels").delete().eq("id", h.id);
-    if (error) {
-      // Keep the record honest: its photos are gone.
-      await getSupabase().from("site_hotels").update({ images: [], cover: null }).eq("id", h.id);
-      toast.error(fill(t.htSaveError, { msg: error.message }));
+    // The record goes first, and only a confirmed deletion of exactly this row lets any photo file be touched (I16).
+    let deleted = 0;
+    let failure: string | null = null;
+    try {
+      const { data, error } = await getSupabase().from("site_hotels").delete().eq("id", h.id).select("id");
+      if (error) failure = error.message;
+      else deleted = (data ?? []).filter((r) => (r as { id?: unknown }).id === h.id).length;
+    } catch (err) {
+      failure = err instanceof Error ? err.message : String(err);
+    }
+    if (failure) {
+      toast.error(fill(t.htDeleteFailed, { name: h.name, msg: failure }));
+    } else if (deleted !== 1) {
+      toast.error(fill(t.htDeleteNoRow, { name: h.name }));
     } else {
-      toast.success(fill(t.htDeleted, { name: h.name }));
+      const out = await removeHotelFiles(h.id, h.images.map((i) => i.path));
+      if (out.remaining.length) {
+        leftovers.add({ hotelId: h.id, hotelName: h.name, paths: out.remaining, reason: "deleted" });
+        toast.warning(fill(t.htDeletedFilesLeft, { name: h.name, n: out.remaining.length }));
+      } else {
+        toast.success(fill(t.htDeleted, { name: h.name }));
+      }
     }
     setBusy(false);
     setConfirming(null);
@@ -88,6 +212,7 @@ export function HotelsTab() {
           <Button variant="outline" size="sm" onClick={() => void load()}><RefreshCw /> {t.htRetry}</Button>
         </div>
       )}
+      <LeftoverFiles />
       {hotels === null && <p role="status" className="text-muted-foreground">{t.loading}</p>}
       {hotels && !loadError && hotels.length === 0 && <div className="rounded-lg border border-border bg-card p-6 text-muted-foreground shadow-sm">{t.htEmpty}</div>}
 
@@ -342,27 +467,41 @@ function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; re
       }
       if (!coverPath && images[0]) coverPath = images[0].path;
       const row = { name: name.trim(), city, category, distance_m: v.distance, shuttle, images, cover: coverPath };
-      let error;
+      let res;
       if (isNew) {
         const order = Math.max(0, ...all.filter((h) => h.city === city).map((h) => h.sort_order)) + 1;
-        ({ error } = await supabase.from("site_hotels").insert({ id, ...row, sort_order: order }));
+        res = await supabase.from("site_hotels").insert({ id, ...row, sort_order: order }).select("id");
       } else {
         // Moving to the other city puts it at the end of that list.
         const extra = hotel && hotel.city !== city ? { sort_order: Math.max(0, ...all.filter((h) => h.city === city).map((h) => h.sort_order)) + 1 } : {};
-        ({ error } = await supabase.from("site_hotels").update({ ...row, ...extra }).eq("id", id));
+        res = await supabase.from("site_hotels").update({ ...row, ...extra }).eq("id", id).select("id");
       }
+      const { data, error } = res;
       if (error) throw new Error(error.code === "23505" ? fill(t.htDuplicate, { name: row.name, city: cityName(t, city) }) : error.message);
+      // Exactly this one row must have been written; none means the hotel is gone (or the change was not allowed).
+      if ((data ?? []).filter((r) => (r as { id?: unknown }).id === id).length !== 1) throw new Error(t.htSaveNoRow);
     } catch (err) {
-      await removeFiles(uploaded); // nothing half-saved is left in storage
       setSaving(false);
       toast.error(fill(t.htSaveError, { msg: err instanceof Error ? err.message : String(err) }));
+      // Remove what this save had just uploaded – but only files the hotel's current record really doesn't use.
+      if (uploaded.length) {
+        const out = await removeUnusedHotelFiles(id, uploaded);
+        if (out.remaining.length) {
+          leftovers.add({ hotelId: id, hotelName: name.trim() || hotel?.name || t.htThisHotel, paths: out.remaining, reason: "failed-save" });
+          toast.warning(fill(t.htFailedUploadsLeft, { n: out.remaining.length }));
+        }
+      }
       return;
     }
-    // Saved. Now delete the files of photos that were removed or replaced.
+    // Saved. Now remove the files of photos that were removed or replaced (never one the saved record still uses).
     const kept = new Set(images.map((i) => i.path));
-    const cleanup = await removeFiles((hotel?.images ?? []).map((i) => i.path).filter((p) => !kept.has(p)));
-    if (cleanup) toast.warning(fill(t.htPhotoCleanup, { msg: cleanup }));
+    const old = (hotel?.images ?? []).map((i) => i.path).filter((p) => !kept.has(p));
+    const out = await removeHotelFiles(id, stillUnused(old, { images }));
     toast.success(fill(t.htSaved, { name: name.trim() }));
+    if (out.remaining.length) {
+      leftovers.add({ hotelId: id, hotelName: name.trim(), paths: out.remaining, reason: "saved" });
+      toast.warning(fill(t.htSaveFilesLeft, { name: name.trim(), n: out.remaining.length }));
+    }
     setSaving(false);
     finish(true);
   }
