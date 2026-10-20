@@ -175,5 +175,10 @@ echo "# agency payment concurrency"
 psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_agrace -f "$ROOT/supabase/tests/bootstrap.sql" >/dev/null
 psql -X -q -v ON_ERROR_STOP=1 --single-transaction $CONN -d t_agrace -f "$ROOT/supabase/migrations/20261014_agency_payment_atomic.sql" >/dev/null
 "$ROOT/supabase/tests/agency_concurrency.test.sh" "$CONN -d t_agrace" || FAIL=1
+echo "# hotel saves: version check and clean-up fence under concurrency (real 20261018 migration)"
+"$PGBIN/createdb" $CONN t_fence
+psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_fence -f "$ROOT/supabase/tests/bootstrap.sql" -f "$ROOT/supabase/migrations/20261018_site_hotels.sql" \
+  -c "grant all on public.site_hotels to anon, authenticated" >/dev/null 2>&1 # as Supabase's default privileges do
+"$ROOT/supabase/tests/hotel_fence.test.sh" "$CONN -d t_fence" || FAIL=1
 PASSED=$(echo "$OUT" | grep -c 'ok - ' || true)
 [ "$FAIL" = "0" ] && echo "# all database tests passed" || { echo "# database tests FAILED"; exit 1; }

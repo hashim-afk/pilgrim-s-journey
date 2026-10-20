@@ -12,6 +12,8 @@ import {
 import { HOTEL_DRAFT_KEY, initialHotelDraft, isHotelDraftDirty, newPhotoCount, type DraftPhoto, type HotelDraft } from "@/lib/hotel-draft";
 import { DraftStore } from "@/components/admin-drafts";
 import { evaluateRemoval, splitOwned, stillUnused, type RemovalOutcome } from "@/lib/hotel-files";
+import { writeOutcomeUnknown, type WriteReply } from "@/lib/write-outcome";
+import { duplicateKind, planRetry, sameVersion, type FenceResult } from "@/lib/hotel-cleanup";
 
 const cityName = (t: AdminDict, c: HotelCity) => (c === "makkah" ? t.htMakkah : t.htMadina);
 
@@ -31,18 +33,23 @@ async function removeHotelFiles(hotelId: string, paths: string[]): Promise<Remov
   }
 }
 
-/** The hotel as stored now (only its photos), null when it no longer exists, or the error when that can't be told. */
-async function currentHotelImages(hotelId: string): Promise<{ row: { images?: unknown } | null; error: string | null }> {
+/** The hotel as stored now (its photos and version), null when it no longer exists, or the error when that can't be told. */
+async function currentHotelImages(hotelId: string): Promise<{ row: { images?: unknown; updated_at?: unknown } | null; error: string | null }> {
   try {
-    const { data, error } = await getSupabase().from("site_hotels").select("id, images").eq("id", hotelId);
+    const { data, error } = await getSupabase().from("site_hotels").select("id, images, updated_at").eq("id", hotelId);
     if (error) return { row: null, error: error.message };
-    return { row: (data?.[0] as { images?: unknown } | undefined) ?? null, error: null };
+    return { row: (data?.[0] as { images?: unknown; updated_at?: unknown } | undefined) ?? null, error: null };
   } catch (err) {
     return { row: null, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-/** Removes only the files the hotel's current record does not use. If that can't be checked, nothing is removed. */
+/**
+ * Removes only the files the hotel's current record does not use. If that can't be checked, nothing is removed.
+ * Only for files no unanswered save can still start to use: a definitely failed save's own uploads, and photos replaced
+ * by a save that just succeeded (its new version already stops every older save). Everything else goes through the
+ * fence (fenceHotel) in "Try again".
+ */
 async function removeUnusedHotelFiles(hotelId: string, paths: string[]): Promise<RemovalOutcome> {
   const { owned } = splitOwned(hotelId, paths);
   if (!owned.length) return { removed: [], remaining: [], error: null };
@@ -53,11 +60,36 @@ async function removeUnusedHotelFiles(hotelId: string, paths: string[]): Promise
   return out;
 }
 
+/**
+ * The clean-up fence (F1). Reads the hotel, then writes its own cover back to it, but only if it is still at the version
+ * just read. That write gives the hotel a new version, and every save is guarded by the version its form was opened
+ * from, so after it no save still on its way (an unanswered one) can be applied any more: the photo list it returns
+ * is final for all of them. If anything about it fails or is uncertain, the fence is not established.
+ * Proven against PostgreSQL in supabase/tests/hotel_fence.test.sh.
+ */
+async function fenceHotel(hotelId: string): Promise<FenceResult> {
+  try {
+    const read = await getSupabase().from("site_hotels").select("id, cover, updated_at").eq("id", hotelId);
+    if (read.error) return { state: "failed", reason: read.error.message };
+    const row = read.data?.[0] as { cover?: unknown; updated_at?: unknown } | undefined;
+    if (!row) return { state: "absent" };
+    if (typeof row.updated_at !== "string") return { state: "failed", reason: null };
+    const write = await getSupabase().from("site_hotels").update({ cover: (row.cover as string | null | undefined) ?? null })
+      .eq("id", hotelId).eq("updated_at", row.updated_at).select("id, images");
+    if (write.error) return { state: "failed", reason: write.error.message };
+    const fenced = (write.data ?? []).filter((r) => (r as { id?: unknown }).id === hotelId);
+    if (fenced.length !== 1) return { state: "failed", reason: null }; // changed meanwhile: try again later
+    return { state: "fenced", images: (fenced[0] as { images?: unknown }).images };
+  } catch (err) {
+    return { state: "failed", reason: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Photo files still to remove (kept while the admin is open)          */
 /* ------------------------------------------------------------------ */
-type LeftoverReason = "deleted" | "saved" | "failed-save";
-type Leftover = { hotelId: string; hotelName: string; paths: string[]; reason: LeftoverReason };
+/** `uncertainInsert`: files a NEW hotel's unanswered save uploaded; kept until that hotel is found (see planRetry). */
+type Leftover = { hotelId: string; hotelName: string; paths: string[]; uncertainInsert: string[] };
 
 /** Kept in memory for this admin visit (it survives switching sections, not a page reload). */
 const leftovers = (() => {
@@ -67,18 +99,19 @@ const leftovers = (() => {
   return {
     get: () => list,
     subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
-    add(e: Leftover) {
+    add(e: { hotelId: string; hotelName: string; paths: string[]; uncertainInsert?: boolean }) {
       const { owned } = splitOwned(e.hotelId, e.paths);
       if (!owned.length) return;
+      const pending = e.uncertainInsert ? owned : [];
       const same = list.find((x) => x.hotelId === e.hotelId);
       list = same
-        ? list.map((x) => (x === same ? { ...x, hotelName: e.hotelName, paths: [...new Set([...x.paths, ...owned])] } : x))
-        : [...list, { ...e, paths: owned }];
+        ? list.map((x) => (x === same ? { ...x, hotelName: e.hotelName, paths: [...new Set([...x.paths, ...owned])], uncertainInsert: [...new Set([...x.uncertainInsert, ...pending])] } : x))
+        : [...list, { hotelId: e.hotelId, hotelName: e.hotelName, paths: owned, uncertainInsert: pending }];
       emit();
     },
     /** Replaces one hotel's remaining files (an empty list drops the entry). */
     set(hotelId: string, paths: string[]) {
-      list = list.flatMap((x) => (x.hotelId !== hotelId ? [x] : paths.length ? [{ ...x, paths }] : []));
+      list = list.flatMap((x) => (x.hotelId !== hotelId ? [x] : paths.length ? [{ ...x, paths, uncertainInsert: x.uncertainInsert.filter((p) => paths.includes(p)) }] : []));
       emit();
     },
   };
@@ -95,19 +128,29 @@ function LeftoverFiles() {
   if (!list.length) return null;
   async function retry() {
     setBusy(true);
-    let left = 0;
-    let checkError: string | null = null;
+    let stuck = 0;
+    let waiting = 0;
+    let inUse = 0;
+    let problem: string | null = null;
     for (const e of leftovers.get()) {
-      const out = await removeUnusedHotelFiles(e.hotelId, e.paths);
-      if (out.error && out.removed.length === 0 && out.remaining.length === e.paths.length && !checkError) checkError = out.error;
-      // Keep only what is still there; files the hotel uses again are dropped from the list, never removed.
-      const still = e.paths.filter((p) => out.remaining.includes(p));
+      // Nothing is removed without the fence: it decides what no save, answered or not, can still use (F1).
+      const fence = await fenceHotel(e.hotelId);
+      const plan = planRetry(e.paths, e.uncertainInsert, fence);
+      if (fence.state === "failed" && !problem) problem = fence.reason ?? t.htCleanupChanged;
+      const out = await removeHotelFiles(e.hotelId, plan.remove);
+      if (out.error && !problem) problem = out.error;
+      // Still listed: what couldn't be fenced, what may still be used by an unanswered new hotel, what storage kept.
+      const still = [...plan.keep, ...plan.waiting, ...out.remaining];
       leftovers.set(e.hotelId, still);
-      left += still.length;
+      stuck += plan.keep.length + out.remaining.length;
+      waiting += plan.waiting.length;
+      inUse += plan.inUse.length;
     }
     setBusy(false);
-    if (left === 0) toast.success(t.htCleanupDone);
-    else toast.error(fill(t.htCleanupStill, { n: left }) + (checkError ? ` (${checkError})` : ""));
+    if (waiting > 0) toast.warning(fill(t.htCleanupWaitInsert, { n: waiting }), { duration: 15000 });
+    if (stuck > 0) toast.error(fill(t.htCleanupStill, { n: stuck }) + (problem ? ` (${problem})` : ""));
+    else if (waiting === 0 && inUse > 0) toast.success(fill(t.htCleanupInUse, { n: inUse }));
+    else if (waiting === 0) toast.success(t.htCleanupDone);
   }
   return (
     <section aria-label={t.htCleanupTitle} className="rounded-lg border border-amber-500/50 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
@@ -142,11 +185,11 @@ export function HotelsTab() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const drafts = useContext(DraftStore);
   // An unfinished add / edit kept from an earlier visit opens again straight away (I19).
-  const [editing, setEditing] = useState<{ draft: HotelDraft; restored: boolean } | null>(() => {
+  const [editing, setEditing] = useState<{ draft: HotelDraft; restored: boolean; n: number } | null>(() => {
     const kept = drafts.get(HOTEL_DRAFT_KEY) as HotelDraft | undefined;
-    return kept ? { draft: kept, restored: true } : null;
+    return kept ? { draft: kept, restored: true, n: 0 } : null;
   });
-  const open = (hotel: SiteHotel | null) => setEditing({ draft: newHotelDraft(hotel), restored: false });
+  const open = (hotel: SiteHotel | null) => setEditing({ draft: newHotelDraft(hotel), restored: false, n: Date.now() });
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -161,23 +204,45 @@ export function HotelsTab() {
   async function remove(h: SiteHotel) {
     setBusy(true);
     // The record goes first, and only a confirmed deletion of exactly this row lets any photo file be touched (I16).
+    // Three outcomes: confirmed (exactly this row deleted, or gone when re-checked), definitely failed (the database
+    // answered with an error, or deleted no row: nothing changed), or unknown (no answer from the database).
+    let reply: (WriteReply & { error: { message: string; code?: string | null } | null }) | null = null;
     let deleted = 0;
-    let failure: string | null = null;
+    let deletedPaths: string[] = [];
     try {
-      const { data, error } = await getSupabase().from("site_hotels").delete().eq("id", h.id).select("id");
-      if (error) failure = error.message;
-      else deleted = (data ?? []).filter((r) => (r as { id?: unknown }).id === h.id).length;
-    } catch (err) {
-      failure = err instanceof Error ? err.message : String(err);
+      const res = await getSupabase().from("site_hotels").delete().eq("id", h.id).select("id, images");
+      reply = res;
+      if (!res.error) {
+        const rows = (res.data ?? []).filter((r) => (r as { id?: unknown }).id === h.id);
+        deleted = rows.length;
+        // F5: the photo list of the record actually deleted (as returned by the delete), if it is a proper list.
+        const images = rows.length === 1 ? (rows[0] as { images?: unknown }).images : undefined;
+        if (Array.isArray(images)) deletedPaths = images.flatMap((i) => (i && typeof i === "object" && typeof (i as { path?: unknown }).path === "string" ? [(i as { path: string }).path] : []));
+      }
+    } catch {
+      reply = null; // no answer at all
     }
-    if (failure) {
-      toast.error(fill(t.htDeleteFailed, { name: h.name, msg: failure }));
-    } else if (deleted !== 1) {
+    let gone = !!reply && !reply.error && deleted === 1;
+    let unknown = false;
+    if (!reply || reply.error) {
+      if (writeOutcomeUnknown(reply)) {
+        // The delete may or may not have happened. Only a successful re-check that finds no record settles it.
+        const now = await currentHotelImages(h.id);
+        if (!now.error && now.row === null) gone = true;
+        else unknown = true;
+      }
+    }
+    if (unknown) {
+      toast.warning(fill(t.htDeleteUnknown, { name: h.name }), { duration: 15000 });
+    } else if (!gone && reply?.error) {
+      toast.error(fill(t.htDeleteFailed, { name: h.name, msg: reply.error.message }));
+    } else if (!gone) {
       toast.error(fill(t.htDeleteNoRow, { name: h.name }));
     } else {
-      const out = await removeHotelFiles(h.id, h.images.map((i) => i.path));
+      // The deleted record's own photo list, plus the one shown in the list (both only inside this hotel's folder).
+      const out = await removeHotelFiles(h.id, [...new Set([...deletedPaths, ...h.images.map((i) => i.path)])]);
       if (out.remaining.length) {
-        leftovers.add({ hotelId: h.id, hotelName: h.name, paths: out.remaining, reason: "deleted" });
+        leftovers.add({ hotelId: h.id, hotelName: h.name, paths: out.remaining });
         toast.warning(fill(t.htDeletedFilesLeft, { name: h.name, n: out.remaining.length }));
       } else {
         toast.success(fill(t.htDeleted, { name: h.name }));
@@ -188,8 +253,30 @@ export function HotelsTab() {
     await load();
   }
 
+  /**
+   * After a save conflict or an unknown save outcome: drop the form's draft and open the hotel as it is stored now.
+   * "error": it couldn't be loaded (the form stays). "missing": a new hotel that was never saved (the form stays, so
+   * nothing typed is lost). "opened": the latest version is open, or the hotel no longer exists and the form closed.
+   */
+  async function openLatest(hotelId: string, isNew: boolean): Promise<"opened" | "missing" | "error"> {
+    const { data, error } = await getSupabase().from("site_hotels").select(HOTEL_COLUMNS).eq("id", hotelId);
+    if (error) { toast.error(fill(t.htLoadError, { msg: error.message })); return "error"; }
+    const row = data?.[0] as Record<string, unknown> | undefined;
+    if (!row && isNew) return "missing";
+    drafts.delete(HOTEL_DRAFT_KEY);
+    if (!row) {
+      toast.error(fill(t.htSaveError, { msg: t.htSaveNoRow }));
+      setEditing(null);
+    } else {
+      setEditing({ draft: newHotelDraft(normaliseHotel(row)), restored: false, n: Date.now() });
+    }
+    await load();
+    return "opened";
+  }
+
   if (editing) {
-    return <HotelForm initial={editing.draft} restored={editing.restored} all={hotels ?? []}
+    return <HotelForm key={editing.n} initial={editing.draft} restored={editing.restored} all={hotels ?? []}
+      onLatest={openLatest}
       onDone={async (saved) => { setEditing(null); if (saved) await load(); window.scrollTo({ top: 0 }); }} />;
   }
 
@@ -335,7 +422,7 @@ const newHotelDraft = (hotel: SiteHotel | null) => initialHotelDraft(hotel, () =
  * DraftStore, so switching to another section and back shows it again, and the browser warns before the page is
  * closed or reloaded (I19). Back and Cancel ask in the page before throwing changes away.
  */
-function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; restored: boolean; all: SiteHotel[]; onDone: (saved: boolean) => void | Promise<void> }) {
+function HotelForm({ initial, restored, all, onDone, onLatest }: { initial: HotelDraft; restored: boolean; all: SiteHotel[]; onDone: (saved: boolean) => void | Promise<void>; onLatest: (hotelId: string, isNew: boolean) => Promise<"opened" | "missing" | "error"> }) {
   const { t } = useAdminI18n();
   const drafts = useContext(DraftStore);
   const [d, setD] = useState<HotelDraft>(initial);
@@ -346,6 +433,8 @@ function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; re
   const [photoErrors, setPhotoErrors] = useState<string[]>([]);
   const [preparing, setPreparing] = useState<{ i: number; n: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Saving is blocked after a conflict (someone else saved first) or when it's unknown whether the last save went through. */
+  const [blocked, setBlocked] = useState<"conflict" | "stale" | "unknown" | "exists" | null>(null);
   const [askLeave, setAskLeave] = useState(false);
   const replaceInput = useRef<HTMLInputElement | null>(null);
   const replacing = useRef<string | null>(null);
@@ -387,6 +476,16 @@ function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; re
   function stay() {
     setAskLeave(false);
     requestAnimationFrame(() => askedFrom.current?.focus());
+  }
+
+  /** "Load the latest version": this form's draft is replaced by the hotel as it is stored now. */
+  async function latest() {
+    const r = await onLatest(id, isNew);
+    if (r === "missing") {
+      // A new hotel whose save turned out not to have gone through: keep everything typed so it can be saved again.
+      setBlocked(null);
+      toast.info(fill(t.htNotSavedRetry, { name: name.trim() || t.htThisHotel }));
+    }
   }
 
   /** Check, shrink and keep picked files; nothing is uploaded until Save. */
@@ -446,9 +545,15 @@ function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; re
     ev.preventDefault();
     const v = validate();
     if (!v.ok || !city) { toast.error(t.htFixErrors); return; }
+    if (blocked) return;
     setSaving(true);
     const supabase = getSupabase();
     const uploaded: string[] = [];
+    /** How the save failed: "failed" = definitely not saved; "conflict" = a newer version exists; "unknown" = no answer. */
+    // "stale" = no row matched this form's version and it couldn't be checked whether the hotel was changed or deleted.
+    // "refused" = the database changed no row although the hotel is still at this form's version (e.g. no permission).
+    // "exists" = a new hotel's id is already taken: an earlier attempt of this same save arrived after all.
+    let failure: "failed" | "conflict" | "stale" | "unknown" | "refused" | "exists" = "failed";
     const images: HotelImage[] = [];
     let coverPath: string | null = null;
     try {
@@ -468,38 +573,77 @@ function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; re
       if (!coverPath && images[0]) coverPath = images[0].path;
       const row = { name: name.trim(), city, category, distance_m: v.distance, shuttle, images, cover: coverPath };
       let res;
+      failure = "unknown"; // from here until an answer arrives, the database may have applied the write
       if (isNew) {
         const order = Math.max(0, ...all.filter((h) => h.city === city).map((h) => h.sort_order)) + 1;
         res = await supabase.from("site_hotels").insert({ id, ...row, sort_order: order }).select("id");
       } else {
         // Moving to the other city puts it at the end of that list.
         const extra = hotel && hotel.city !== city ? { sort_order: Math.max(0, ...all.filter((h) => h.city === city).map((h) => h.sort_order)) + 1 } : {};
-        res = await supabase.from("site_hotels").update({ ...row, ...extra }).eq("id", id).select("id");
+        // Only the version this form was opened from may be overwritten: updated_at changes on every save (database
+        // trigger), so if someone else saved in the meantime no row matches and nothing is written.
+        res = await supabase.from("site_hotels").update({ ...row, ...extra }).eq("id", id).eq("updated_at", hotel!.updated_at).select("id");
       }
       const { data, error } = res;
-      if (error) throw new Error(error.code === "23505" ? fill(t.htDuplicate, { name: row.name, city: cityName(t, city) }) : error.message);
-      // Exactly this one row must have been written; none means the hotel is gone (or the change was not allowed).
-      if ((data ?? []).filter((r) => (r as { id?: unknown }).id === id).length !== 1) throw new Error(t.htSaveNoRow);
+      if (error) {
+        if (writeOutcomeUnknown(res)) throw new Error(error.message);
+        failure = "failed";
+        if (error.code === "23505") {
+          const kind = duplicateKind(error);
+          if (kind === "listing") throw new Error(fill(t.htDuplicate, { name: row.name, city: cityName(t, city) }));
+          if (kind === "id") { failure = "exists"; throw new Error(error.message); }
+        }
+        throw new Error(error.message);
+      }
+      failure = "failed";
+      // Exactly this one row must have been written. None: the hotel is gone, or a newer version exists.
+      if ((data ?? []).filter((r) => (r as { id?: unknown }).id === id).length !== 1) {
+        if (!isNew) {
+          const now = await currentHotelImages(id);
+          if (now.error) { failure = "stale"; throw new Error(t.htSaveNoRow); }
+          // Still at this form's version: nobody else changed it, the database just didn't apply the change (F2).
+          if (now.row && typeof now.row.updated_at === "string" && sameVersion(now.row.updated_at, hotel!.updated_at)) { failure = "refused"; throw new Error(t.htSaveNoRow); }
+          if (now.row) { failure = "conflict"; throw new Error(t.htSaveNoRow); }
+        }
+        throw new Error(t.htSaveNoRow);
+      }
     } catch (err) {
       setSaving(false);
-      toast.error(fill(t.htSaveError, { msg: err instanceof Error ? err.message : String(err) }));
-      // Remove what this save had just uploaded – but only files the hotel's current record really doesn't use.
+      const who = hotel?.name ?? name.trim();
+      if (failure === "unknown") {
+        // The save may still have gone through and be using the new photos: don't remove them now. They're listed,
+        // and "Try again" removes only the ones the record turns out not to use.
+        setBlocked("unknown");
+        toast.warning(fill(t.htSaveUnknown, { name: who }), { duration: 15000 });
+        if (uploaded.length) leftovers.add({ hotelId: id, hotelName: who || t.htThisHotel, paths: uploaded, uncertainInsert: isNew });
+        return;
+      }
+      if (failure === "conflict" || failure === "stale" || failure === "exists") {
+        setBlocked(failure);
+        toast.error(fill({ conflict: t.htSaveConflict, stale: t.htSaveStale, exists: t.htSaveExists }[failure], { name: who }), { duration: 15000 });
+      } else if (failure === "refused") {
+        toast.error(fill(t.htSaveRefused, { name: who }), { duration: 15000 });
+      } else {
+        toast.error(fill(t.htSaveError, { msg: err instanceof Error ? err.message : String(err) }));
+      }
+      // Definitely not saved: remove what this save had just uploaded, but only files the current record doesn't use.
       if (uploaded.length) {
         const out = await removeUnusedHotelFiles(id, uploaded);
         if (out.remaining.length) {
-          leftovers.add({ hotelId: id, hotelName: name.trim() || hotel?.name || t.htThisHotel, paths: out.remaining, reason: "failed-save" });
+          leftovers.add({ hotelId: id, hotelName: name.trim() || hotel?.name || t.htThisHotel, paths: out.remaining });
           toast.warning(fill(t.htFailedUploadsLeft, { n: out.remaining.length }));
         }
       }
       return;
     }
-    // Saved. Now remove the files of photos that were removed or replaced (never one the saved record still uses).
+    // Saved. Now remove the files of photos that were removed or replaced – only after re-reading the record and
+    // only files it doesn't use; if the record can't be read, nothing is removed and the files are listed instead.
     const kept = new Set(images.map((i) => i.path));
     const old = (hotel?.images ?? []).map((i) => i.path).filter((p) => !kept.has(p));
-    const out = await removeHotelFiles(id, stillUnused(old, { images }));
+    const out = await removeUnusedHotelFiles(id, old);
     toast.success(fill(t.htSaved, { name: name.trim() }));
     if (out.remaining.length) {
-      leftovers.add({ hotelId: id, hotelName: name.trim(), paths: out.remaining, reason: "saved" });
+      leftovers.add({ hotelId: id, hotelName: name.trim(), paths: out.remaining });
       toast.warning(fill(t.htSaveFilesLeft, { name: name.trim(), n: out.remaining.length }));
     }
     setSaving(false);
@@ -517,6 +661,13 @@ function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; re
       </div>
       <h1 id="ht-form-title" className="font-display text-2xl">{isNew ? t.htNewTitle : fill(t.htEditTitle, { name: hotel.name })}</h1>
       {restored && dirty && <p role="status" className="rounded-md border border-border bg-muted p-3 text-sm">{t.htDraftKept}</p>}
+      {blocked && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <span>{fill({ conflict: t.htSaveConflict, stale: t.htSaveStale, unknown: t.htSaveUnknown, exists: t.htSaveExists }[blocked], { name: hotel?.name ?? name.trim() })}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void latest()}><RefreshCw /> {t.htLoadLatest}</Button>
+        </div>
+      )}
+      <LeftoverFiles />
 
       <section className="grid gap-4 rounded-lg border border-border bg-card p-5 shadow-sm md:grid-cols-2">
         <FormField label={t.htName} required error={errors.name} htmlFor="ht-name" className="md:col-span-2">
@@ -606,7 +757,7 @@ function HotelForm({ initial, restored, all, onDone }: { initial: HotelDraft; re
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" variant="navy" disabled={saving || !!preparing}><Save /> {saving ? t.htSaving : t.htSave}</Button>
+            <Button type="submit" variant="navy" disabled={saving || !!preparing || !!blocked}><Save /> {saving ? t.htSaving : t.htSave}</Button>
             <Button type="button" variant="outline" disabled={saving} onClick={leave}>{t.htCancel}</Button>
             {dirty && <span className="text-sm text-muted-foreground">{t.unsaved}</span>}
           </div>

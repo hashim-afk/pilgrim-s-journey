@@ -402,6 +402,9 @@ export class FakeBackend {
         return "violates check constraint (distance_m)";
       if (!Array.isArray(row.images ?? []) || ((row.images as unknown[]) ?? []).length > 12)
         return "violates check constraint (images)";
+      // The primary key: a new hotel's id must not exist yet.
+      if (!old && (this.db.site_hotels ?? []).some((h) => h.id === row.id))
+        return 'duplicate key value violates unique constraint "site_hotels_pkey"';
       const clash = (this.db.site_hotels ?? []).some(
         (h) =>
           h.id !== row.id &&
@@ -410,7 +413,8 @@ export class FakeBackend {
       );
       if (clash)
         return 'duplicate key value violates unique constraint "site_hotels_name_city_key"';
-      row.updated_at = now();
+      // Like the trigger's now(): a new stamp on every write (microseconds there; unique per write here).
+      row.updated_at = new Date(Date.now() + ++counter).toISOString();
       row.created_at = old ? old.created_at : (row.created_at ?? now());
     }
     return null;
