@@ -1,0 +1,377 @@
+import type { BrowserContext, Page, Route } from "@playwright/test";
+import { en } from "../src/i18n/en";
+import { ur } from "../src/i18n/ur";
+import { expect, test } from "./test";
+// Imported under another name: a Playwright helper, not a React hook (the hooks lint rule goes by the name).
+import { FakeBackend, ORIGIN, useFakeBackend as routeToFakeBackend } from "./fake-backend";
+
+// The public enquiry form (D8, 2026-10-21): the customer is told whether the enquiry was saved, refused or not
+// confirmed; WhatsApp is only reported as opened when a window really opened; retries never create a second record.
+// Fake backend only. A visitor, not signed in. WhatsApp itself is answered locally and never reached.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const ENQUIRIES = `${ORIGIN}/rest/v1/enquiries**`;
+
+async function visitor(
+  page: Page,
+  context: BrowserContext,
+  be: FakeBackend,
+  lang: "en" | "ur" = "en",
+) {
+  await routeToFakeBackend(page, be);
+  // The helper also signs in as an admin; the contact form is used by visitors, so drop that session again.
+  await page.addInitScript((l) => {
+    localStorage.removeItem("kh-admin-auth");
+    localStorage.setItem("kh-lang", l);
+  }, lang);
+  await context.route("https://wa.me/**", (r) => r.fulfill({ status: 200, body: "whatsapp" }));
+  await page.goto("/contact");
+  await page.waitForLoadState("networkidle");
+}
+
+async function fill(page: Page, name = "Bilal Ahmed", phone = "0300-1112223") {
+  const f = page.locator("form").first();
+  await f.locator('input[name="name"]').fill(name);
+  await f.locator('input[name="phone"]').fill(phone);
+  await f.locator('select[name="package"]').selectOption({ index: 1 });
+  await f.locator('input[name="travellers"]').fill("3");
+  await f.locator('input[name="month"]').fill("2027-01");
+  await f.locator('textarea[name="message"]').fill("Elderly parents");
+}
+
+const submit = (page: Page) => page.locator('form button[type="submit"]');
+const status = (page: Page) => page.getByTestId("enquiry-status");
+/** Every enquiry insert the browser sent, with the id it carried. */
+function recordInserts(page: Page) {
+  const ids: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().startsWith(`${ORIGIN}/rest/v1/enquiries`))
+      ids.push(String(JSON.parse(r.postData() ?? "{}").id));
+  });
+  return ids;
+}
+/** Send the form and return the WhatsApp window once it has reached wa.me. */
+async function sendAndGetWhatsApp(page: Page) {
+  const [popup] = await Promise.all([page.waitForEvent("popup"), submit(page).click()]);
+  await popup.waitForURL(/^https:\/\/wa\.me\//);
+  return popup;
+}
+async function expectFormKept(page: Page) {
+  const f = page.locator("form").first();
+  await expect(f.locator('input[name="name"]')).toHaveValue("Bilal Ahmed");
+  await expect(f.locator('input[name="phone"]')).toHaveValue("0300-1112223");
+  await expect(f.locator('input[name="month"]')).toHaveValue("2027-01");
+  await expect(f.locator('textarea[name="message"]')).toHaveValue("Elderly parents");
+}
+async function expectDirectContact(page: Page) {
+  const wa = status(page).getByRole("link", { name: en.contact.openWhatsapp });
+  await expect(wa).toHaveAttribute("href", /^https:\/\/wa\.me\/923005003232\?text=.*Bilal%20Ahmed/);
+  await expect(status(page).getByRole("link", { name: /Call 051-4853348/ })).toHaveAttribute(
+    "href",
+    "tel:0514853348",
+  );
+}
+
+test("saved: the customer is told it was received, WhatsApp opened with every field, one record", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  await fill(page, "  Bilal Ahmed  ", " 0300-1112223 ");
+  const wa = await sendAndGetWhatsApp(page);
+  const text = decodeURIComponent(wa.url());
+  for (const part of [
+    "Name: Bilal Ahmed",
+    "Phone/WhatsApp: 0300-1112223",
+    "Package: ",
+    "Travellers: 3",
+    "Preferred month: 2027-01",
+    "Message: Elderly parents",
+  ])
+    expect(text).toContain(part);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  await expect(status(page).locator('[data-whatsapp="opened"]')).toHaveText(en.contact.waOpened);
+  await expect(status(page).getByRole("alert")).toHaveCount(0);
+  await expect(status(page).getByRole("button", { name: en.contact.retry })).toHaveCount(0);
+  await expect(submit(page)).toBeEnabled();
+  expect(ids).toHaveLength(1);
+  expect(ids[0]).toMatch(UUID);
+  const rows = be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed");
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    id: ids[0],
+    phone: "0300-1112223",
+    travellers: 3,
+    preferred_month: "2027-01",
+    status: "new",
+  });
+});
+
+test("server error: not confirmed, form kept, retry and direct contact offered; retry saves once with the same id", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  let fail = true;
+  await page.route(ENQUIRIES, (r: Route) =>
+    fail && r.request().method() === "POST"
+      ? r.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ message: "internal error" }),
+        })
+      : r.fallback(),
+  );
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  const alert = status(page).getByRole("alert");
+  await expect(alert).toHaveText(en.contact.uncertain);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveCount(0);
+  await expectFormKept(page);
+  await expectDirectContact(page);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(0);
+
+  fail = false;
+  await status(page).getByRole("button", { name: en.contact.retry }).click();
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  await expect(status(page).getByRole("alert")).toHaveCount(0);
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});
+
+test("refused by the database: says it was not recorded (not 'not confirmed'), offers retry and direct contact", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await visitor(page, context, be);
+  await page.route(ENQUIRIES, (r: Route) =>
+    r.request().method() === "POST"
+      ? r.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "23514", message: "violates check constraint" }),
+        })
+      : r.fallback(),
+  );
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.failed);
+  await expect(status(page).getByRole("button", { name: en.contact.retry })).toBeVisible();
+  await expectDirectContact(page);
+  await expectFormKept(page);
+});
+
+test("network failure: not confirmed, form kept; retry saves exactly one record", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  let fail = true;
+  await page.route(ENQUIRIES, (r: Route) =>
+    fail && r.request().method() === "POST" ? r.abort("failed") : r.fallback(),
+  );
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.uncertain);
+  await expectFormKept(page);
+  fail = false;
+  await status(page).getByRole("button", { name: en.contact.retry }).click();
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  expect(new Set(ids).size).toBe(1);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});
+
+test("saved but the answer was lost: retry is recognised as already saved, no second record", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  let loseAnswer = true;
+  await page.route(ENQUIRIES, async (r: Route) => {
+    if (!loseAnswer || r.request().method() !== "POST") return r.fallback();
+    loseAnswer = false;
+    // The database saves the enquiry, then the answer never reaches the browser.
+    be.db.enquiries!.push({
+      ...JSON.parse(r.request().postData()!),
+      status: "new",
+      admin_note: null,
+      created_at: new Date().toISOString(),
+    });
+    return r.abort("connectionreset");
+  });
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.uncertain);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+
+  await status(page).getByRole("button", { name: en.contact.retry }).click();
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});
+
+test("a repeat answered with PostgREST's real 409 duplicate key counts as saved", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await visitor(page, context, be);
+  await page.route(ENQUIRIES, (r: Route) =>
+    r.request().method() === "POST"
+      ? r.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "23505",
+            message: 'duplicate key value violates unique constraint "enquiries_pkey"',
+          }),
+        })
+      : r.fallback(),
+  );
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+});
+
+test("pressing send again with the same details doesn't create a second record; changed details are a new enquiry", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+  await page.locator('input[name="travellers"]').fill("4");
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
+  expect(ids[2]).not.toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(2);
+});
+
+test("spaces only in name or phone: refused before WhatsApp opens or anything is sent", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  let popups = 0;
+  page.on("popup", () => popups++);
+  await fill(page, "     ", "0300-1112223");
+  await submit(page).click();
+  await expect
+    .poll(() =>
+      page.locator('input[name="name"]').evaluate((e: HTMLInputElement) => e.validationMessage),
+    )
+    .toBe(en.contact.nameRequired);
+  await fill(page, "Bilal Ahmed", "          ");
+  await submit(page).click();
+  await expect
+    .poll(() =>
+      page.locator('input[name="phone"]').evaluate((e: HTMLInputElement) => e.validationMessage),
+    )
+    .toBe(en.contact.phoneRequired);
+  await page.waitForTimeout(500); // give a wrongly opened window or request time to appear
+  expect(popups).toBe(0);
+  expect(ids).toHaveLength(0);
+  await expect(status(page)).toBeEmpty();
+});
+
+test("WhatsApp window blocked: says so, never claims it opened, offers a working link and the phone; enquiry still saved", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await page.addInitScript(() => {
+    window.open = () => null; // what a pop-up blocker does
+  });
+  await visitor(page, context, be);
+  await fill(page);
+  await submit(page).click();
+  await expect(status(page).locator('[data-whatsapp="blocked"]')).toHaveText(en.contact.waBlocked);
+  await expect(status(page).locator('[data-whatsapp="opened"]')).toHaveCount(0);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  await expectDirectContact(page);
+  const href = await status(page)
+    .getByRole("link", { name: en.contact.openWhatsapp })
+    .getAttribute("href");
+  for (const part of ["Name: Bilal Ahmed", "Phone/WhatsApp: 0300-1112223", "Travellers: 3"])
+    expect(decodeURIComponent(href!)).toContain(part);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});
+
+test("several quick presses while saving: one WhatsApp window, one request, one record", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  // Hold the save for a moment so the extra presses arrive while it is in progress.
+  await page.route(ENQUIRIES, async (r: Route) => {
+    if (r.request().method() === "POST") await new Promise((res) => setTimeout(res, 1500));
+    return r.fallback();
+  });
+  let popups = 0;
+  page.on("popup", () => popups++);
+  await fill(page);
+  await submit(page).dblclick();
+  await expect(submit(page)).toBeDisabled();
+  await submit(page).click({ force: true });
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  await expect(submit(page)).toBeEnabled();
+  expect(popups).toBe(1);
+  expect(ids).toHaveLength(1);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});
+
+test("Urdu: validation, not-confirmed and saved messages, right to left", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await visitor(page, context, be, "ur");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await fill(page, "   ", "0300-1112223");
+  await submit(page).click();
+  await expect
+    .poll(() =>
+      page.locator('input[name="name"]').evaluate((e: HTMLInputElement) => e.validationMessage),
+    )
+    .toBe(ur.contact.nameRequired);
+  let fail = true;
+  await page.route(ENQUIRIES, (r: Route) =>
+    fail && r.request().method() === "POST" ? r.abort("failed") : r.fallback(),
+  );
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(ur.contact.uncertain);
+  await expect(status(page).locator('[data-whatsapp="opened"]')).toHaveText(ur.contact.waOpened);
+  await expect(status(page).getByRole("link", { name: ur.contact.openWhatsapp })).toBeVisible();
+  await expect(status(page).getByRole("link", { name: /پر کال کریں/ })).toHaveAttribute(
+    "href",
+    "tel:0514853348",
+  );
+  fail = false;
+  await status(page).getByRole("button", { name: ur.contact.retry }).click();
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(ur.contact.saved);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});

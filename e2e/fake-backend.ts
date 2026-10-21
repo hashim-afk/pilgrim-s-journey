@@ -389,6 +389,17 @@ export class FakeBackend {
       row.status ??= "new";
       row.admin_note ??= null;
       row.created_at ??= now();
+      // The table's own rules, as read on staging (2026-10-21): the primary key is the only unique constraint, and
+      // checks on name (1–120 characters) and phone (5–40). A repeated id is refused, which is what makes the
+      // contact form's retries idempotent.
+      if ((this.db.enquiries ?? []).some((e) => e.id === row.id))
+        return 'duplicate key value violates unique constraint "enquiries_pkey"';
+      const nameLen = String(row.name ?? "").length;
+      if (nameLen < 1 || nameLen > 120)
+        return 'new row for relation "enquiries" violates check constraint "enquiries_name_check"';
+      const phoneLen = String(row.phone ?? "").length;
+      if (phoneLen < 5 || phoneLen > 40)
+        return 'new row for relation "enquiries" violates check constraint "enquiries_phone_check"';
     }
     if (table === "site_content") row.updated_at = new Date(Date.now() + ++counter).toISOString();
     if (table === "site_hotels") {

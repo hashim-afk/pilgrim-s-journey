@@ -22,6 +22,8 @@ test("an enquiry from the contact page is saved and appears in the admin", async
     page.waitForEvent("popup"),
     page.locator('form button[type="submit"]').click(),
   ]);
+  // The window opens empty, then goes to WhatsApp (so a blocked pop-up can be detected; see contact.tsx).
+  await wa.waitForURL(/^https:\/\/wa\.me\//);
   expect(decodeURIComponent(wa.url())).toContain("Bilal Ahmed");
   await expect
     .poll(() => be.db.enquiries!.find((e) => e.name === "Bilal Ahmed"))

@@ -1,8 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import type { FormEvent } from "react";
-import { Mail, MapPin, MessageCircle, Phone, Send } from "lucide-react";
-import { toast } from "sonner";
+import { useRef, useState, type FormEvent } from "react";
+import { Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  classifySave,
+  enquiryRow,
+  enquirySignature,
+  nameIsValid,
+  newEnquiryId,
+  phoneIsValid,
+  type EnquiryRow,
+  type SaveOutcome,
+} from "@/lib/enquiry-submit";
 import { CopyButton } from "@/components/copy-button";
 import { PaymentDetails } from "@/components/payment-details";
 import { business, whatsappLink } from "@/lib/site-data";
@@ -22,30 +31,76 @@ export const Route = createFileRoute("/contact")({
   component: Contact,
 });
 
+type Attempt = { id: string; signature: string; row: EnquiryRow; waUrl: string; waOpened: boolean };
+
+/**
+ * Opens WhatsApp in a new window and says whether a window actually opened. window.open with "noopener" always
+ * returns null, even when it worked, so a blocked pop-up couldn't be told apart. Instead an empty window is opened
+ * first (same origin, so its link back to this page can be cut), then sent to WhatsApp.
+ */
+function openWhatsApp(url: string): boolean {
+  const win = window.open("", "_blank");
+  if (!win) return false;
+  try {
+    win.opener = null;
+  } catch {
+    // Some browsers don't allow it; the window still opens.
+  }
+  win.location.href = url;
+  return true;
+}
+
 function Contact() {
   const { t, l, lang } = useI18n();
   const { packages } = useContent();
   const c = t.contact;
 
+  // The last enquiry sent from this page: its stable id (reused for retries and for pressing send again with the
+  // same details, so it can never be saved twice), the WhatsApp link, and whether the WhatsApp window opened.
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  const [outcome, setOutcome] = useState<SaveOutcome | "saving" | null>(null);
+  // Set synchronously, so a second press arriving before React re-renders is ignored too.
+  const saving = useRef(false);
+
+  async function save(a: Attempt) {
+    if (saving.current) return;
+    saving.current = true;
+    setOutcome("saving");
+    let result: SaveOutcome;
+    try {
+      // No .select(): visitors may add an enquiry but not read enquiries back.
+      const { error, status } = await getSupabase().from("enquiries").insert(a.row);
+      result = classifySave({ error, status });
+      if (error) console.error("Could not save enquiry", result, error.message);
+    } catch (e) {
+      result = "uncertain";
+      console.error("Could not save enquiry", result, e);
+    }
+    saving.current = false;
+    setOutcome(result);
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving.current) return;
     const form = event.currentTarget;
+    // Spaces alone must not count as a name or phone number: check the trimmed values before anything is sent.
+    const nameField = form.elements.namedItem("name") as HTMLInputElement;
+    const phoneField = form.elements.namedItem("phone") as HTMLInputElement;
+    nameField.setCustomValidity(nameIsValid(nameField.value) ? "" : c.nameRequired);
+    phoneField.setCustomValidity(phoneIsValid(phoneField.value) ? "" : c.phoneRequired);
     if (!form.reportValidity()) return;
     const data = new FormData(form);
-    const message = ["Assalam-o-Alaikum, I would like to enquire about Umrah travel.", "", `Name: ${data.get("name")}`, `Phone/WhatsApp: ${data.get("phone")}`, `Package: ${data.get("package")}`, `Travellers: ${data.get("travellers")}`, `Preferred month: ${data.get("month")}`, `Message: ${data.get("message") || "—"}`].join("\n");
-    // Open WhatsApp straight away (must happen inside the click), then save a copy for the admin panel.
-    window.open(whatsappLink(message), "_blank", "noopener,noreferrer");
-    toast.success(c.success);
-    const travellers = Number(data.get("travellers"));
-    void getSupabase().from("enquiries").insert({
-      name: String(data.get("name") ?? "").trim().slice(0, 120),
-      phone: String(data.get("phone") ?? "").trim().slice(0, 40),
-      package: String(data.get("package") ?? "").slice(0, 120) || null,
-      travellers: Number.isFinite(travellers) && travellers > 0 ? travellers : null,
-      preferred_month: String(data.get("month") ?? "").slice(0, 80) || null,
-      message: String(data.get("message") ?? "").trim().slice(0, 2000) || null,
-      language: lang,
-    }).then(({ error }) => { if (error) console.error("Could not save enquiry", error.message); });
+    const { id: _unused, ...details } = enquiryRow("", data, lang);
+    const signature = enquirySignature(details);
+    const id = attempt && attempt.signature === signature ? attempt.id : newEnquiryId();
+    const row = { ...details, id };
+    const message = ["Assalam-o-Alaikum, I would like to enquire about Umrah travel.", "", `Name: ${row.name}`, `Phone/WhatsApp: ${row.phone}`, `Package: ${data.get("package")}`, `Travellers: ${data.get("travellers")}`, `Preferred month: ${data.get("month")}`, `Message: ${data.get("message") || "—"}`].join("\n");
+    const waUrl = whatsappLink(message);
+    // Open WhatsApp now, inside the click (browsers block pop-ups opened later), then save a copy for the admin panel.
+    const next: Attempt = { id, signature, row, waUrl, waOpened: openWhatsApp(waUrl) };
+    setAttempt(next);
+    void save(next);
   }
 
   const contacts = [
@@ -65,14 +120,28 @@ function Contact() {
       </div>
       <div className="card-surface p-6 md:p-8"><h2 className="font-display text-2xl">{c.formTitle}</h2><p className="mt-2 text-sm leading-7 text-muted-foreground">{c.formText}</p>
         <form onSubmit={submit} className="mt-7 grid gap-5 sm:grid-cols-2">
-          <label className={label}>{c.name} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="name" required autoComplete="name" /></label>
-          <label className={label}>{c.phoneField} <span className="text-destructive">*</span><input className="field mt-2 min-h-12 text-start" dir="ltr" name="phone" type="tel" required autoComplete="tel" pattern="[0-9+\-\s]{10,15}" placeholder="03XX-XXXXXXX" /></label>
+          <label className={label}>{c.name} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="name" required autoComplete="name" onInput={(e) => e.currentTarget.setCustomValidity("")} /></label>
+          <label className={label}>{c.phoneField} <span className="text-destructive">*</span><input className="field mt-2 min-h-12 text-start" dir="ltr" name="phone" type="tel" required autoComplete="tel" pattern="[0-9+\-\s]{10,15}" placeholder="03XX-XXXXXXX" onInput={(e) => e.currentTarget.setCustomValidity("")} /></label>
           <label className={label}>{c.package} <span className="text-destructive">*</span><select className="field mt-2 min-h-12" name="package" required defaultValue=""><option value="" disabled>{c.selectPackage}</option>{packages.map((p) => <option key={p.id} value={p.name.en}>{l(p.name)}</option>)}<option value="Hajj guidance">{c.hajj}</option><option value="Not sure yet">{c.notSure}</option></select></label>
           <label className={label}>{c.travellers} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="travellers" type="number" inputMode="numeric" min="1" max="100" required defaultValue="1" /></label>
           <label className={`${label} sm:col-span-2`}>{c.month} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="month" type="month" required /></label>
           <label className={`${label} sm:col-span-2`}>{c.message} <span className="font-normal text-muted-foreground">{c.optional}</span><textarea className="field mt-2 min-h-32 resize-y" name="message" placeholder={c.messagePlaceholder} /></label>
-          <div className="sm:col-span-2"><Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto"><Send className="rtl:-scale-x-100" /> {c.submit}</Button></div>
+          <div className="sm:col-span-2"><Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto" disabled={outcome === "saving"} aria-disabled={outcome === "saving"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button></div>
         </form>
+        {/* Always present, so screen readers announce what changes in it. Stays until the next send: never a passing toast. */}
+        <div className="mt-6 space-y-3" aria-live="polite" data-testid="enquiry-status">
+          {attempt && outcome ? <>
+            {outcome === "failed" || outcome === "uncertain"
+              ? <p role="alert" data-outcome={outcome} className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm font-semibold leading-6">{c[outcome]}</p>
+              : <p data-outcome={outcome} className={`rounded-lg border p-4 text-sm leading-6 ${outcome === "saved" ? "border-success/40 bg-success/5 font-semibold" : "border-border bg-muted/40"}`}>{c[outcome]}</p>}
+            <p data-whatsapp={attempt.waOpened ? "opened" : "blocked"} className={`text-sm leading-6 ${attempt.waOpened ? "text-muted-foreground" : "font-semibold"}`}>{attempt.waOpened ? c.waOpened : c.waBlocked}</p>
+            {(outcome === "failed" || outcome === "uncertain" || !attempt.waOpened) && <div className="flex flex-wrap gap-3">
+              {(outcome === "failed" || outcome === "uncertain") && <Button type="button" variant="navy" onClick={() => void save(attempt)}><RotateCcw className="rtl:-scale-x-100" /> {c.retry}</Button>}
+              <Button asChild variant="gold"><a href={attempt.waUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.openWhatsapp}</a></Button>
+              <Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button>
+            </div>}
+          </> : null}
+        </div>
       </div>
     </div></section>
     <section id="how-to-pay" className="scroll-mt-24 pb-20"><div className="page-container max-w-3xl"><PaymentDetails /></div></section>
