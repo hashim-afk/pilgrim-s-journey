@@ -6,6 +6,7 @@ import {
   isAlreadySaved,
   nameIsValid,
   newEnquiryId,
+  normalizedPhone,
   phoneIsValid,
 } from "./enquiry-submit";
 
@@ -38,6 +39,58 @@ describe("contact enquiry: validation of trimmed values", () => {
   it("rejects a name over the database's 120 characters", () => {
     expect(nameIsValid("a".repeat(121))).toBe(false);
     expect(nameIsValid("a".repeat(120))).toBe(true);
+  });
+});
+
+describe("contact enquiry: Pakistani mobile numbers", () => {
+  it.each([
+    ["03001234567", "local, 11 digits"],
+    ["+923001234567", "international"],
+    ["0300 1234567", "local with a space"],
+    ["0300-1234567", "local with a hyphen"],
+    ["0300 - 123 - 4567", "local with spaces and hyphens"],
+    ["+92 300 1234567", "international with spaces"],
+    ["+92-300-1234567", "international with hyphens"],
+    ["+92 300 123 4567", "international, 16 characters (refused by the old browser pattern)"],
+    ["  03451234567  ", "spaces around it"],
+    ["03991234567", "any 03 operator code"],
+    ["0300 1234567\n", "a line break after it (trimmed)"],
+  ])("accepts %s (%s)", (n) => {
+    expect(phoneIsValid(n)).toBe(true);
+    expect(normalizedPhone(n)).toMatch(/^(03\d{9}|\+923\d{9})$/);
+  });
+  it.each([
+    ["0300123456", "local, 10 digits (incomplete)"],
+    ["030012345678", "local, 12 digits"],
+    ["+92300123456", "international, one digit short"],
+    ["+9230012345678", "international, one digit too many"],
+    ["3001234567", "without the leading 0"],
+    ["923001234567", "92 without the +"],
+    ["00923001234567", "00 instead of +"],
+    ["+92 0300 1234567", "+92 and the leading 0 together"],
+    ["04001234567", "wrong prefix 04"],
+    ["0514853348", "a Rawalpindi landline"],
+    ["+923101234567x", "trailing letter"],
+    ["O3001234567", "letter O instead of zero"],
+    ["0300-123ABCD", "letters in the number"],
+    ["+44 7700 900123", "another country"],
+    ["(0300) 1234567", "brackets"],
+    ["0300.123.4567", "dots"],
+    ["", "empty"],
+    ["   -  - ", "only spaces and hyphens"],
+  ])("refuses %s (%s)", (n) => {
+    expect(phoneIsValid(n)).toBe(false);
+  });
+  it("refuses a valid number padded with so many spaces that it wouldn't fit the database's 40 characters", () => {
+    expect(phoneIsValid("0 3 0 0 1 2 3 4 5 6 7")).toBe(true);
+    expect(phoneIsValid(`0300${" ".repeat(40)}1234567`)).toBe(false);
+  });
+  it("keeps what the customer typed: normalizing is only for checking, the saved row is unchanged", () => {
+    const d = new FormData();
+    d.set("name", "A");
+    d.set("phone", " +92 300-123 4567 ");
+    expect(enquiryRow("x", d, "en").phone).toBe("+92 300-123 4567");
+    expect(normalizedPhone(" +92 300-123 4567 ")).toBe("+923001234567");
   });
 });
 

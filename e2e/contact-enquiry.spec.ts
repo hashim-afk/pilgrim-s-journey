@@ -375,3 +375,106 @@ test("Urdu: validation, not-confirmed and saved messages, right to left", async 
   await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(ur.contact.saved);
   expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
 });
+
+test("Pakistani mobile numbers: local and international, with spaces or hyphens, are accepted and kept exactly as typed", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await visitor(page, context, be);
+  const typed = [
+    "03001112223",
+    "0300 111 2223",
+    "0300-111-2223",
+    "+923001112223",
+    "+92 300 111 2223", // 16 characters: refused by the old browser pattern
+    "+92-300-111-2223",
+  ];
+  for (const phone of typed) {
+    await fill(page, "Bilal Ahmed", ` ${phone} `);
+    const wa = await sendAndGetWhatsApp(page);
+    expect(decodeURIComponent(wa.url())).toContain(`Phone/WhatsApp: ${phone}\n`);
+    await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+    await wa.close();
+  }
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed").map((e) => e.phone)).toEqual(
+    typed,
+  );
+});
+
+test("incomplete, wrongly prefixed or lettered numbers are refused with a clear message, before anything is sent", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  let popups = 0;
+  page.on("popup", () => popups++);
+  const phone = page.locator('input[name="phone"]');
+  for (const bad of [
+    "0300-111222", // incomplete: 10 digits
+    "+92 300 111222", // incomplete international
+    "0514853348", // landline prefix
+    "04001112223", // wrong mobile prefix
+    "923001112223", // 92 without +
+    "+92 0300 1112223", // +92 together with the leading 0
+    "0300-111ABCD", // letters
+    "O3001112223", // letter O for zero
+  ]) {
+    await fill(page, "Bilal Ahmed", bad);
+    await submit(page).click();
+    await expect
+      .poll(() => phone.evaluate((e: HTMLInputElement) => e.validationMessage), { message: bad })
+      .toBe(en.contact.phoneRequired);
+    await expect(phone).toHaveValue(bad); // the customer's input is left as typed, to correct
+  }
+  await page.waitForTimeout(500); // give a wrongly opened window or request time to appear
+  expect(popups).toBe(0);
+  expect(ids).toHaveLength(0);
+  await expect(status(page)).toBeEmpty();
+  // Correcting the number clears the message and the enquiry goes through.
+  await phone.fill("0300-1112223");
+  await expect.poll(() => phone.evaluate((e: HTMLInputElement) => e.validationMessage)).toBe("");
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+});
+
+test("Urdu: a wrong mobile number gets the Urdu message; an international number with spaces is accepted", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await visitor(page, context, be, "ur");
+  const phone = page.locator('input[name="phone"]');
+  for (const bad of ["0300-111222", "0514853348", "0300-111ABCD"]) {
+    await fill(page, "Bilal Ahmed", bad);
+    await submit(page).click();
+    await expect
+      .poll(() => phone.evaluate((e: HTMLInputElement) => e.validationMessage), { message: bad })
+      .toBe(ur.contact.phoneRequired);
+  }
+  await fill(page, "Bilal Ahmed", "+92 300 111 2223");
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(ur.contact.saved);
+  expect(be.db.enquiries!.find((e) => e.name === "Bilal Ahmed")!.phone).toBe("+92 300 111 2223");
+});
+
+test("the number field is labelled Mobile / WhatsApp, in English and in Urdu", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await visitor(page, context, be);
+  const field = page.getByRole("textbox", { name: en.contact.phoneField });
+  await expect(field).toHaveAttribute("name", "phone");
+  expect(en.contact.phoneField).toBe("Mobile / WhatsApp");
+  await page.evaluate(() => localStorage.setItem("kh-lang", "ur"));
+  await page.addInitScript(() => localStorage.setItem("kh-lang", "ur"));
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("textbox", { name: ur.contact.phoneField })).toHaveAttribute(
+    "name",
+    "phone",
+  );
+});

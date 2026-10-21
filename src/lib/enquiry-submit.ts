@@ -15,8 +15,13 @@ import { writeOutcomeUnknown, type WriteReply } from "./write-outcome";
 /** The outcome shown to the customer. */
 export type SaveOutcome = "saved" | "failed" | "uncertain";
 
-/** The phone field's rule, applied to the TRIMMED value (spaces alone must not pass). */
-export const PHONE_PATTERN = /^[0-9+\-\s]{10,15}$/;
+/**
+ * Pakistani mobile numbers (2026-10-21), checked on the NORMALIZED number (spaces and hyphens removed):
+ * local 03XXXXXXXXX (11 digits) or international +923XXXXXXXXX (+92 and the same number without its leading 0).
+ */
+export const PK_MOBILE = /^(?:03\d{9}|\+923\d{9})$/;
+/** The database keeps at most 40 characters of the phone as typed (enquiries_phone_check). */
+const PHONE_MAX_TYPED = 40;
 
 export function trimmedName(value: unknown): string {
   return String(value ?? "").trim();
@@ -29,14 +34,20 @@ export function nameIsValid(value: unknown): boolean {
   const v = trimmedName(value);
   return v.length >= 1 && v.length <= 120;
 }
+/** The number used for checking only: spaces and hyphens removed. What is shown and saved stays as typed. */
+export function normalizedPhone(value: unknown): string {
+  return trimmedPhone(value).replace(/[\s-]/g, "");
+}
 /**
- * A phone is valid when, after trimming, it still matches the form's rule and holds at least 7 digits.
+ * A phone is valid when its normalized form is a Pakistani mobile number (PK_MOBILE) and, as typed, it fits the
+ * database's 40 characters (so saving never cuts digits off). Letters, brackets, dots and other characters are not
+ * removed by normalizing, so they make the number invalid.
  * Deliberately STRICTER than the database: the staging table only checks 5–40 characters (enquiries_phone_check,
- * read 2026-10-21), so a direct insert could store numbers this form refuses. Kept for now by decision (2026-10-21).
+ * read 2026-10-21), so a direct insert could store numbers this form refuses. Landline numbers (e.g. 051-…) and
+ * other countries' numbers are refused by this form.
  */
 export function phoneIsValid(value: unknown): boolean {
-  const v = trimmedPhone(value);
-  return PHONE_PATTERN.test(v) && (v.match(/\d/g) ?? []).length >= 7;
+  return trimmedPhone(value).length <= PHONE_MAX_TYPED && PK_MOBILE.test(normalizedPhone(value));
 }
 
 /** A random v4 uuid. crypto.randomUUID only exists on https and localhost, so fall back to getRandomValues. */
