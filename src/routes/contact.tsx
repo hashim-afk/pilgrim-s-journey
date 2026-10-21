@@ -9,6 +9,8 @@ import {
   nameIsValid,
   newEnquiryId,
   phoneIsValid,
+  rememberedEnquiryId,
+  rememberEnquiryId,
   type EnquiryRow,
   type SaveOutcome,
 } from "@/lib/enquiry-submit";
@@ -93,7 +95,10 @@ function Contact() {
     const data = new FormData(form);
     const { id: _unused, ...details } = enquiryRow("", data, lang);
     const signature = enquirySignature(details);
-    const id = attempt && attempt.signature === signature ? attempt.id : newEnquiryId();
+    // Same details as before (on this page, or in this tab before a reload): same id, so it can't be saved twice.
+    const id =
+      attempt && attempt.signature === signature ? attempt.id : (rememberedEnquiryId(signature) ?? newEnquiryId());
+    rememberEnquiryId(id, signature);
     const row = { ...details, id };
     const message = ["Assalam-o-Alaikum, I would like to enquire about Umrah travel.", "", `Name: ${row.name}`, `Phone/WhatsApp: ${row.phone}`, `Package: ${data.get("package")}`, `Travellers: ${data.get("travellers")}`, `Preferred month: ${data.get("month")}`, `Message: ${data.get("message") || "—"}`].join("\n");
     const waUrl = whatsappLink(message);

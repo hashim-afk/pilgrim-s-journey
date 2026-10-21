@@ -478,3 +478,109 @@ test("the number field is labelled Mobile / WhatsApp, in English and in Urdu", a
     "phone",
   );
 });
+
+test("saved but the answer was lost, then the page is reloaded: sending the same details again doesn't create a second record", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  let loseAnswer = true;
+  await page.route(ENQUIRIES, async (r: Route) => {
+    if (!loseAnswer || r.request().method() !== "POST") return r.fallback();
+    loseAnswer = false;
+    // The database saves the enquiry, then the answer never reaches the browser.
+    be.db.enquiries!.push({
+      ...JSON.parse(r.request().postData()!),
+      status: "new",
+      admin_note: null,
+      created_at: new Date().toISOString(),
+    });
+    return r.abort("connectionreset");
+  });
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.uncertain);
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(status(page)).toBeEmpty(); // a fresh page: the earlier attempt is only remembered in this tab
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+
+  // Different details after a reload are a different enquiry, with a new id.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await fill(page, "Bilal Ahmed", "0300-1112224");
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  expect(ids[2]).not.toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(2);
+});
+
+test("with browser storage blocked the form still saves, retries still reuse the id on the page", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+  });
+  await visitor(page, context, be);
+  let fail = true;
+  await page.route(ENQUIRIES, (r: Route) =>
+    fail && r.request().method() === "POST" ? r.abort("failed") : r.fallback(),
+  );
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.uncertain);
+  fail = false;
+  await status(page).getByRole("button", { name: en.contact.retry }).click();
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});
+
+test("answer lost in English, customer switches to Urdu and sends the same details again: still one record", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await visitor(page, context, be);
+  let loseAnswer = true;
+  await page.route(ENQUIRIES, async (r: Route) => {
+    if (!loseAnswer || r.request().method() !== "POST") return r.fallback();
+    loseAnswer = false;
+    be.db.enquiries!.push({
+      ...JSON.parse(r.request().postData()!),
+      status: "new",
+      admin_note: null,
+      created_at: new Date().toISOString(),
+    });
+    return r.abort("connectionreset");
+  });
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.uncertain);
+
+  await page.locator("header button", { hasText: "اردو" }).first().click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await fill(page); // the same details again
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(ur.contact.saved);
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+});

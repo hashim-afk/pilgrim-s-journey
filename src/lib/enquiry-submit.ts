@@ -2,13 +2,18 @@
  * Saving a website enquiry (contact page) safely: validation, a stable id for idempotent retries, and an honest
  * classification of the save result (D8, 2026-10-21).
  *
- * Idempotency, as the enquiries table actually is (read on staging, 2026-10-21: `id uuid default gen_random_uuid()`
- * primary key, the only unique constraint; no triggers; visitors may INSERT every column, the rule only requires
- * status 'new' and no admin note): the browser chooses the enquiry's id itself and sends the SAME id on every
- * attempt for the same details. If an earlier attempt was saved (even when its answer was lost), the database refuses
- * the repeat with a duplicate-key error on enquiries_pkey. That refusal therefore proves the enquiry is saved, and no
- * second row can ever be created. The insert asks for nothing back, so visitors don't need to be able to read
- * enquiries (they can't: only admins may).
+ * Idempotency, as the enquiries table actually is (read on staging and, read-only, on production, 2026-10-21:
+ * `id uuid default gen_random_uuid()` primary key, the only unique constraint; no triggers or rules; visitors may
+ * INSERT every column, the rule only requires status 'new' and no admin note): the browser chooses the enquiry's id
+ * itself and sends the SAME id on every attempt for the same details. If an earlier attempt was saved (even when its
+ * answer was lost), the database refuses the repeat with a duplicate-key error on enquiries_pkey, so one id can never
+ * become two rows.
+ *
+ * What that refusal proves, precisely: a record with this id exists. The app cannot read it back (visitors may not
+ * read enquiries), so it cannot verify the record's details. It treats the record as this enquiry's earlier attempt
+ * because the id is random (122 bits), was created in this tab, and is only ever reused for identical details;
+ * another submission arriving with the same id would need someone to alter this tab's stored id on purpose.
+ * The insert asks for nothing back (Prefer: return=minimal), so no read permission is needed.
  */
 import { writeOutcomeUnknown, type WriteReply } from "./write-outcome";
 
@@ -90,7 +95,12 @@ export function enquiryRow(id: string, data: FormData, language: string): Enquir
   };
 }
 
-/** Everything that identifies "the same enquiry": pressing send again with unchanged details reuses its id. */
+/**
+ * Everything that identifies "the same enquiry": pressing send again with unchanged details reuses its id.
+ * The site language is NOT part of it: it describes how the customer read the page, not what they asked. A customer
+ * who switches between English and Urdu (e.g. to read a "not confirmed" message) and sends again is still sending the
+ * same enquiry, and must not create a second record. The saved row keeps the language of whichever attempt saved it.
+ */
 export function enquirySignature(row: Omit<EnquiryRow, "id">): string {
   return JSON.stringify([
     row.name,
@@ -99,8 +109,53 @@ export function enquirySignature(row: Omit<EnquiryRow, "id">): string {
     row.travellers,
     row.preferred_month,
     row.message,
-    row.language,
   ]);
+}
+
+/**
+ * The last enquiry's id, kept for this browser tab only (sessionStorage), so that reloading the page after an
+ * unconfirmed save and sending the same details again still reuses the same id and can't create a second record.
+ * It holds the customer's own details (to recognise "the same enquiry") and is gone when the tab is closed. If
+ * storage is unavailable (private mode, blocked), the form still works; only this reload case loses its protection.
+ */
+const LAST_ENQUIRY_KEY = "kh-enquiry-last";
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+type IdStore = Pick<Storage, "getItem" | "setItem">;
+
+function tabStorage(): IdStore | null {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The id remembered for exactly these details in this tab, or null. */
+export function rememberedEnquiryId(
+  signature: string,
+  store: IdStore | null = tabStorage(),
+): string | null {
+  try {
+    const saved = JSON.parse(store?.getItem(LAST_ENQUIRY_KEY) ?? "null") as unknown;
+    if (!saved || typeof saved !== "object") return null;
+    const { id, signature: sig } = saved as { id?: unknown; signature?: unknown };
+    return sig === signature && typeof id === "string" && UUID_V4.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember the id used for these details in this tab. Never throws. */
+export function rememberEnquiryId(
+  id: string,
+  signature: string,
+  store: IdStore | null = tabStorage(),
+): void {
+  try {
+    store?.setItem(LAST_ENQUIRY_KEY, JSON.stringify({ id, signature }));
+  } catch {
+    // Storage full or blocked: the in-page memory still covers retries and repeat presses.
+  }
 }
 
 type SaveReply = WriteReply & { error: { code?: unknown; message?: unknown } | null };
@@ -112,7 +167,8 @@ export function isAlreadySaved(reply: SaveReply): boolean {
 }
 
 /**
- * saved: the database confirmed it (or refused a repeat of the same id, which proves an earlier attempt saved it).
+ * saved: the database confirmed it, or refused a repeat of the same id (a record with this id exists: an earlier
+ *   attempt of this enquiry saved it; see the note at the top on what this does and doesn't verify).
  * failed: the database answered and refused it, so nothing was saved.
  * uncertain: no answer, or an answer that doesn't prove either way (see write-outcome.ts); retrying is safe.
  */

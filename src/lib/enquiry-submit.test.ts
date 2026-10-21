@@ -8,6 +8,8 @@ import {
   newEnquiryId,
   normalizedPhone,
   phoneIsValid,
+  rememberEnquiryId,
+  rememberedEnquiryId,
 } from "./enquiry-submit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -166,5 +168,63 @@ describe("contact enquiry: what the save reply means", () => {
     );
     expect(classifySave({ status: 504, error: { message: "timeout" } })).toBe("uncertain");
     expect(classifySave({ status: 500, error: { message: "internal error" } })).toBe("uncertain");
+  });
+});
+
+describe("contact enquiry: the id remembered in this tab (reload after an unconfirmed save)", () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      m,
+    };
+  };
+  const ID = "0b6f3a44-5d1e-4c8a-9f2b-7e1d2c3b4a59";
+  it("gives back the id for exactly the same details", () => {
+    const s = store();
+    rememberEnquiryId(ID, "sig-a", s);
+    expect(rememberedEnquiryId("sig-a", s)).toBe(ID);
+  });
+  it("gives nothing for other details, so a different enquiry gets a new id", () => {
+    const s = store();
+    rememberEnquiryId(ID, "sig-a", s);
+    expect(rememberedEnquiryId("sig-b", s)).toBeNull();
+  });
+  it("ignores a damaged or tampered value instead of reusing it", () => {
+    const s = store();
+    s.setItem("kh-enquiry-last", "{not json");
+    expect(rememberedEnquiryId("sig-a", s)).toBeNull();
+    s.setItem("kh-enquiry-last", JSON.stringify({ id: "not-a-uuid", signature: "sig-a" }));
+    expect(rememberedEnquiryId("sig-a", s)).toBeNull();
+    s.setItem("kh-enquiry-last", JSON.stringify([ID, "sig-a"]));
+    expect(rememberedEnquiryId("sig-a", s)).toBeNull();
+  });
+  it("works without storage, and never throws when storage refuses", () => {
+    expect(rememberedEnquiryId("sig-a", null)).toBeNull();
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+    };
+    expect(() => rememberEnquiryId(ID, "sig-a", broken)).not.toThrow();
+    expect(rememberedEnquiryId("sig-a", broken)).toBeNull();
+  });
+});
+
+describe("contact enquiry: switching the site language is not a new enquiry", () => {
+  it("the same details in English and in Urdu give the same signature (so the same id)", () => {
+    const d = new FormData();
+    d.set("name", "Bilal Ahmed");
+    d.set("phone", "0300-1112223");
+    d.set("travellers", "3");
+    const { id: _a, ...english } = enquiryRow("x", d, "en");
+    const { id: _b, ...urdu } = enquiryRow("x", d, "ur");
+    expect(english.language).toBe("en");
+    expect(urdu.language).toBe("ur");
+    expect(enquirySignature(urdu)).toBe(enquirySignature(english));
   });
 });
