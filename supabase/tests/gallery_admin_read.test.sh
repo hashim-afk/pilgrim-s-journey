@@ -76,6 +76,51 @@ another policy already lets someone read gallery files|create policy "anyone lis
 a read policy with no bucket condition|create policy "read everything" on storage.objects for select to authenticated using (true)|no other read policy covering gallery
 CASES
 
+echo "# 20261020 pre-flight run by a role that does NOT own storage.objects (as postgres on Supabase)"
+# On Supabase, storage.objects belongs to supabase_storage_admin; postgres may still manage its policies because the
+# supautils extension lists it in supautils.policy_grants. Here: a plain role (not owner, not superuser), with the
+# supautils settings set for the session (preload libraries + policy_grants), case by case.
+newdb g_pf
+q g_pf "do \$\$ begin
+          if not exists (select 1 from pg_roles where rolname = 'pf_runner') then create role pf_runner nologin; end if;
+          if not exists (select 1 from pg_roles where rolname = 'pf_member') then create role pf_member nologin; end if;
+        end \$\$;
+        alter role pf_runner bypassrls; alter role pf_member bypassrls; -- like postgres on Supabase: not superuser, bypasses RLS
+        grant usage on schema storage to pf_runner, pf_member;
+        grant select on storage.buckets, storage.objects to pf_runner, pf_member;
+        grant pg_read_all_settings to pf_runner, pf_member;
+        grant postgres to pf_member;" >/dev/null
+# $1 = role, $2 = session_preload_libraries ('-' = leave unset), $3 = supautils.policy_grants ('-' = leave unset)
+pf_as() {
+  local args=()
+  [ "$2" != "-" ] && args+=(-c "set session_preload_libraries = '$2'")
+  [ "$3" != "-" ] && args+=(-c "set supautils.policy_grants = '$3'")
+  psql -X -q -v ON_ERROR_STOP=1 $CONN -d g_pf "${args[@]}" -c "set role $1" -f "$PRE" 2>&1 || true
+}
+GOOD='{"pf_runner":["storage.buckets","storage.objects"],"someone_else":["auth.users"]}'
+PF=$(pf_as pf_runner supautils "$GOOD")
+if echo "$PF" | grep -q 'pre-flight part A passed' && ! echo "$PF" | grep -q ERROR; then
+  ok "non-owner: passes when supautils is loaded and policy_grants lists storage.objects for it"; else bad "non-owner with policy_grants" "$PF"; fi
+PF=$(pf_as pf_member - -)
+if echo "$PF" | grep -q 'pre-flight part A passed' && ! echo "$PF" | grep -q ERROR; then
+  ok "a member of the owner role passes without supautils"; else bad "member of owner" "$PF"; fi
+m=0
+while IFS='|' read -r what preload grants expect; do
+  m=$((m+1))
+  PF=$(pf_as pf_runner "$preload" "$grants")
+  if echo "$PF" | grep -q 'PRE-FLIGHT FAILED' && echo "$PF" | grep -qF "$expect" && ! echo "$PF" | grep -q 'part A passed'; then
+    ok "non-owner pre-flight stops: $what"; else bad "non-owner pre-flight did not stop for: $what" "$PF"; fi
+done <<'CASES'
+policy_grants lists other tables only|supautils|{"pf_runner":["storage.buckets"]}|may not create policies on storage.objects (not its owner, and supautils.policy_grants does not list storage.objects for it)
+policy_grants lists storage.objects for another role only|supautils|{"postgres":["storage.objects"]}|may not create policies on storage.objects
+the role's entry is not a list|supautils|{"pf_runner":"storage.objects"}|may not create policies on storage.objects
+policy_grants is not valid JSON|supautils|not json|supautils.policy_grants is not a JSON object (cannot verify)
+policy_grants is a JSON list, not an object|supautils|["storage.objects"]|supautils.policy_grants is not a JSON object (cannot verify)
+policy_grants is empty|supautils||supautils.policy_grants is not set (cannot verify)
+policy_grants is not set at all|supautils|-|supautils.policy_grants is not set (cannot verify)
+supautils is not loaded, even with a matching policy_grants|-|{"pf_runner":["storage.objects"]}|supautils extension that could allow it to manage its policies is not loaded (cannot verify)
+CASES
+
 echo "# 20261020 apply (one transaction, twice) and verify"
 newdb g_after
 BEFORE_OTHERS=$(q g_after "select string_agg(policyname || cmd || coalesce(qual, '') || coalesce(with_check, ''), ',' order by policyname) from pg_policies where schemaname = 'storage'")

@@ -9,6 +9,8 @@ declare
   missing text[] := '{}';
   c record;
   other text;
+  grants_text text;
+  grants jsonb;
 begin
   for c in select unnest(array['anon', 'authenticated']) as r loop
     if not exists (select 1 from pg_roles where rolname = c.r) then missing := missing || format('role %s', c.r); end if;
@@ -21,9 +23,29 @@ begin
     if not has_table_privilege('authenticated', 'storage.objects', 'select') then
       missing := missing || 'authenticated: SELECT on storage.objects'::text;
     end if;
-    -- Creating a policy needs the table owner's rights.
-    if not pg_has_role(current_user, (select relowner from pg_class where oid = 'storage.objects'::regclass), 'member') then
-      missing := missing || format('%s may not create policies on storage.objects (not its owner)', current_user);
+    -- Creating a policy needs the table owner's rights. On Supabase, storage.objects belongs to supabase_storage_admin
+    -- and postgres may manage its policies anyway, through the supautils extension: its setting supautils.policy_grants
+    -- is JSON {"<role>": ["<schema>.<table>", ...]}. Accept either; anything that can't be verified counts as missing.
+    if not (pg_has_role(current_user, (select relowner from pg_class where oid = 'storage.objects'::regclass), 'member')
+            or coalesce((select rolsuper from pg_roles where rolname = current_user), false)) then
+      grants_text := current_setting('supautils.policy_grants', true);
+      if position('supautils' in coalesce(current_setting('shared_preload_libraries', true), '') || ' '
+                             || coalesce(current_setting('session_preload_libraries', true), '')) = 0 then
+        missing := missing || format('%s does not own storage.objects, and the supautils extension that could allow it to manage its policies is not loaded (cannot verify)', current_user);
+      elsif coalesce(grants_text, '') = '' then
+        missing := missing || format('%s does not own storage.objects, and supautils.policy_grants is not set (cannot verify)', current_user);
+      else
+        begin
+          grants := grants_text::jsonb;
+        exception when others then
+          grants := null;
+        end;
+        if grants is null or jsonb_typeof(grants) <> 'object' then
+          missing := missing || 'supautils.policy_grants is not a JSON object (cannot verify)'::text;
+        elsif jsonb_typeof(grants -> current_user::text) is distinct from 'array' or not ((grants -> current_user::text) ? 'storage.objects') then
+          missing := missing || format('%s may not create policies on storage.objects (not its owner, and supautils.policy_grants does not list storage.objects for it)', current_user);
+        end if;
+      end if;
     end if;
   end if;
   if to_regclass('storage.buckets') is null then missing := missing || 'table storage.buckets'::text;

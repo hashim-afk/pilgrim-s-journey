@@ -17,7 +17,7 @@ simulated admin could see 0 of 2 gallery files (Test 0, 2026-10-20, read-only an
 |---|---|
 | `supabase/migrations/20261020_gallery_admin_read.sql` | Adds policy "Admins can read gallery photos": SELECT, `authenticated`, `bucket_id = 'gallery' and public.is_admin()`. Idempotent. |
 | `supabase/rollout/20261020_record_history.sql` | Records version `20261020000001 gallery_admin_read` in the migration history (same transaction). |
-| `supabase/checks/20261020_preflight.sql` | Read-only. Stops if the bucket, RLS, `is_admin()`, the three existing gallery policies or the right to create policies is missing, or if another policy already lets anyone read gallery files. Counts files (count only). |
+| `supabase/checks/20261020_preflight.sql` | Read-only. Stops if the bucket, RLS, `is_admin()`, the three existing gallery policies or the right to create policies (table owner, or Supabase's `supautils.policy_grants` listing `storage.objects` for the role; checked 2026-10-21: `postgres` is listed on staging and production) is missing, or if another policy already lets anyone read gallery files. Counts files (count only). |
 | `supabase/checks/20261020_verify.sql` | Read-only. 6 checks, all false before and all true after; lists the gallery policies and the file count. |
 | `supabase/rollback/20261020_rollback.sql` | Own BEGIN/COMMIT. Removes only that policy and its history row; refuses if the policy was changed by hand or already removed; checks that every other storage policy and the file counts are unchanged before COMMIT. |
 | `supabase/tests/storage_bootstrap.sql`, `supabase/tests/gallery_admin_read.test.sh` | Local test copy of the storage tables with the live policies, and the tests (run by `scripts/test-db.sh`). |

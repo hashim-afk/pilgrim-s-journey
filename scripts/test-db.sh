@@ -180,6 +180,8 @@ echo "# hotel saves: version check and clean-up fence under concurrency (real 20
 psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_fence -f "$ROOT/supabase/tests/bootstrap.sql" -f "$ROOT/supabase/migrations/20261018_site_hotels.sql" \
   -c "grant all on public.site_hotels to anon, authenticated" >/dev/null 2>&1 # as Supabase's default privileges do
 "$ROOT/supabase/tests/hotel_fence.test.sh" "$CONN -d t_fence" || FAIL=1
+echo "# site_hotels (20261018) on staging: apply with production's history record, verify, grants"
+"$ROOT/supabase/tests/site_hotels_staging.test.sh" "$CONN" "$PGBIN" || FAIL=1
 echo "# gallery read policy (20261020): storage removals as an admin, pre-flight, verify, rollback"
 "$ROOT/supabase/tests/gallery_admin_read.test.sh" "$CONN" "$PGBIN" || FAIL=1
 PASSED=$(echo "$OUT" | grep -c 'ok - ' || true)
