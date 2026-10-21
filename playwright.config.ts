@@ -24,6 +24,8 @@ export default defineConfig({
   testDir: "./e2e",
   // The "not connected" safety tests need servers without a complete configuration: playwright.guard.config.ts.
   testIgnore: ["**/supabase-guard.spec.ts"],
+  // Runs after the dev server is up and before any test: compiles every page once (see e2e/warm-up.ts).
+  globalSetup: "./e2e/warm-up.ts",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
