@@ -4,7 +4,7 @@
  * photos live in the public "gallery" bucket under hotels/<hotel id>/.
  * Nothing here is hard-coded: the page shows whatever is saved.
  */
-import { GALLERY_BUCKET, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase";
+import { GALLERY_BUCKET, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase-config";
 
 export type HotelCity = "makkah" | "madina";
 export const HOTEL_CITIES: HotelCity[] = ["makkah", "madina"];

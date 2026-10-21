@@ -7,7 +7,7 @@ import {
   packages as defaultPackages,
   payment as defaultPayment,
 } from "./site-data";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase-config";
 
 /**
  * Editable website content.

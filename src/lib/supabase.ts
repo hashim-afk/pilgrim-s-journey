@@ -1,24 +1,17 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { resolveSupabaseTarget } from "./supabase-target";
-
-/** VERCEL_ENV at build time ("production" | "preview" | "development"), set by vite.config.ts; absent elsewhere. */
-declare const __DEPLOY_ENV__: string | undefined;
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase-config";
 
 /**
- * Public connection details for the Karwan-e-Hasnat Supabase project.
- * The publishable key is safe to ship to browsers: every table is protected by
- * row-level security, and only emails listed in `admin_emails` can change content.
- * Set VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY to use another project (e.g. staging for a Preview).
- * Without them only Vercel's production build uses the production project; see ./supabase-target.ts.
+ * The Supabase client (used by /admin and the enquiry form). The connection details live in ./supabase-config.ts,
+ * which doesn't load the client library, so public pages that only need them stay small; they are re-exported here
+ * so existing imports keep working.
  */
-export const SUPABASE_TARGET = resolveSupabaseTarget({
-  url: import.meta.env["VITE_SUPABASE_URL"],
-  key: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
-  deployEnv: typeof __DEPLOY_ENV__ === "undefined" ? "" : __DEPLOY_ENV__,
-});
-export const SUPABASE_URL: string = SUPABASE_TARGET.url;
-export const SUPABASE_PUBLISHABLE_KEY: string = SUPABASE_TARGET.key;
-if (SUPABASE_TARGET.source === "blocked") console.error(`[supabase] ${SUPABASE_TARGET.problem}`);
+export {
+  GALLERY_BUCKET,
+  SUPABASE_PUBLISHABLE_KEY,
+  SUPABASE_TARGET,
+  SUPABASE_URL,
+} from "./supabase-config";
 
 let browserClient: SupabaseClient | undefined;
 
@@ -34,5 +27,3 @@ export function getSupabase(): SupabaseClient {
   });
   return browserClient;
 }
-
-export const GALLERY_BUCKET = "gallery";

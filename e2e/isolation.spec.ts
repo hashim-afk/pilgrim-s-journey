@@ -10,8 +10,9 @@ test("the test server runs on this machine with the fake Supabase settings (used
   baseURL,
 }) => {
   expect(new URL(baseURL!).hostname).toBe("127.0.0.1");
-  // Vite gives the same import.meta.env to the browser bundle and to the server-side render.
-  const src = await (await request.get("/src/lib/supabase.ts")).text();
+  // Vite gives the same import.meta.env to the browser bundle and to the server-side render. The settings are read
+  // in src/lib/supabase-config.ts (moved out of supabase.ts on 2026-10-21 so public pages don't load the client).
+  const src = await (await request.get("/src/lib/supabase-config.ts")).text();
   expect(src).toContain(`"VITE_SUPABASE_URL": "${FAKE_SUPABASE_URL}"`);
   expect(src).not.toMatch(new RegExp(`"VITE_SUPABASE_URL":\\s*"[^"]*${PRODUCTION_REF}`));
 });
