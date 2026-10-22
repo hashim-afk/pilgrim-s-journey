@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +21,8 @@ import { useContent } from "@/lib/content";
 import { getSupabase } from "@/lib/supabase";
 import { pageHead } from "@/lib/seo";
 import { Ltr, useI18n } from "@/i18n/context";
+import { en } from "@/i18n/en";
+import { ur } from "@/i18n/ur";
 
 export const Route = createFileRoute("/contact")({
   head: () => pageHead({
@@ -63,6 +65,13 @@ function Contact() {
   const [outcome, setOutcome] = useState<SaveOutcome | "saving" | null>(null);
   // Set synchronously, so a second press arriving before React re-renders is ignored too.
   const saving = useRef(false);
+  // The page is first shown as server-rendered HTML. Until React has taken it over, pressing send would make the
+  // browser submit the form itself, as a GET request that puts the name, phone and message in the page address
+  // (history, server logs) and saves nothing. So send stays disabled until this component is running in the browser
+  // (a disabled default button also stops Enter from submitting), and a notice offers WhatsApp and phone meanwhile.
+  // Also covers JavaScript being off or the app's code failing to load. (Found 2026-10-22.)
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   async function save(a: Attempt) {
     if (saving.current) return;
@@ -131,7 +140,9 @@ function Contact() {
           <label className={label}>{c.travellers} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="travellers" type="number" inputMode="numeric" min="1" max="100" required defaultValue="1" /></label>
           <label className={`${label} sm:col-span-2`}>{c.month} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="month" type="month" required /></label>
           <label className={`${label} sm:col-span-2`}>{c.message} <span className="font-normal text-muted-foreground">{c.optional}</span><textarea className="field mt-2 min-h-32 resize-y" name="message" placeholder={c.messagePlaceholder} /></label>
-          <div className="sm:col-span-2"><Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto" disabled={outcome === "saving"} aria-disabled={outcome === "saving"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button></div>
+          <div className="sm:col-span-2"><Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto" disabled={!ready || outcome === "saving"} aria-disabled={!ready || outcome === "saving"} aria-describedby={ready ? undefined : "enquiry-not-ready"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button>
+            {!ready && <div id="enquiry-not-ready" data-testid="enquiry-not-ready" className="mt-3 space-y-3 text-sm leading-6 text-muted-foreground">{/* Shown before the app is running, when the page is still the server's HTML, which is always in English: so both languages. */}<p lang="en" dir="ltr">{en.contact.formNotReady}</p><p lang="ur" dir="rtl">{ur.contact.formNotReady}</p><div className="flex flex-wrap gap-3"><Button asChild variant="outline"><a href={business.whatsappUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.whatsapp}</a></Button><Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button></div></div>}
+          </div>
         </form>
         {/* Always present, so screen readers announce what changes in it. Stays until the next send: never a passing toast. */}
         <div className="mt-6 space-y-3" aria-live="polite" data-testid="enquiry-status">

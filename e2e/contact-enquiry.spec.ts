@@ -584,3 +584,128 @@ test("answer lost in English, customer switches to Urdu and sends the same detai
   expect(ids[1]).toBe(ids[0]);
   expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
 });
+
+// Early send (found 2026-10-22): before the page's JavaScript has taken over, the server-rendered form used to be
+// sendable, and the browser then submitted it itself as GET /contact?name=…&phone=…&message=… (details in the page
+// address, history and server logs; nothing saved). Send must stay disabled until the app is ready.
+/** The app's JavaScript only (not stylesheets or images, which must load for the page to render at all). */
+const APP_CODE = (u: URL) => {
+  if (u.origin === new URL(ORIGIN).origin) return false;
+  if (
+    /\.(css|png|jpe?g|svg|webp|gif|ico|woff2?)$/.test(u.pathname) ||
+    u.pathname.endsWith("/styles.css")
+  )
+    return false;
+  return (
+    /^\/(src|node_modules|@id|@vite|@fs|@react-refresh)\//.test(u.pathname) ||
+    /\.(m?js|tsx?)$/.test(u.pathname)
+  );
+};
+
+async function fillEarly(page: Page) {
+  const f = page.locator("form").first();
+  await f.locator('input[name="name"]').fill("Bilal Ahmed");
+  await f.locator('input[name="phone"]').fill("0300-1112223");
+  await f.locator('select[name="package"]').selectOption({ index: 1 });
+  await f.locator('input[name="month"]').fill("2027-01");
+  await f.locator('textarea[name="message"]').fill("Elderly parents");
+}
+function recordPageLoads(page: Page) {
+  const loads: string[] = [];
+  page.on("request", (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame())
+      loads.push(`${r.method()} ${r.url()}`);
+  });
+  return loads;
+}
+async function expectNothingSentNatively(page: Page, loads: string[]) {
+  await page.waitForTimeout(1000); // give a native submission time to start
+  expect(new URL(page.url()).search).toBe("");
+  expect(loads).toHaveLength(1);
+  expect(loads[0]).toMatch(/^GET .*\/contact$/);
+  for (const secret of ["Bilal", "1112223", "Elderly"]) expect(page.url()).not.toContain(secret);
+}
+
+for (const mode of ["app code never arrives", "JavaScript switched off"] as const) {
+  test(`before the form is ready (${mode}): it can't be sent, nothing goes into the address, WhatsApp and phone are offered`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: mode !== "JavaScript switched off",
+    });
+    await context.route(APP_CODE, (r) => r.abort("blockedbyclient"));
+    const page = await context.newPage();
+    const loads = recordPageLoads(page);
+    await page.goto("/contact", { waitUntil: "domcontentloaded" });
+    const send = page.locator('form button[type="submit"]');
+    await expect(send).toBeDisabled();
+    const notice = page.getByTestId("enquiry-not-ready");
+    await expect(notice).toContainText(en.contact.formNotReady);
+    await expect(notice.getByRole("link", { name: en.contact.whatsapp })).toHaveAttribute(
+      "href",
+      "https://wa.me/923005003232",
+    );
+    await expect(notice.getByRole("link", { name: /Call 051-4853348/ })).toHaveAttribute(
+      "href",
+      "tel:0514853348",
+    );
+    await fillEarly(page);
+    await page.locator('input[name="name"]').press("Enter"); // implicit submission
+    await send.click({ force: true }); // a disabled button does nothing even when clicked
+    await expectNothingSentNatively(page, loads);
+    await context.close();
+  });
+}
+
+test("if the app code arrives late, the form becomes usable, keeps what was typed, and saves normally", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  await routeToFakeBackend(page, be);
+  await page.addInitScript(() => localStorage.removeItem("kh-admin-auth"));
+  await context.route("https://wa.me/**", (r) => r.fulfill({ status: 200, body: "whatsapp" }));
+  let release!: () => void;
+  const released = new Promise<void>((res) => (release = res));
+  await context.route(APP_CODE, async (r) => {
+    await released;
+    return r.fallback();
+  });
+  const loads = recordPageLoads(page);
+  // Module scripts hold back DOMContentLoaded, so wait for the server-rendered form itself.
+  await page.goto("/contact", { waitUntil: "commit" });
+  const send = page.locator('form button[type="submit"]');
+  await expect(send).toBeDisabled();
+  await fillEarly(page);
+  await page.locator('input[name="name"]').press("Enter");
+  await send.click({ force: true });
+  await expectNothingSentNatively(page, loads);
+
+  release();
+  await expect(send).toBeEnabled();
+  await expect(page.getByTestId("enquiry-not-ready")).toHaveCount(0);
+  await expect(page.locator('input[name="name"]')).toHaveValue("Bilal Ahmed");
+  await expect(page.locator('textarea[name="message"]')).toHaveValue("Elderly parents");
+  const wa = await sendAndGetWhatsApp(page);
+  expect(decodeURIComponent(wa.url())).toContain("Name: Bilal Ahmed");
+  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
+  expect(ids).toHaveLength(1);
+  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(1);
+  expect(new URL(page.url()).search).toBe("");
+});
+
+test("the not-ready notice is shown in both languages (the page's HTML is always English before the app runs)", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => localStorage.setItem("kh-lang", "ur"));
+  await context.route(APP_CODE, (r) => r.abort("blockedbyclient"));
+  const page = await context.newPage();
+  await page.goto("/contact", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('form button[type="submit"]')).toBeDisabled();
+  const notice = page.getByTestId("enquiry-not-ready");
+  await expect(notice.locator('p[lang="ur"][dir="rtl"]')).toHaveText(ur.contact.formNotReady);
+  await expect(notice.locator('p[lang="en"][dir="ltr"]')).toHaveText(en.contact.formNotReady);
+  await context.close();
+});

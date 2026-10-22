@@ -252,6 +252,7 @@ export const en = {
     optional: "(optional)",
     messagePlaceholder: "For example: travelling with elderly parents, need a wheelchair, prefer a close hotel",
     submit: "Continue to WhatsApp",
+    formNotReady: "The form is still loading and can't be sent yet. If it doesn't become available, please message us on WhatsApp or call us; these work straight away.",
     nameRequired: "Please enter your name.",
     phoneRequired: "Please enter a Pakistani mobile number: 11 digits starting with 03, such as 0300-1234567, or the same number with +92, such as +92 300 1234567.",
     saving: "Sending your enquiry to our office…",
