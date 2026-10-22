@@ -36,4 +36,11 @@ describe("admin English and Urdu texts", () => {
       expect(ur[k], k).toMatch(/[؀-ۿ]/);
     }
   });
+  it("the 2026-10-22 section-download recovery messages are written in Urdu script", () => {
+    for (const k of ["sectionLoadFailTitle", "sectionLoadFailHelp", "reloadPage", "reloading"]) {
+      expect(en[k], k).toBeTruthy();
+      expect(ur[k], k).toMatch(/[؀-ۿ]/);
+      expect(ur[k], k).not.toBe(en[k]);
+    }
+  });
 });

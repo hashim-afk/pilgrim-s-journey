@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { ChevronDown, CircleAlert, MessageCircle, MoreHorizontal, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -95,7 +95,7 @@ export function WhatsAppMenu({ label, link, onSent, size = "sm", className = "" 
  * A request failed and there is nothing to show yet: say so plainly and offer Try again.
  * Never shown as "no records" – an empty list is only shown after a successful empty answer.
  */
-export function LoadError({ title, help, detail, onRetry }: { title?: string; help?: string; detail?: string; onRetry: () => Promise<unknown> | void }) {
+export function LoadError({ title, help, detail, onRetry, action, busyAction }: { title?: string; help?: string; detail?: string; onRetry: () => Promise<unknown> | void; action?: string; busyAction?: string }) {
   const { t } = useAdminI18n();
   const [busy, setBusy] = useState(false);
   return (
@@ -104,7 +104,7 @@ export function LoadError({ title, help, detail, onRetry }: { title?: string; he
       <p className="mt-1 text-sm text-muted-foreground">{help ?? t.loadFailHelp}</p>
       {detail && <p className="mt-1 text-xs text-muted-foreground" dir="auto">{detail}</p>}
       <Button variant="gold" className="mt-4" disabled={busy} onClick={async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } }}>
-        <RefreshCw className={busy ? "animate-spin" : ""} aria-hidden="true" /> {busy ? t.retrying : t.tryAgain}
+        <RefreshCw className={busy ? "animate-spin" : ""} aria-hidden="true" /> {busy ? (busyAction ?? t.retrying) : (action ?? t.tryAgain)}
       </Button>
     </div>
   );
@@ -129,4 +129,54 @@ export function StaleBanner({ text, onRetry }: { text?: string; onRetry: () => P
 export function Loading() {
   const { t } = useAdminI18n();
   return <p role="status" aria-live="polite" className="text-muted-foreground">{t.loading}</p>;
+}
+
+/**
+ * Admin sections loaded on demand (performance, 2026-10-21): when a section's code can't be downloaded (connection
+ * dropped, server unreachable), the lazy loader throws this instead of the browser's own error, so the section can
+ * show a recovery screen. Any other error is not touched.
+ */
+export class SectionLoadError extends Error {
+  constructor(cause: unknown) {
+    super(`Admin section could not be downloaded: ${String(cause)}`);
+    this.name = "SectionLoadError";
+  }
+}
+/** For the lazy loaders: `import(…).then(pick, sectionLoadFailed)`. */
+export function sectionLoadFailed(cause: unknown): never {
+  throw new SectionLoadError(cause);
+}
+
+/**
+ * Wraps the open admin section. If that section's code couldn't be downloaded it shows how to recover, while the menu
+ * and every other section keep working. Browsers remember a failed module download for the rest of the page's life,
+ * so trying again in place would fail again: the way back is reloading the page (the dashboard already asks before
+ * a reload would drop unsaved changes). Errors that are not download failures are passed on unchanged.
+ */
+export class SectionBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  override state: { error: unknown } = { error: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  override componentDidCatch(error: unknown) {
+    if (error instanceof SectionLoadError) console.error(error);
+  }
+  override render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    if (!(error instanceof SectionLoadError)) throw error;
+    return <SectionLoadFailed />;
+  }
+}
+function SectionLoadFailed() {
+  const { t } = useAdminI18n();
+  return (
+    <LoadError
+      title={t.sectionLoadFailTitle}
+      help={t.sectionLoadFailHelp}
+      action={t.reloadPage}
+      busyAction={t.reloading}
+      onRetry={() => window.location.reload()}
+    />
+  );
 }

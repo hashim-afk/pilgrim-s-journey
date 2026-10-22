@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
@@ -17,18 +17,27 @@ import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type 
 import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
 import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
-import { ProfitReport } from "@/components/admin-reports";
 import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
 import { DemoBanner } from "@/components/admin-demo";
-import { FilterChips, LoadError, Loading, StaleBanner, ago, type Chip } from "@/components/admin-ui";
-import { AgencyTab } from "@/components/admin-agencies";
+import { FilterChips, LoadError, Loading, SectionBoundary, StaleBanner, ago, sectionLoadFailed, type Chip } from "@/components/admin-ui";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
-import { TicketsTab } from "@/components/admin-tickets";
-import { HotelsTab } from "@/components/admin-hotels";
 import { DraftStore } from "@/components/admin-drafts";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
 import { DATE_TIME } from "@/lib/admin-format";
+
+import { AgencyTab } from "@/components/admin-agencies";
+import { TicketsTab } from "@/components/admin-tickets";
+import { ProfitReport } from "@/components/admin-reports";
+
+// The Hotels section is downloaded only when it is opened (performance, 2026-10-21): it is used nowhere else, so the
+// admin's first screen doesn't wait for it. A failed download shows a recovery screen in that section only
+// (SectionBoundary in admin-ui.tsx). Measured before choosing (production builds, 2026-10-22): loading Tickets or
+// Agencies this way made the bundler split code the PUBLIC pages share into many small files (19 instead of 3, about
+// 5 KB more gzip on every public page), so they stay part of the main admin code for now. The profit report saved
+// nothing. Invoices, the overview and the package builder are needed by the dashboard itself (useAccounts,
+// usePackagesData).
+const HotelsTab = lazy(() => import("@/components/admin-hotels").then((m) => ({ default: m.HotelsTab }), sectionLoadFailed));
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -310,7 +319,10 @@ function Dashboard({ email }: { email: string }) {
       <>
         {contentMissing && <StaleBanner text={t.contentFailBanner} onRetry={site.load} />}
         {staleError && <StaleBanner onRetry={retryLists} />}
-        {body}
+        {/* A new boundary per section: a section that failed to download doesn't block the others. */}
+        <SectionBoundary key={tab}>
+          <Suspense fallback={<Loading />}>{body}</Suspense>
+        </SectionBoundary>
       </>
     );
   }
