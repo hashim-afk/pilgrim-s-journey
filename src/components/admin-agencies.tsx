@@ -9,7 +9,7 @@ import { agencyLedger, suggestAllocation, totalOwed, unallocatedOf, type Agency,
 import { allocateAdvance, newRequestId, recordAgencyPayment, type AgencyPayClient, type AllocationLine } from "@/lib/agency-payment";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles } from "@/components/admin-attachments";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
-import { PageHead, StatStrip } from "@/components/admin-kit";
+import { EmptyState, NoMatch, PageHead, StatStrip } from "@/components/admin-kit";
 import {
   ArmedDelete, BillStatusBadge, EMAIL_RE, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
   money, type Accounts, type AgencyPayment, type Method,
@@ -138,7 +138,7 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
             </select>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={owingOnly} onChange={(e) => setOwingOnly(e.target.checked)} /> {t.agOnlyOwing}</label>
           </div>
-          {!rows.length ? <Panel><p className="text-muted-foreground">{ledgers.length ? t.agNoMatch : t.agNone}</p></Panel> : <>
+          {!rows.length ? (ledgers.length ? <NoMatch text={t.agNoMatch} onClear={() => setQuery("")} /> : <EmptyState title={t.agNone} />) : <>
             {[{ key: "owe", title: t.agToPay, list: rows.filter((l) => l.balance > 0) }, { key: "settled", title: t.agSettled, list: rows.filter((l) => l.balance <= 0) }].filter((g) => g.list.length).map((g) => (
               <section key={g.key} className="space-y-2">
                 <h2 className="px-1 font-display text-lg">{g.title} <span className="font-sans text-sm text-muted-foreground">({g.list.length})</span></h2>

@@ -12,7 +12,7 @@ import {
 } from "@/lib/package-pricing";
 import type { Accounts } from "@/components/admin-accounts";
 import { FilterChips, MoreMenu, WhatsAppMenu } from "@/components/admin-ui";
-import { DeleteButton } from "@/components/admin-kit";
+import { DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
 import { normaliseStops } from "@/lib/ticket-info";
 import { DATE } from "@/lib/admin-format";
 
@@ -78,7 +78,7 @@ export function usePackagesData() {
 /* Small UI helpers                                                    */
 /* ------------------------------------------------------------------ */
 function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</div>;
+  return <div className={`kh-card p-5 sm:p-6 ${className}`}>{children}</div>;
 }
 function Lbl({ label, hint, children, className = "" }: { label: string; hint?: string | undefined; children: ReactNode; className?: string }) {
   return <label className={`grid content-start gap-1.5 text-sm font-semibold ${className}`}>{label}{children}{hint && <span className="text-xs font-normal text-muted-foreground">{hint}</span>}</label>;
@@ -253,7 +253,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
           <Panel>
-            <h3 className="font-display text-lg">{t.pbQuoteDetails}</h3>
+            <h3 className="kh-h3">{t.pbQuoteDetails}</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Lbl label={t.acCustomer}><input dir="auto" className="field" value={customer} onChange={(e) => setCustomer(e.target.value)} /></Lbl>
               <Lbl label={t.acPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={phone} onChange={(e) => setPhone(e.target.value)} /></Lbl>
@@ -392,7 +392,7 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
           <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { void remove(deleting.id); setDeleting(null); }}>{t.confirmDelete}</Button><Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t.close}</Button></span>
         </div>
       )}
-      {!rows.length ? <div className="p-5"><p className="text-muted-foreground">{quotes.length ? t.pbNoMatch : t.pbNoQuotes}</p>{quotes.length > 0 && <Button variant="link" className="h-auto px-0" onClick={() => { setQuery(""); setStatus("all"); }}>{t.tiClear}</Button>}</div> : (
+      {!rows.length ? <div className="p-2">{quotes.length ? <NoMatch text={t.pbNoMatch} onClear={() => { setQuery(""); setStatus("all"); }} /> : <EmptyState title={t.pbNoQuotes} />}</div> : (
         <ul className="divide-y divide-border">
           {rows.map((x) => (
             <li key={x.id} className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm ${x.id === activeId ? "bg-accent/10" : ""}`}>

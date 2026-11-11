@@ -15,7 +15,7 @@ import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attach
 import { checkInvoicePayment, fieldForServerError, type PaymentFieldErrors } from "@/lib/payment-checks";
 import { isRequestReused, isUnknownOutcome, newRequestId, recordInvoicePayment, type PaymentClient } from "@/lib/invoice-payment";
 import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
-import { DeleteButton } from "@/components/admin-kit";
+import { DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
 
@@ -142,7 +142,7 @@ const sumItems = (items: InvoiceItem[]) => items.reduce((s, i) => s + i.qty * i.
 /* Small UI helpers                                                    */
 /* ------------------------------------------------------------------ */
 export function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</div>;
+  return <div className={`kh-card p-5 sm:p-6 ${className}`}>{children}</div>;
 }
 export function Lbl({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return <label className={`grid gap-1.5 text-sm font-semibold ${className}`}>{label}{children}</label>;
@@ -237,7 +237,7 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
     .filter((r): r is { i: Invoice; paid: number; due: "overdue" | "soon" } => r.due === "overdue" || r.due === "soon")
     .sort((a, b) => (a.i.due_date ?? "").localeCompare(b.i.due_date ?? ""));
   return (
-    <div className="rounded-lg border border-border bg-card p-5 shadow-sm">
+    <div className="kh-card p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-display text-xl"><BellRing className="h-5 w-5 text-accent" /> {t.acRemTitle}</h2>
         <Button variant="link" size="sm" onClick={onOpen}>{t.acRemViewAll}</Button>
@@ -335,7 +335,7 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
       </div>
       <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
       <input type="search" dir="auto" className="field h-11" placeholder={t.acSearch} aria-label={t.acSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
-      {!rows.length ? <Panel><p className="text-muted-foreground">{all.length ? t.acNoMatch : t.acEmpty}</p>{all.length > 0 && <Button variant="link" className="h-auto px-0" onClick={() => { setQuery(""); setFilter("all"); }}>{t.tiClear}</Button>}</Panel> : months.map((m) => {
+      {!rows.length ? (all.length ? <NoMatch text={t.acNoMatch} onClear={() => { setQuery(""); setFilter("all"); }} /> : <EmptyState title={t.acEmpty} />) : months.map((m) => {
         const sales = m.items.filter((r) => !r.i.cancelled).reduce((sum, r) => sum + r.i.total, 0);
         return (
           <section key={m.key} className="space-y-2">

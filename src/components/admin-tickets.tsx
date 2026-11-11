@@ -7,7 +7,7 @@ import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { METHODS, methodLabel, printVoucher, today, type Accounts } from "@/components/admin-accounts";
 import { createAgency, useLedgers } from "@/components/admin-agencies";
 import { FilterChips, LoadError, Loading, MoreMenu, PhoneFilters, StaleBanner } from "@/components/admin-ui";
-import { PageHead, StatStrip } from "@/components/admin-kit";
+import { EmptyState, NoMatch, PageHead, StatStrip } from "@/components/admin-kit";
 import type { PackagesData, TicketSale } from "@/components/admin-packages";
 import type { AgencyKind } from "@/lib/agency-ledger";
 import {
@@ -45,7 +45,7 @@ function dbError(t: AdminDict, msg: string) {
 /* Small UI pieces                                                     */
 /* ------------------------------------------------------------------ */
 function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <section className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</section>;
+  return <section className={`kh-card p-5 sm:p-6 ${className}`}>{children}</section>;
 }
 function Field({ label, hint, error, children, className = "" }: { label: string; hint?: string | undefined; error?: boolean | undefined; children: ReactNode; className?: string }) {
   return (
@@ -268,7 +268,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
 
       {!deleting ? null : deleteBanner}
 
-      {!filtered.length ? <Panel><p className="text-muted-foreground">{narrowed ? t.tkNoMatch : t.tkEmpty}</p></Panel> : <>
+      {!filtered.length ? (narrowed ? <NoMatch text={t.tkNoMatch} onClear={() => { setFilters(emptyFilters()); setChip("all"); }} /> : <EmptyState title={t.tkEmpty} action={<Button variant="gold" className="self-start" onClick={() => setView({ kind: "form", id: null, back: { kind: "list" } })}><Plus /> {t.tkAdd}</Button>} />) : <>
         {/* Computer: the full table, scrolls sideways; the customer column stays put. */}
         <div className="hidden rounded-xl border border-border bg-card shadow-sm md:block">
           <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiScrollHint}</p>
@@ -470,7 +470,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel>
-          <h3 className="font-display text-lg">{t.tiSecTicketDetails}</h3>
+          <h3 className="kh-h3">{t.tiSecTicketDetails}</h3>
           <dl className="mt-2 divide-y divide-border text-sm">
             {info(t.acCustomer, x.customer_name)}
             {info(t.tkNumber, x.tickets)}
@@ -484,14 +484,14 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
           </dl>
         </Panel>
         <Panel>
-          <h3 className="font-display text-lg">{t.tiSecSellingDetails}</h3>
+          <h3 className="kh-h3">{t.tiSecSellingDetails}</h3>
           <dl className="mt-2 divide-y divide-border text-sm">
             {info(t.tiSellPer, <Amount n={x.sell_price} />)}
             <Row label={t.tiTotalSell} strong><Amount n={row.totalSell} /> <span className="block text-xs font-normal text-muted-foreground"><bdi dir="ltr">{x.tickets} × {rs(x.sell_price)}</bdi></span></Row>
           </dl>
         </Panel>
         <Panel>
-          <h3 className="font-display text-lg">{t.tiSecPurchasingDetails}</h3>
+          <h3 className="kh-h3">{t.tiSecPurchasingDetails}</h3>
           <dl className="mt-2 divide-y divide-border text-sm">
             {info(t.tiAgency, row.agencyName || <span className="font-semibold text-destructive">{t.tkNoAgencyShort}</span>)}
             {info(t.tiBuyPer, <Amount n={x.buy_price} />)}
@@ -512,7 +512,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
       </div>
 
       <Panel>
-        <h3 className="font-display text-lg">{t.tiSecSummary}</h3>
+        <h3 className="kh-h3">{t.tiSecSummary}</h3>
         <dl className="mt-2 grid gap-x-8 text-sm sm:grid-cols-2">
           <div className="divide-y divide-border">
             {info(t.tiTotalSell, <Amount n={row.totalSell} />)}
@@ -552,7 +552,7 @@ function PaymentsPanel({ side, title, totalLabel, total, paid, state, items, adv
   return (
     <Panel className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-lg">{title}</h3>
+        <h3 className="kh-h3">{title}</h3>
         <StateBadge state={state} />
       </div>
       {blocked && state === "booking" ? <p className="rounded-md bg-muted/60 p-3 text-sm">{blocked}</p> : <>
@@ -717,7 +717,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
       <div><h1 className="kh-h1">{ticket ? t.tkEdit : t.tkAdd}</h1><p className="mt-1 text-sm text-muted-foreground">{ticket ? t.tiEditHelp : t.tiAllRequired}</p></div>
 
       <Panel>
-        <h3 className="font-display text-lg">{t.tiSecTicketDetails}</h3>
+        <h3 className="kh-h3">{t.tiSecTicketDetails}</h3>
         <div className="mt-3 grid gap-4 md:grid-cols-3">
           <Field label={t.acCustomer} error={bad("customer_name")}><input dir="auto" required className={inputCls("customer_name")} aria-invalid={bad("customer_name")} value={f.customer_name} onChange={(e) => set({ customer_name: e.target.value })} /></Field>
           <Field label={t.acPhone} error={bad("customer_phone")} hint={bad("customer_phone") ? t.tiPhoneHint : undefined}><input dir="ltr" required inputMode="tel" className={inputCls("customer_phone", "text-start")} aria-invalid={bad("customer_phone")} placeholder="03xx-xxxxxxx" value={f.customer_phone} onChange={(e) => set({ customer_phone: e.target.value })} /></Field>
@@ -729,7 +729,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
 
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-display text-lg">{t.tiSecFlight}</h3>
+          <h3 className="kh-h3">{t.tiSecFlight}</h3>
           <div role="radiogroup" aria-label={t.tiTripType} className="inline-flex rounded-lg border border-border bg-muted/50 p-1">
             {(["oneway", "return"] as TripType[]).map((v) => (
               <button key={v} type="button" role="radio" aria-checked={f.trip_type === v} onClick={() => set(v === "return" && !f.return_from.trim() && !f.return_to.trim() ? { trip_type: v, return_from: f.flight_to, return_to: f.flight_from, return_stops: f.return_stops.length ? f.return_stops : [...f.stops].reverse() } : { trip_type: v })}
@@ -766,14 +766,14 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel>
-          <h3 className="font-display text-lg">{t.tiSecSellingDetails}</h3>
+          <h3 className="kh-h3">{t.tiSecSellingDetails}</h3>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <Field label={t.tiSellPer} error={bad("sell_price")}><input type="number" inputMode="decimal" min={0} step="any" required dir="ltr" className={inputCls("sell_price", "text-start")} aria-invalid={bad("sell_price")} placeholder="0" value={f.sell_price} onChange={(e) => set({ sell_price: e.target.value })} /></Field>
             <div className="self-end rounded-md bg-muted/60 p-3 text-sm" aria-live="polite"><span className="block text-muted-foreground">{t.tiTotalSell}</span><bdi dir="ltr" className="font-bold">{count || 0} × {rs(sell)} = {rs(totalSell)}</bdi></div>
           </div>
         </Panel>
         <Panel>
-          <h3 className="font-display text-lg">{t.tiSecPurchasingDetails}</h3>
+          <h3 className="kh-h3">{t.tiSecPurchasingDetails}</h3>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <Field label={t.tiAgency} error={bad("agency_id")} hint={row && row.agPaid > 0 ? t.tiAgencyLocked : undefined}>
               <select required className={inputCls("agency_id")} aria-invalid={bad("agency_id")} value={f.agency_id} disabled={!!row && row.agPaid > 0} onChange={(e) => set({ agency_id: e.target.value })}>

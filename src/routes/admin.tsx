@@ -22,7 +22,7 @@ import { DemoBanner } from "@/components/admin-demo";
 import { FilterChips, LoadError, Loading, SectionBoundary, StaleBanner, ago, sectionLoadFailed, type Chip } from "@/components/admin-ui";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { DraftStore } from "@/components/admin-drafts";
-import { ConfirmDialog, DeleteButton, PageHead, Pill } from "@/components/admin-kit";
+import { ConfirmDialog, DeleteButton, EmptyState, NoMatch, PageHead, Pill } from "@/components/admin-kit";
 import { HOTEL_DRAFT_KEY } from "@/lib/hotel-draft";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
@@ -596,7 +596,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
       <FilterChips chips={chips} value={filter} onChange={(v) => { setFilter(v); setOpenId(null); }} label={t.filterLabel} />
       <input type="search" dir="auto" className="field h-11" placeholder={t.enqSearch} aria-label={t.enqSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
 
-      {!visible.length ? <Card><p className="text-muted-foreground">{q ? t.enqNoMatch : t.enqEmpty}</p></Card> : (
+      {!visible.length ? (q ? <NoMatch text={t.enqNoMatch} onClear={() => setQuery("")} /> : <EmptyState title={t.enqEmpty} />) : (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
           {visible.map((r) => {
             const open = openId === r.id;
@@ -1264,7 +1264,7 @@ function EditorFrame({ contentKey, title, help, note, dirty, onSave, onReset, on
 }
 
 function Card({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-lg border border-border bg-card p-5 shadow-sm ${className}`}>{children}</div>;
+  return <div className={`kh-card p-5 sm:p-6 ${className}`}>{children}</div>;
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string | undefined; children: ReactNode }) {
