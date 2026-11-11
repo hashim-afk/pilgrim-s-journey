@@ -294,10 +294,10 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
               <p className="mt-1 text-sm">{[a.contact, a.phone && <bdi key="p" dir="ltr">{a.phone}</bdi>, a.email && <bdi key="e" dir="ltr">{a.email}</bdi>, a.address].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
               {a.notes && <p className="mt-1 text-xs text-muted-foreground">{a.notes}</p>}
             </div>
-            <div className="grid grid-cols-3 gap-4 text-sm">
+            <div className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm sm:gap-4">
               <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={ledger.owed} className="text-base font-semibold" /></span>
               <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={ledger.paid} className="text-base font-semibold" /></span>
-              <span><span className="block text-muted-foreground">{ledger.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(ledger.balance)} className={`text-lg font-bold ${ledger.balance > 0 ? "text-foreground" : "text-success"}`} /></span>
+              <span><span className="block text-muted-foreground">{ledger.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(ledger.balance)} className={`text-base font-bold min-[400px]:text-lg ${ledger.balance > 0 ? "text-foreground" : "text-success"}`} /></span>
             </div>
           </div>
           {ledger.advance > 0.5 && <p className="mt-3 rounded-md bg-secondary/10 p-3 text-sm">{fill(t.agUnallocatedTotal, { n: money(ledger.advance) })}</p>}

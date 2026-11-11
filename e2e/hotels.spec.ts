@@ -105,7 +105,8 @@ test("switching to another section keeps the unsaved hotel, which can then be sa
   await page.getByRole("button", { name: "Invoices", exact: true }).first().click();
   await expect(page.getByText("Hamza Ali").first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Hotels", exact: true }).first().click();
+  await page.getByRole("button", { name: "Website", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Hotels( \(.+\))?$/ }).first().click();
   await expect(page.getByRole("heading", { name: "Edit KISWA TOWER" })).toBeVisible();
   await expect(page.getByLabel("Hotel name")).toHaveValue("KISWA TOWERS");
   await expect(page.getByText("Your unsaved changes to this hotel were kept.")).toBeVisible();
@@ -115,8 +116,9 @@ test("switching to another section keeps the unsaved hotel, which can then be sa
   await expect(page.getByText("KISWA TOWERS saved.")).toBeVisible();
   expect(hotel(be, "sh1").name).toBe("KISWA TOWERS");
   // Saved: the draft is gone, so the next visit shows the list.
-  await page.getByRole("button", { name: "Overview", exact: true }).first().click();
-  await page.getByRole("button", { name: "Hotels", exact: true }).first().click();
+  await page.getByRole("button", { name: "Today", exact: true }).first().click();
+  await page.getByRole("button", { name: "Website", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Hotels( \(.+\))?$/ }).first().click();
   await expect(page.getByRole("heading", { name: "Hotels Management" })).toBeVisible();
   expect(popups).toEqual([]);
 });
@@ -137,7 +139,7 @@ test("a new hotel with a picked photo survives a section switch and the browser'
     ]);
   await expect(page.getByText("Not saved yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "Overview", exact: true }).first().click();
+  await page.getByRole("button", { name: "Today", exact: true }).first().click();
   await expect(page).toHaveURL(/#overview$/);
   await page.goBack();
   await expect(page).toHaveURL(/#hotels$/);
@@ -377,8 +379,9 @@ test("a partial removal reports exactly the files left; the list survives switch
   expect(files(be)).not.toContain("hotels/sh1/front.jpg");
   expect(files(be)).toContain("hotels/sh1/lobby.jpg");
 
-  await page.getByRole("button", { name: "Overview", exact: true }).first().click();
-  await page.getByRole("button", { name: "Hotels", exact: true }).first().click();
+  await page.getByRole("button", { name: "Today", exact: true }).first().click();
+  await page.getByRole("button", { name: "Website", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Hotels( \(.+\))?$/ }).first().click();
   const left = page.getByRole("region", { name: "Photo files still to remove" });
   await expect(left).toContainText("KISWA TOWER: 1 file(s)");
   be.opts.keepFiles!.clear();

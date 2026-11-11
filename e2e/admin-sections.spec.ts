@@ -26,9 +26,15 @@ function recordHotelsDownloads(page: Page) {
 const nav = (page: Page, label: string) =>
   page
     .getByRole("button", {
-      name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( \\d+)?$`),
+      name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( \\(.+\\))?$`),
     })
     .first();
+// Redesign (D1): the website's six parts are tabs under one "Website" menu item, so a person opens Website, then the tab.
+const webTab = async (page: Page, website: string, label: string) => {
+  await nav(page, website).click();
+  // A tab with unsaved changes says so in its name ("Payment details (unsaved changes)").
+  await nav(page, label).click();
+};
 
 test("the admin opens without downloading the Hotels section, which downloads and shows when opened", async ({
   page,
@@ -40,7 +46,7 @@ test("the admin opens without downloading the Hotels section, which downloads an
   await page.waitForLoadState("networkidle");
   expect(seen).toEqual([]);
 
-  await nav(page, en.tabHotels).click();
+  await webTab(page, en.navWebsiteOne, en.tabHotels);
   await expect(page.getByRole("heading", { name: en.htTitle })).toBeVisible();
   await expect(page.getByText("KISWA TOWER").first()).toBeVisible();
   expect(seen.length).toBeGreaterThan(0);
@@ -59,18 +65,18 @@ test("switching between sections and languages still works with Hotels loaded on
   await signInWithFakeBackend(page, new FakeBackend());
   await page.goto("/admin#hotels");
   await expect(page.getByRole("heading", { name: en.htTitle })).toBeVisible();
-  await nav(page, en.tabTickets).click();
+  await nav(page, en.navTickets).click();
   await expect(page.locator("#admin-main h1")).toHaveText(en.tkTitle);
-  await nav(page, en.tabHotels).click();
+  await webTab(page, en.navWebsiteOne, en.tabHotels);
   await expect(page.getByRole("heading", { name: en.htTitle })).toBeVisible();
   await expect(page.getByText("KISWA TOWER").first()).toBeVisible();
 
   await page.getByRole("button", { name: "اردو" }).first().click();
   await expect(page.getByRole("heading", { name: ur.htTitle })).toBeVisible();
   await expect(page.locator('[dir="rtl"]').first()).toBeVisible();
-  await nav(page, ur.tabOverview).click();
+  await nav(page, ur.navToday).click();
   await expect(page.locator("#admin-main h1")).toHaveText(ur.greeting);
-  await nav(page, ur.tabHotels).click();
+  await webTab(page, ur.navWebsiteOne, ur.tabHotels);
   await expect(page.getByRole("heading", { name: ur.htTitle })).toBeVisible();
 });
 
@@ -86,7 +92,7 @@ test("if the Hotels section can't be downloaded: a clear message, the rest keeps
   await page.goto("/admin#overview");
   await expect(page.locator("#admin-main h1")).toHaveText(en.greeting);
 
-  await nav(page, en.tabHotels).click();
+  await webTab(page, en.navWebsiteOne, en.tabHotels);
   const alert = page.getByRole("alert").filter({ hasText: en.sectionLoadFailTitle });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText(en.sectionLoadFailHelp);
@@ -96,7 +102,7 @@ test("if the Hotels section can't be downloaded: a clear message, the rest keeps
   // The menu and the other sections still work.
   await nav(page, en.tabInvoices).click();
   await expect(page.getByText("Hamza Ali").first()).toBeVisible();
-  await nav(page, en.tabHotels).click();
+  await webTab(page, en.navWebsiteOne, en.tabHotels);
   await expect(alert).toBeVisible();
 
   // Once the connection is back, "Reload page" brings the section up.
@@ -129,11 +135,11 @@ test("with unsaved changes in another section, 'Reload page' asks first and noth
   await signInWithFakeBackend(page, new FakeBackend());
   await page.goto("/admin#payment");
   await page.getByLabel("IBAN").fill("PK99DRAFT");
-  await nav(page, en.tabHotels).click();
+  await webTab(page, en.navWebsiteOne, en.tabHotels);
   const alert = page.getByRole("alert").filter({ hasText: en.sectionLoadFailTitle });
   await alert.getByRole("button", { name: en.reloadPage }).click();
   await expect.poll(() => asked).toEqual(["beforeunload"]);
-  await nav(page, en.tabPayment).click();
+  await webTab(page, en.navWebsiteOne, en.tabPayment);
   await expect(page.getByLabel("IBAN")).toHaveValue("PK99DRAFT");
 });
 

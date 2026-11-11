@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, us
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
-  Landmark, LayoutDashboard, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
+  Globe, Landmark, LayoutDashboard, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,13 @@ import { DemoBanner } from "@/components/admin-demo";
 import { FilterChips, LoadError, Loading, SectionBoundary, StaleBanner, ago, sectionLoadFailed, type Chip } from "@/components/admin-ui";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { DraftStore } from "@/components/admin-drafts";
+import { ConfirmDialog } from "@/components/admin-kit";
+import { HOTEL_DRAFT_KEY } from "@/lib/hotel-draft";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
 import { DATE_TIME } from "@/lib/admin-format";
+// The redesign's stylesheet: linked from this route only, so the public website never loads it.
+import khCss from "@/styles/admin-kh.css?url";
 
 import { AgencyTab } from "@/components/admin-agencies";
 import { TicketsTab } from "@/components/admin-tickets";
@@ -42,6 +46,7 @@ const HotelsTab = lazy(() => import("@/components/admin-hotels").then((m) => ({ 
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [{ title: "Admin | Karwan-e-Hasnat" }, { name: "robots", content: "noindex, nofollow" }],
+    links: [{ rel: "stylesheet", href: khCss }],
   }),
   component: AdminPage,
 });
@@ -250,28 +255,33 @@ function Dashboard({ email }: { email: string }) {
     ? accounts.invoices.filter((i) => dueStateOf(i, accounts.payments.filter((p) => p.invoice_id === i.id).reduce((s, p) => s + p.amount, 0)) === "overdue").length
     : 0;
 
-  const groups: Array<{ label: string; items: NavItem[] }> = [
-    { label: t.navDaily, items: [
-      { id: "overview", label: t.tabOverview, icon: LayoutDashboard },
-      { id: "enquiries", label: t.tabEnquiries, icon: Inbox, badge: newCount, badgeTone: "gold" },
-      { id: "invoices", label: t.tabInvoices, icon: FileText, badge: overdueCount, badgeTone: "red" },
-      { id: "builder", label: t.tabPackageBuilder, icon: Calculator },
-      { id: "tickets", label: t.tabTickets, icon: Plane },
-      { id: "agency", label: t.tabAgency, icon: Building2 },
-      { id: "reports", label: t.tabProfit, icon: TrendingUp },
-    ] },
-    { label: t.navWebsite, items: [
-      { id: "packages", label: t.tabPackages, icon: Package },
-      { id: "departures", label: t.tabDepartures, icon: CalendarDays },
-      { id: "estimator", label: t.tabEstimator, icon: SlidersHorizontal },
-      { id: "payment", label: t.tabPayment, icon: Landmark },
-      { id: "gallery", label: t.tabGallery, icon: Images },
-      { id: "hotels", label: t.tabHotels, icon: Hotel },
-    ] },
+  // Menu (canvas "Navigation" board, decision D1): eight items in the order of the daily work, then one Website item
+  // whose six tabs keep their own #addresses. Counts are words plus a number (A3 is open, so Enquiries still counts New).
+  const daily: NavItem[] = [
+    { id: "overview", label: t.navToday, icon: LayoutDashboard },
+    { id: "enquiries", label: t.tabEnquiries, icon: Inbox, badge: newCount, badgeTone: "gold" },
+    { id: "builder", label: t.tabPackageBuilder, icon: Calculator },
+    { id: "invoices", label: t.tabInvoices, icon: FileText, badge: overdueCount, badgeTone: "red" },
+    { id: "tickets", label: t.navTickets, icon: Plane },
+    { id: "agency", label: t.tabAgency, icon: Building2 },
+    { id: "reports", label: t.tabProfit, icon: TrendingUp },
   ];
-  const all = groups.flatMap((g) => g.items);
+  const websiteTabs: NavItem[] = [
+    { id: "departures", label: t.tabDepartures, icon: CalendarDays },
+    { id: "packages", label: t.tabPackages, icon: Package },
+    { id: "estimator", label: t.tabEstimator, icon: SlidersHorizontal },
+    { id: "payment", label: t.tabPayment, icon: Landmark },
+    { id: "gallery", label: t.tabGallery, icon: Images },
+    { id: "hotels", label: t.tabHotels, icon: Hotel },
+  ];
+  const onWebsite = websiteTabs.some((w) => w.id === tab);
+  const all = [...daily, ...websiteTabs];
   const current = all.find((i) => i.id === tab) ?? all[0]!;
-  const bottom = all.filter((i) => ["overview", "enquiries", "invoices", "agency"].includes(i.id));
+  // A2 is open: the phone bar keeps the app's four (Today, Enquiries, Invoices, Agencies) until you choose.
+  const bottom = daily.filter((i) => ["overview", "enquiries", "invoices", "agency"].includes(i.id));
+  const badgeText = (item: NavItem) => (item.badge ? fill(item.badgeTone === "red" ? t.navBadgeLate : t.navBadgeNew, { n: item.badge }) : "");
+  const unsavedTab = (id: TabId) => drafts.has(id === "hotels" ? HOTEL_DRAFT_KEY : id);
+
 
   const websiteTab = (["packages", "departures", "estimator", "payment", "gallery"] as TabId[]).includes(tab);
   // Money pages don't need the website content to work. If it failed to load they still open, with a warning,
@@ -327,114 +337,121 @@ function Dashboard({ email }: { email: string }) {
     );
   }
 
-  const navList = (onPick: (id: TabId) => void) => (
-    <nav aria-label={t.navMenu} className="space-y-6">
-      {groups.map((g) => (
-        <div key={g.label}>
-          <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary-foreground/55">{g.label}</p>
-          <ul className="space-y-0.5">
-            {g.items.map((item) => {
-              const active = item.id === tab;
-              const Icon = item.icon;
-              return (
-                <li key={item.id}>
-                  <button type="button" onClick={() => onPick(item.id)} aria-current={active ? "page" : undefined}
-                    className={`group relative flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-start text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? "bg-primary-foreground/12 font-semibold text-primary-foreground" : "text-primary-foreground/75 hover:bg-primary-foreground/8 hover:text-primary-foreground"}`}>
-                    {active && <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-accent" />}
-                    <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-accent" : ""}`} aria-hidden="true" />
-                    <span className="flex-1 truncate">{item.label}</span>
-                    {!!item.badge && <span className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold ${item.badgeTone === "red" ? "bg-destructive text-destructive-foreground" : "bg-accent text-accent-foreground"}`}>{item.badge}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </nav>
+  const navLinks = (onPick: (id: TabId) => void) => (
+    <>
+      {daily.map((item) => {
+        const Icon = item.icon;
+        const badge = badgeText(item);
+        return (
+          <button key={item.id} type="button" className="kh-nav-link" onClick={() => onPick(item.id)} aria-current={item.id === tab ? "page" : undefined}>
+            <Icon aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {badge && <><span className={`kh-nav-badge ${item.badgeTone === "red" ? "kh-nav-badge--late" : "kh-nav-badge--count"}`} aria-hidden="true">{item.badgeTone === "red" ? badge : item.badge}</span><span className="kh-sr">({badge})</span></>}
+          </button>
+        );
+      })}
+      <div className="kh-nav-div" role="presentation" />
+      <button type="button" className="kh-nav-link" onClick={() => onPick(onWebsite ? tab : "departures")} aria-current={onWebsite ? "page" : undefined}>
+        <Globe aria-hidden="true" /><span className="flex-1">{t.navWebsiteOne}</span>
+      </button>
+    </>
   );
 
-  const footer = (
-    <div className="space-y-3 border-t border-primary-foreground/15 pt-4">
-      <div role="group" aria-label={t.language} className="grid grid-cols-2 rounded-md bg-primary-foreground/10 p-1">
-        <button type="button" lang="en" aria-pressed={!ur} onClick={() => setLang("en")} className={`min-h-9 cursor-pointer rounded font-sans text-sm font-semibold transition-colors ${!ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80 hover:text-primary-foreground"}`}>English</button>
-        <button type="button" lang="ur" aria-pressed={ur} onClick={() => setLang("ur")} className={`min-h-9 cursor-pointer rounded font-urdu text-sm transition-colors ${ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80 hover:text-primary-foreground"}`}>اردو</button>
+  const navFoot = (
+    <div className="kh-nav-foot">
+      <div className="kh-nav-lang" role="group" aria-label={t.language}>
+        <button type="button" className="kh-lang-btn" lang="en" aria-pressed={!ur} onClick={() => setLang("en")}>English</button>
+        <button type="button" className="kh-lang-btn" lang="ur" aria-pressed={ur} onClick={() => setLang("ur")}>اردو</button>
       </div>
-      <a href="/" target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><ExternalLink className="h-4 w-4" aria-hidden="true" /> {t.viewSite}</a>
-      <button type="button" onClick={signOut} className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-start text-sm text-primary-foreground/80 transition-colors hover:bg-primary-foreground/8 hover:text-primary-foreground"><LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" /> {t.signOut}</button>
-      <p className="truncate px-3 text-xs text-primary-foreground/75" title={email}><bdi dir="ltr">{email}</bdi></p>
+      <a className="kh-nav-link" href="/" target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" /> {t.viewSite}</a>
+      <button type="button" className="kh-nav-link" onClick={signOut}><LogOut className="rtl:-scale-x-100" aria-hidden="true" /> {t.signOut}</button>
+      <p className="kh-nav-email" title={email}><span className="kh-sr">{t.navSignedInAs} </span><bdi dir="ltr">{email}</bdi></p>
     </div>
   );
 
   const brand = (
-    <div className="flex items-center gap-3 px-1">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-foreground p-1"><img src={logo} alt="" className="h-full w-full object-contain" /></span>
-      <span className="min-w-0 leading-tight"><span className="block font-display text-lg text-primary-foreground">Karwan-e-Hasnat</span><span className="block text-xs text-primary-foreground/75">{t.appSubtitle}</span></span>
+    <span className="kh-nav-brand"><img src={logo} alt="" /><span className="kh-nav-brand-text"><span className="kh-nav-title">Karwan-e-Hasnat</span><span className="kh-nav-sub">{t.navOfficePanel}</span></span></span>
+  );
+
+  // The Website section: one heading, then a tab per part, each keeping its own #address (Navigation board).
+  const websiteHead = onWebsite && (
+    <div className="mb-6 flex flex-col gap-5">
+      <div className="kh-head">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h1 className="kh-h1">{t.webHeading}</h1>
+          <p className="kh-sub">{t.webIntro} {t.webGoLive}</p>
+        </div>
+        <a className="kh-b2s" href="/" target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" aria-hidden="true" /> {t.viewSite}</a>
+      </div>
+      <nav className="kh-tabs" aria-label={t.webTabsLabel}>
+        {websiteTabs.map((w) => {
+          const unsaved = w.id !== tab && unsavedTab(w.id);
+          return (
+            <button key={w.id} type="button" className={w.id === tab ? "kh-ton" : "kh-toff"} aria-current={w.id === tab ? "page" : undefined} onClick={() => setTab(w.id)}>
+              {w.label}{unsaved && <><span className="kh-tab-dot" aria-hidden="true" /><span className="kh-sr">({t.webUnsavedTab})</span></>}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 
   return (
     <DraftStore.Provider value={drafts}>
-    <div className="admin-ui min-h-screen md:flex">
-      <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">{t.skipToContent}</a>
+    <div className="admin-ui kh-page">
+      <a href="#admin-main" className="kh-skip">{t.skipToContent}</a>
 
-      {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-3 py-5 md:flex">
+      {/* Computer: navy side menu */}
+      <nav className="kh-nav" aria-label={t.navMenu}>
         {brand}
-        <div className="flex-1">{navList(setTab)}</div>
-        {footer}
-      </aside>
+        {navLinks(setTab)}
+        {navFoot}
+      </nav>
 
-      {/* Phone top bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur md:hidden">
-        <img src={logo} alt="" className="h-9 w-9 object-contain" />
-        <p className="flex-1 truncate font-semibold">{current.label}</p>
+      {/* Under 900 px: navy top bar with the section's name and the full menu */}
+      <header className="kh-topbar">
+        <img src={logo} alt="" />
+        <p className="kh-topbar-title">{onWebsite ? `${t.navWebsiteOne} · ${current.label}` : current.label}</p>
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-          <SheetTrigger asChild><Button variant="outline" size="icon" aria-label={t.navMenu} className="h-11 w-11"><Menu /></Button></SheetTrigger>
-          <SheetContent side={ur ? "left" : "right"} dir={ur ? "rtl" : "ltr"} className={`w-[86%] max-w-xs overflow-y-auto border-0 bg-primary p-4 text-primary-foreground [&>button]:text-primary-foreground [&>button]:opacity-90 ${ur ? "font-urdu leading-loose" : "font-sans"}`}>
+          <SheetTrigger asChild><button type="button" className="kh-ib" style={{ background: "transparent", color: "#FFFFFF" }} aria-label={t.navMenu}><Menu aria-hidden="true" /></button></SheetTrigger>
+          <SheetContent side={ur ? "left" : "right"} dir={ur ? "rtl" : "ltr"} className={`w-[86%] max-w-xs overflow-y-auto border-0 bg-[var(--kh-navy)] p-0 text-white [&>button]:text-white [&>button]:opacity-90 ${ur ? "font-urdu leading-loose" : "font-sans"}`}>
             <SheetHeader className="sr-only"><SheetTitle>{t.navMenu}</SheetTitle></SheetHeader>
-            <div className="flex min-h-full flex-col gap-6 pt-2">{brand}<div className="flex-1">{navList(setTab)}</div>{footer}</div>
+            <nav className="kh-nav" style={{ display: "flex", position: "static", height: "auto", minHeight: "100%", flex: "1 1 auto" }} aria-label={t.navMenu}>
+              {brand}
+              {navLinks(setTab)}
+              {websiteTabs.map((w) => (
+                <button key={w.id} type="button" className="kh-nav-link" style={{ paddingInlineStart: 44 }} onClick={() => setTab(w.id)} aria-current={w.id === tab ? "page" : undefined}>{w.label}</button>
+              ))}
+              {navFoot}
+            </nav>
           </SheetContent>
         </Sheet>
       </header>
 
-      <main id="admin-main" className="min-w-0 flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">
-        <div className="mx-auto max-w-6xl">{body}</div>
+      <main id="admin-main" tabIndex={-1} className="kh-main">
+        <div className="kh-wrap" style={{ display: "block" }}>{websiteHead}{body}</div>
       </main>
 
-      {/* Phone bottom bar: the four daily sections + menu */}
-      <nav aria-label={t.navMenu} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      {/* Under 900 px: the four daily sections + More */}
+      <nav className="kh-bottombar" aria-label={t.navMenu}>
         {bottom.map((item) => {
-          const active = item.id === tab;
           const Icon = item.icon;
+          const badge = badgeText(item);
           return (
-            <button key={item.id} type="button" onClick={() => setTab(item.id)} aria-current={active ? "page" : undefined}
-              className={`relative flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 px-1 text-[11px] leading-tight transition-colors ${active ? "font-semibold text-primary" : "text-muted-foreground"}`}>
-              {active && <span aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent" />}
-              <span className="relative"><Icon className="h-5 w-5" aria-hidden="true" />
-                {!!item.badge && <span className={`absolute -end-2.5 -top-1.5 min-w-4 rounded-full px-1 text-center text-[10px] font-bold leading-4 ${item.badgeTone === "red" ? "bg-destructive text-destructive-foreground" : "bg-accent text-accent-foreground"}`}>{item.badge}</span>}
-              </span>
-              <span className="max-w-full truncate">{item.label}</span>
+            <button key={item.id} type="button" className="kh-bottom-link" onClick={() => setTab(item.id)} aria-current={item.id === tab ? "page" : undefined}>
+              <Icon aria-hidden="true" />
+              {!!item.badge && <span className={`kh-bottom-badge${item.badgeTone === "red" ? " kh-bottom-badge--red" : ""}`} aria-hidden="true">{item.badge}</span>}
+              <span className="max-w-full truncate">{item.label}</span>{badge && <span className="kh-sr">({badge})</span>}
             </button>
           );
         })}
-        <button type="button" onClick={() => setMenuOpen(true)} className={`flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 px-1 text-[11px] ${bottom.some((b) => b.id === tab) ? "text-muted-foreground" : "font-semibold text-primary"}`}>
-          <Menu className="h-5 w-5" aria-hidden="true" /><span>{t.navMore}</span>
+        <button type="button" className="kh-bottom-link" onClick={() => setMenuOpen(true)} aria-current={bottom.some((b) => b.id === tab) ? undefined : "page"}>
+          <Menu aria-hidden="true" /><span>{t.navMore}</span>
         </button>
       </nav>
 
-      <AlertDialog open={askSignOut} onOpenChange={setAskSignOut}>
-        <AlertDialogContent dir={ur ? "rtl" : "ltr"} className={ur ? "font-urdu leading-loose" : "font-sans"}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.unsavedLeaveTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.unsavedSignOutBody}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.unsavedKeepEditing}</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { drafts.clear(); void getSupabase().auth.signOut(); }}>{t.unsavedSignOut}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog open={askSignOut} onOpenChange={setAskSignOut} title={t.unsavedLeaveTitle} body={t.unsavedSignOutBody}
+        keepLabel={t.unsavedKeepEditing} confirmLabel={t.unsavedSignOut}
+        onConfirm={() => { drafts.clear(); void getSupabase().auth.signOut(); }} />
     </div>
     </DraftStore.Provider>
   );

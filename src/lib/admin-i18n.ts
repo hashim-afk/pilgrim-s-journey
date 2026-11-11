@@ -1079,6 +1079,24 @@ const en = {
   unsavedLeave: "Leave without saving",
   unsavedSignOutBody: "You have unsaved changes. If you sign out now, they will be lost.",
   unsavedSignOut: "Sign out without saving",
+
+  // Admin redesign (kit and shell, 11 Nov)
+  uiKeepIt: "Keep it",
+  uiWorking: "Working…",
+  uiNotDone: "That didn't go through: {msg}",
+  uiClearFilters: "Clear filters",
+  navWebsiteOne: "Website",
+  navOfficePanel: "Office panel",
+  navSignedInAs: "Signed in as",
+  webTabsLabel: "Website sections",
+  webHeading: "Website",
+  webGoLive: "Changes go live when you save.",
+  webUnsavedTab: "unsaved changes",
+  navToday: "Today",
+  navTickets: "Tickets",
+  navBadgeNew: "{n} new",
+  navBadgeLate: "{n} late",
+  webIntro: "What visitors see on the website.",
 };
 
 export type AdminDict = typeof en;
@@ -2143,6 +2161,24 @@ const ur: AdminDict = {
   unsavedLeave: "محفوظ کیے بغیر چھوڑ دیں",
   unsavedSignOutBody: "آپ کی کچھ تبدیلیاں ابھی محفوظ نہیں ہوئیں۔ ابھی سائن آؤٹ کرنے پر وہ ضائع ہو جائیں گی۔",
   unsavedSignOut: "محفوظ کیے بغیر سائن آؤٹ کریں",
+
+  // Admin redesign (kit and shell, 11 Nov) – needs a native read (U1)
+  uiKeepIt: "رہنے دیں",
+  uiWorking: "ہو رہا ہے…",
+  uiNotDone: "یہ نہیں ہو سکا: {msg}",
+  uiClearFilters: "فلٹر ہٹائیں",
+  navWebsiteOne: "ویب سائٹ",
+  navOfficePanel: "دفتر کا پینل",
+  navSignedInAs: "سائن ان:",
+  webTabsLabel: "ویب سائٹ کے حصے",
+  webHeading: "ویب سائٹ",
+  webGoLive: "محفوظ کرتے ہی تبدیلیاں ویب سائٹ پر آ جاتی ہیں۔",
+  webUnsavedTab: "غیر محفوظ تبدیلیاں",
+  navToday: "آج",
+  navTickets: "ٹکٹ",
+  navBadgeNew: "{n} نئی",
+  navBadgeLate: "{n} تاخیر",
+  webIntro: "ویب سائٹ پر آنے والے یہی دیکھتے ہیں۔",
 };
 
 export type AdminLang = "en" | "ur";

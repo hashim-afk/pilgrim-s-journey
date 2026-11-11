@@ -11,12 +11,11 @@ export function FilterChips<T extends string>({ chips, value, onChange, label }:
     <div role="group" aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
       {chips.map((c) => {
         const on = c.value === value;
-        const toneCount = c.tone === "red" ? "bg-destructive text-destructive-foreground" : c.tone === "gold" ? "bg-accent text-accent-foreground" : c.tone === "green" ? "bg-success text-success-foreground" : on ? "bg-primary-foreground/20" : "bg-muted";
+        const tone = c.count && c.count > 0 && !on && c.tone ? ` kh-chip-count--${c.tone}` : "";
         return (
-          <button key={c.value} type="button" aria-pressed={on} onClick={() => onChange(c.value)}
-            className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-accent"}`}>
+          <button key={c.value} type="button" aria-pressed={on} onClick={() => onChange(c.value)} className={on ? "kh-chipon" : "kh-chipoff"}>
             {c.label}
-            {c.count !== undefined && <span className={`min-w-6 rounded-full px-1.5 text-center text-xs font-bold tabular-nums ${c.count > 0 || on ? toneCount : "bg-muted text-muted-foreground"}`}>{c.count}</span>}
+            {c.count !== undefined && <span className={`kh-chip-count${tone}`}>{c.count}</span>}
           </button>
         );
       })}
@@ -99,11 +98,11 @@ export function LoadError({ title, help, detail, onRetry, action, busyAction }: 
   const { t } = useAdminI18n();
   const [busy, setBusy] = useState(false);
   return (
-    <div role="alert" className="rounded-lg border border-destructive/40 bg-card p-6 shadow-sm">
-      <p className="flex items-center gap-2 text-lg font-semibold text-destructive"><CircleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />{title ?? t.loadFailTitle}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{help ?? t.loadFailHelp}</p>
-      {detail && <p className="mt-1 text-xs text-muted-foreground" dir="auto">{detail}</p>}
-      <Button variant="gold" className="mt-4" disabled={busy} onClick={async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } }}>
+    <div role="alert" className="kh-card kh-state">
+      <p className="kh-state-title kh-state-title--err"><CircleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />{title ?? t.loadFailTitle}</p>
+      <p className="kh-mut" style={{ fontSize: 15 }}>{help ?? t.loadFailHelp}</p>
+      {detail && <p className="kh-mut" dir="auto">{detail}</p>}
+      <Button variant="gold" className="mt-2" disabled={busy} onClick={async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } }}>
         <RefreshCw className={busy ? "animate-spin" : ""} aria-hidden="true" /> {busy ? (busyAction ?? t.retrying) : (action ?? t.tryAgain)}
       </Button>
     </div>
@@ -115,9 +114,9 @@ export function StaleBanner({ text, onRetry }: { text?: string; onRetry: () => P
   const { t } = useAdminI18n();
   const [busy, setBusy] = useState(false);
   return (
-    <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-accent/60 bg-accent/10 px-4 py-3 text-sm">
-      <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="flex-1">{text ?? t.refreshFailed}</span>
+    <div role="status" className="kh-warn mb-4 flex-wrap items-center">
+      <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{text ?? t.refreshFailed}</span>
       <Button variant="outline" size="sm" disabled={busy} onClick={async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } }}>
         <RefreshCw className={busy ? "animate-spin" : ""} aria-hidden="true" /> {busy ? t.retrying : t.tryAgain}
       </Button>
@@ -128,7 +127,17 @@ export function StaleBanner({ text, onRetry }: { text?: string; onRetry: () => P
 /** "Loading…" that screen readers announce, instead of a bare paragraph. */
 export function Loading() {
   const { t } = useAdminI18n();
-  return <p role="status" aria-live="polite" className="text-muted-foreground">{t.loading}</p>;
+  // Grey rows in the shape of a list, and "Loading…" for screen readers (design system 2, §13).
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className="kh-card" style={{ padding: "20px 22px" }}>
+      <span className="kh-sr">{t.loading}</span>
+      <span aria-hidden="true" className="flex flex-col gap-4">
+        {[72, 55, 64].map((w) => (
+          <span key={w} className="flex flex-col gap-2"><span className="kh-c-skel" style={{ height: 16, width: `${w}%` }} /><span className="kh-c-skel" style={{ height: 12, width: `${w - 25}%` }} /></span>
+        ))}
+      </span>
+    </div>
+  );
 }
 
 /**

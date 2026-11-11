@@ -46,7 +46,15 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
+      // data-variant / data-size carry no style of their own; the admin's stylesheet (styles/admin-kh.css, loaded on
+      // /admin only) uses them to give the admin's buttons the redesign's look. The public website ignores them.
+      <Comp
+        className={cn(buttonVariants({ variant, size, className }))}
+        data-variant={variant ?? "default"}
+        data-size={size ?? "default"}
+        ref={ref}
+        {...props}
+      />
     );
   },
 );

@@ -57,6 +57,7 @@ test("unsaved edits survive switching to another page and back", async ({ page }
   await page.getByLabel("IBAN").fill("PK99DRAFT");
   await page.getByRole("button", { name: "Invoices" }).first().click();
   await expect(page.getByText("Hamza Ali").first()).toBeVisible();
+  await page.getByRole("button", { name: "Website", exact: true }).first().click();
   await page.getByRole("button", { name: "Payment details" }).first().click();
   await expect(page.getByLabel("IBAN")).toHaveValue("PK99DRAFT");
   await expect(page.getByText("You have unsaved changes.")).toBeVisible();
