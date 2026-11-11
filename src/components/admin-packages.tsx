@@ -12,6 +12,7 @@ import {
 } from "@/lib/package-pricing";
 import type { Accounts } from "@/components/admin-accounts";
 import { FilterChips, MoreMenu, WhatsAppMenu } from "@/components/admin-ui";
+import { DeleteButton } from "@/components/admin-kit";
 import { normaliseStops } from "@/lib/ticket-info";
 import { DATE } from "@/lib/admin-format";
 
@@ -86,12 +87,7 @@ function NumberInput({ value, onChange, step = "1", label }: { value: number; on
   return <input type="number" inputMode="decimal" min={0} step={step} dir="ltr" aria-label={label} className="field text-start" value={value === 0 ? "" : value} placeholder="0" onChange={(e) => onChange(num(e.target.value))} />;
 }
 function ArmedDelete({ onConfirm, label }: { onConfirm: () => void; label: string }) {
-  const { t } = useAdminI18n();
-  const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const tm = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(tm); }, [armed]);
-  return armed
-    ? <Button variant="destructive" size="sm" onClick={onConfirm}>{t.confirmDelete}</Button>
-    : <Button variant="ghost" size="sm" onClick={() => setArmed(true)} aria-label={label}><Trash2 /> {label}</Button>;
+  return <DeleteButton label={label} onConfirm={onConfirm} />;
 }
 const roomLabel = (t: AdminDict, r: RoomType) => ({ sharing: t.rt_sharing, quint: t.rt_quint, quad: t.rt_quad, triple: t.rt_triple, double: t.rt_double })[r];
 
@@ -234,14 +230,14 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.pbTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.pbHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="kh-h1">{t.pbTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.pbHelp}</p></div>
         <Button variant="gold" onClick={reset}><Plus /> {t.pbNew}</Button>
       </div>
 
-      <div role="tablist" aria-label={t.pbTitle} className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1 sm:inline-flex">
+      <div role="tablist" aria-label={t.pbTitle} className="kh-tabs">
         {([["quotes", `${t.pbTabQuotes} (${data.quotes.length})`, <Copy key="i" className="h-4 w-4" />], ["edit", quoteId ? fill(t.pbTabEditing, { n: current?.quote_number ?? "" }) : t.pbTabNew, <Calculator key="i" className="h-4 w-4" />], ["hotels", `${t.pbHotelRates} (${data.hotels.length})`, <BedDouble key="i" className="h-4 w-4" />]] as const).map(([v, label, icon]) => (
           <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => setView(v)}
-            className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md px-4 text-sm font-semibold ${view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{icon}{label}</button>
+            className={`${view === v ? "kh-ton" : "kh-toff"} inline-flex items-center gap-2`}>{icon}{label}</button>
         ))}
       </div>
 
@@ -251,7 +247,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
       {view === "quotes" && <SavedQuotes quotes={data.quotes} accounts={accounts} activeId={quoteId} onLoad={load} reload={reload} onApprove={startApprove} />}
 
       {view === "edit" && <>
-      {current && !locked && <p className="rounded-md border border-accent/50 bg-accent/10 px-4 py-2 text-sm">{fill(t.pbEditing, { n: current.quote_number })}</p>}
+      {current && !locked && <p className="kh-note">{fill(t.pbEditing, { n: current.quote_number })}</p>}
       {current && locked && accounts && <ApprovedSummary quote={current} accounts={accounts} reload={reload} onOpenAgency={onOpenAgency} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -453,7 +449,7 @@ function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: 
   return (
     <Panel>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div><h2 className="font-display text-xl">{t.pbHotelRates}</h2><p className="mt-1 text-sm text-muted-foreground">{t.pbHotelRatesHelp}</p></div>
+        <div><h2 className="kh-h2 text-[22px]">{t.pbHotelRates}</h2><p className="mt-1 text-sm text-muted-foreground">{t.pbHotelRatesHelp}</p></div>
         {onClose && <Button variant="ghost" size="sm" onClick={onClose}><X /> {t.close}</Button>}
       </div>
 

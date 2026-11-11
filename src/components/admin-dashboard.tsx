@@ -177,7 +177,7 @@ export function SalesProfit({ data, today }: { data: Accounts; today: string }) 
   return (
     <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0"><h2 className="font-display text-xl">{t.dbSalesTitle}</h2><p className="mt-0.5 text-sm text-muted-foreground">{view === "months" ? t.dbSalesHelpMonths : t.dbSalesHelpYears}</p></div>
+        <div className="min-w-0"><h2 className="kh-h2 text-[22px]">{t.dbSalesTitle}</h2><p className="mt-0.5 text-sm text-muted-foreground">{view === "months" ? t.dbSalesHelpMonths : t.dbSalesHelpYears}</p></div>
         <div className="flex flex-wrap items-center gap-3">
           <div role="group" aria-label={t.dbPeriod} className="inline-flex rounded-md border border-border bg-background p-1">
             {(["months", "years"] as const).map((v) => (

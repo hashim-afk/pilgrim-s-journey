@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, us
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
-  Globe, Landmark, LayoutDashboard, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
+  Globe, Info, Landmark, LayoutDashboard, Lock, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { GALLERY_BUCKET, getSupabase, SUPABASE_TARGET } from "@/lib/supabase";
 import { defaultContent, type ContentKey, type SiteContent } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site-content";
 import { checkRestorable, loadPhotoReferences, publicFileExists, removePublishedPhoto } from "@/lib/photo-remove";
-import type { Departure, DepartureStatus, Localized } from "@/lib/site-data";
+import { business, type Departure, type DepartureStatus, type Localized } from "@/lib/site-data";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
@@ -22,7 +22,7 @@ import { DemoBanner } from "@/components/admin-demo";
 import { FilterChips, LoadError, Loading, SectionBoundary, StaleBanner, ago, sectionLoadFailed, type Chip } from "@/components/admin-ui";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { DraftStore } from "@/components/admin-drafts";
-import { ConfirmDialog } from "@/components/admin-kit";
+import { ConfirmDialog, DeleteButton, PageHead, Pill } from "@/components/admin-kit";
 import { HOTEL_DRAFT_KEY } from "@/lib/hotel-draft";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
@@ -95,7 +95,7 @@ function AdminShell() {
   }, [session]);
 
   const ur = lang === "ur";
-  const frame = `min-h-screen bg-muted/50 text-foreground ${ur ? "font-urdu leading-loose" : "font-sans"}`;
+  const frame = `min-h-screen text-foreground ${ur ? "font-urdu leading-loose" : "font-sans"}`;
   if (ready && session && isAdmin) {
     return (
       <div data-admin-ui="" dir={ur ? "rtl" : "ltr"} lang={lang} className={frame}>
@@ -105,38 +105,71 @@ function AdminShell() {
     );
   }
 
+  const langSwitch = (
+    <div className="kh-seg" role="group" aria-label={t.language}>
+      <button type="button" lang="en" className={!ur ? "kh-segon" : "kh-segoff"} aria-pressed={!ur} onClick={() => setLang("en")}>English</button>
+      <button type="button" lang="ur" className={ur ? "kh-segon font-urdu" : "kh-segoff font-urdu"} aria-pressed={ur} onClick={() => setLang("ur")}>اردو</button>
+    </div>
+  );
+  const viewSite = <Link to="/" className="kh-si-site">{t.viewSite} <ExternalLink className="h-4 w-4" aria-hidden="true" /></Link>;
+
+  // Signed in, but not on the admin list (canvas "No admin access").
+  if (ready && session && isAdmin === false) {
+    return (
+      <div data-admin-ui="" dir={ur ? "rtl" : "ltr"} lang={lang} className={`${frame} kh-si-center`}>
+        <main className="kh-aside kh-si-card" id="admin-main" tabIndex={-1} aria-labelledby="na">
+          <div className="kh-si-head">
+            <span className="flex items-center gap-3"><img src={logo} alt="" className="h-[52px] w-[52px] object-contain" /><span className="kh-si-name">Karwan-e-Hasnat</span></span>
+            {langSwitch}
+          </div>
+          <span className="kh-si-lock" aria-hidden="true"><Lock className="h-[18px] w-[18px]" /></span>
+          <h1 className="kh-h1" id="na">{t.noAccessTitle}</h1>
+          <p style={{ fontSize: 17 }}>{fill(t.noAccessText, { email: "\u0000" }).split("\u0000").flatMap((part, i) => i === 0 ? [part] : [<b key={i}><bdi dir="ltr">{session.user.email ?? ""}</bdi></b>, part])}</p>
+          <p className="kh-note"><Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><span>{t.naHelp}</span></p>
+          <div className="flex flex-wrap gap-2.5">
+            <Button variant="navy" className="flex-[1_1_160px]" onClick={() => void getSupabase().auth.signOut()}><LogOut className="rtl:-scale-x-100" /> {t.signOut}</Button>
+            <Button variant="outline" asChild className="flex-[1_1_160px]"><Link to="/">{t.viewSite} <ExternalLink aria-hidden="true" /></Link></Button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Loading, checking access, or signed out (canvas "Sign in"): navy welcome panel + the form or a status.
   return (
-    <div data-admin-ui="" dir={ur ? "rtl" : "ltr"} lang={lang} className={`${frame} relative flex flex-col`}>
+    <div data-admin-ui="" dir={ur ? "rtl" : "ltr"} lang={lang} className={`${frame} kh-si`}>
       <Toaster position="top-center" richColors dir={ur ? "rtl" : "ltr"} />
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-0 h-64 bg-primary" />
-      <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-foreground p-1"><img src={logo} alt="" className="h-full w-full object-contain" /></span>
-          <div className="leading-tight"><p className="font-display text-lg text-primary-foreground">Karwan-e-Hasnat</p><p className="text-xs text-primary-foreground/65">{t.appSubtitle}</p></div>
+      <section className="kh-si-panel">
+        <span className="flex items-center gap-3.5"><img src={logo} alt="" className="kh-si-logo" /><span className="kh-si-name" style={{ fontSize: 26 }}>Karwan-e-Hasnat</span></span>
+        <div className="flex max-w-[460px] flex-col gap-3.5">
+          <p className="kh-si-title">{t.navOfficePanel}</p>
+          <p className="kh-si-tag">{t.siTagline}</p>
         </div>
-        <div role="group" aria-label={t.language} className="inline-flex rounded-md bg-primary-foreground/10 p-1">
-          <button type="button" lang="en" aria-pressed={!ur} onClick={() => setLang("en")} className={`min-h-9 cursor-pointer rounded px-3 font-sans text-sm font-semibold ${!ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80"}`}>English</button>
-          <button type="button" lang="ur" aria-pressed={ur} onClick={() => setLang("ur")} className={`min-h-9 cursor-pointer rounded px-3 font-urdu text-sm ${ur ? "bg-primary-foreground text-primary" : "text-primary-foreground/80"}`}>اردو</button>
-        </div>
-      </header>
-      <main className="relative z-10 flex flex-1 items-start justify-center px-4 pb-16 pt-6 md:pt-12">
-        <div className="w-full max-w-md">
-          {!ready ? <Card className="text-center text-muted-foreground">{t.loading}</Card>
-            : !session ? <LoginForm />
-            : isAdmin === null ? <Card className="text-center text-muted-foreground">{t.checkingAccess}</Card>
-            : <Card><h1 className="font-display text-2xl">{t.noAccessTitle}</h1><p className="mt-2 text-muted-foreground">{fill(t.noAccessText, { email: session.user.email ?? "" })}</p>
-                <Button variant="outline" className="mt-4" onClick={() => void getSupabase().auth.signOut()}><LogOut className="rtl:-scale-x-100" /> {t.signOut}</Button></Card>}
-          <p className="mt-6 text-center text-sm"><Link to="/" className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline">{t.viewSite}</Link></p>
+        <span className="kh-si-lic"><bdi>{fill(t.siLicence, { n: business.licence })}</bdi></span>
+      </section>
+      <main id="admin-main" tabIndex={-1} className="kh-si-main">
+        <div className="flex w-full max-w-[420px] flex-col gap-[18px]">
+          {!ready || isAdmin === null && session ? (
+            <>
+              <div className="flex items-center justify-end">{langSwitch}</div>
+              <div className="kh-card kh-state" role="status" aria-busy="true">
+                <span className="kh-c-skel" style={{ width: "60%", height: 22 }} aria-hidden="true" />
+                <p className="kh-state-title">{!ready ? t.loading : t.checkingAccess}</p>
+              </div>
+            </>
+          ) : <LoginForm langSwitch={langSwitch} />}
+          {viewSite}
         </div>
       </main>
     </div>
   );
 }
 
-function LoginForm() {
+function LoginForm({ langSwitch }: { langSwitch: ReactNode }) {
   const { t } = useAdminI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const blocked = SUPABASE_TARGET.source === "blocked";
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -148,21 +181,18 @@ function LoginForm() {
   }
 
   return (
-    <Card className="p-6 shadow-lg md:p-8">
-      <h1 className="font-display text-2xl">{t.signIn}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{t.signInSub}</p>
-      {SUPABASE_TARGET.source === "blocked" && (
-        <p role="alert" className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          {t.notConnected}
-        </p>
-      )}
-      <form onSubmit={submit} className="mt-6 grid gap-4">
-        <Field label={t.email}><input id="admin-email" name="email" type="email" dir="ltr" autoComplete="email" required className="field text-start" /></Field>
-        <Field label={t.password}><input id="admin-password" name="password" type="password" dir="ltr" autoComplete="current-password" required className="field text-start" /></Field>
-        {error && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-        <Button type="submit" variant="navy" disabled={busy || SUPABASE_TARGET.source === "blocked"}>{busy ? t.signingIn : t.signIn}</Button>
-      </form>
-    </Card>
+    <form onSubmit={submit} aria-labelledby="si" className="flex flex-col gap-[18px]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="kh-h1" id="si" style={{ fontSize: 38 }}>{t.signIn}</h1>
+        {langSwitch}
+      </div>
+      <p className="kh-mut" style={{ marginTop: -8 }}>{t.siStaffOnly}</p>
+      {blocked && <p role="alert" className="kh-err"><CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><span>{t.notConnected}</span></p>}
+      <label className="kh-lab" htmlFor="admin-email">{t.email}<input id="admin-email" name="email" type="email" dir="ltr" autoComplete="email" required className="kh-in text-start" aria-invalid={error ? true : undefined} aria-describedby={error ? "si-err" : undefined} /></label>
+      <label className="kh-lab" htmlFor="admin-password">{t.password}<input id="admin-password" name="password" type="password" dir="ltr" autoComplete="current-password" required className="kh-in text-start" aria-invalid={error ? true : undefined} aria-describedby={error ? "si-err" : undefined} /></label>
+      {error && <p role="alert" id="si-err" className="kh-err"><CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><span>{error}</span></p>}
+      <button type="submit" className="kh-b1" style={{ minHeight: 54, fontSize: 17 }} disabled={busy || blocked} aria-busy={busy || undefined}>{busy ? t.signingIn : t.signIn}</button>
+    </form>
   );
 }
 
@@ -490,33 +520,27 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
   const today = new Date().toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   return (
-    <div className="space-y-8">
-      <section className="overflow-hidden rounded-xl bg-primary p-5 text-primary-foreground shadow-sm md:p-7">
-        <p className="text-sm text-primary-foreground/65">{today}</p>
-        <h1 className="mt-1 font-display text-3xl md:text-4xl">{t.greeting}</h1>
-        <p className="mt-2 max-w-xl text-primary-foreground/80">{t.ovToday}</p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button variant="gold" onClick={() => quick("invoice")}><FileText /> {t.qaInvoice}</Button>
-          <Button variant="heroOutline" onClick={() => quick("agency")}><Building2 /> {t.qaAgency}</Button>
-          <Button variant="heroOutline" onClick={() => go("enquiries")}><Inbox /> {t.qaEnquiries}</Button>
-        </div>
-      </section>
+    <div className="flex flex-col gap-7">
+      {/* Canvas "Today": date, greeting, one line, and the day's main actions (the app's three quick actions, M4). */}
+      <PageHead eyebrow={today} title={t.greeting} sub={t.ovToday} actions={<>
+        <Button variant="outline" onClick={() => go("enquiries")}><Inbox /> {t.qaEnquiries}</Button>
+        <Button variant="outline" onClick={() => quick("agency")}><Building2 /> {t.qaAgency}</Button>
+        <Button variant="gold" onClick={() => quick("invoice")}><FileText /> {t.qaInvoice}</Button>
+      </>} />
 
       <DemoBanner data={accounts} reload={reloadAccounts} />
       <OverviewDashboard data={accounts} ctx={ctx} reload={reloadAccounts} strip={strip} go={go} />
 
+      {/* Website to-dos (canvas "Today – computer"): what is still missing on the public website, each with its fix. */}
       {todos.length > 0 && (
-        <details className="group rounded-xl border border-border bg-card px-5 py-3 shadow-sm">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 [&::-webkit-details-marker]:hidden">
-            <span className="flex items-center gap-2 font-semibold"><CircleAlert className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />{fill(t.dbWebsiteTodo, { n: todos.length })}</span>
-            <span className="text-sm font-semibold text-secondary group-open:hidden">{t.dbSeeList}</span>
-          </summary>
-          <ul className="mt-2 divide-y divide-border">{todos.map((td) => (
-            <li key={td.text} className="flex items-center justify-between gap-3 py-2.5">
-              <span>{td.text}</span>
+        <section aria-labelledby="ov-todo" className="flex flex-col gap-3">
+          <h2 className="kh-h2" id="ov-todo">{fill(t.dbWebsiteTodo, { n: todos.length })}</h2>
+          <ul className="kh-list">{todos.map((td) => (
+            <li key={td.text} className="kh-row flex flex-wrap items-center justify-between gap-3">
+              <span className="flex items-center gap-2.5"><Pill tone="amber">{t.navWebsiteOne}</Pill>{td.text}</span>
               <Button variant="outline" size="sm" onClick={() => go(td.tab)}>{t.fixThis}</Button>
             </li>))}</ul>
-        </details>
+        </section>
       )}
     </div>
   );
@@ -566,7 +590,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.enqTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p></div>
+        <div className="max-w-3xl"><h1 className="kh-h1">{t.enqTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p></div>
         <Button variant="outline" onClick={() => void reload()}><RefreshCw /> {t.refresh}</Button>
       </div>
       <FilterChips chips={chips} value={filter} onChange={(v) => { setFilter(v); setOpenId(null); }} label={t.filterLabel} />
@@ -682,12 +706,7 @@ function NoteField({ initial, onSave }: { initial: string; onSave: (v: string) =
 
 function ConfirmDelete({ onConfirm, label }: { onConfirm: () => void; label?: string }) {
   const { t } = useAdminI18n();
-  const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const tm = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(tm); }, [armed]);
-  const text = label ?? t.del;
-  return armed
-    ? <Button variant="destructive" size="sm" onClick={onConfirm}>{t.confirmDelete}</Button>
-    : <Button variant="ghost" size="sm" onClick={() => setArmed(true)} aria-label={text}><Trash2 /> {text}</Button>;
+  return <DeleteButton label={label ?? t.del} onConfirm={onConfirm} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -706,7 +725,7 @@ function PackagesEditor({ value, note, onSave }: EditorProps<SiteContent["packag
       {items.map((p, i) => open !== i ? (open === null && (
         <Card key={p.id} className={`flex flex-col ${p.featured ? "border-accent" : ""}`}>
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0"><h2 className="font-display text-xl">{p.name.en || p.id}</h2><p dir="rtl" className="font-urdu text-sm text-muted-foreground">{p.name.ur}</p></div>
+            <div className="min-w-0"><h2 className="kh-h2 text-[22px]">{p.name.en || p.id}</h2><p dir="rtl" className="font-urdu text-sm text-muted-foreground">{p.name.ur}</p></div>
             {p.badge?.en && <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-foreground">{p.badge.en}</span>}
           </div>
           <p className="mt-2 text-sm text-muted-foreground">{p.duration.en}</p>
@@ -718,7 +737,7 @@ function PackagesEditor({ value, note, onSave }: EditorProps<SiteContent["packag
       )) : (
         <Card key={p.id}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-xl">{p.name.en || p.id}</h2>
+            <h2 className="kh-h2 text-[22px]">{p.name.en || p.id}</h2>
             <Button variant="outline" size="sm" onClick={() => setOpen(null)}><ChevronUp /> {t.pkDoneEditing}</Button>
           </div>
           <div className="mt-4 grid gap-4">
@@ -760,7 +779,7 @@ function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
   const [open, setOpen] = useState<number | null>(null);
   const set = (i: number, patch: Patch<Departure>) => setItems(items.map((d, j) => (j === i ? applyPatch(d, patch) : d)));
   const move = (i: number, by: number) => { const j = i + by; if (j < 0 || j >= items.length) return; const next = [...items]; [next[i], next[j]] = [next[j]!, next[i]!]; setItems(next); if (open === i) setOpen(j); };
-  const statusTone: Record<DepartureStatus, string> = { "Booking open": "bg-success/12 text-success border-success/30", "Few seats left": "bg-accent/20 text-[#8a5a12] border-accent/50", Full: "bg-destructive/10 text-destructive border-destructive/30", "Dates to be announced": "bg-muted text-muted-foreground border-border" };
+  const statusTone: Record<DepartureStatus, string> = { "Booking open": "kh-pg", "Few seats left": "kh-pa", Full: "kh-pr", "Dates to be announced": "kh-pn" };
 
   return (
     <EditorFrame contentKey="departures" title={t.depTitle} help={t.depHelp} note={note} dirty={items !== value} onSave={() => onSave(items)} onReset={() => setItems(value)}
@@ -774,7 +793,7 @@ function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
             <span className="block font-semibold">{(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}{i < 3 && <span className="ms-2 rounded-full bg-secondary/10 px-2 py-0.5 text-[11px] font-bold text-secondary">{t.depOnHome}</span>}</span>
             <span className="block text-sm text-muted-foreground">{d.exactDate || (lang === "ur" ? d.approxMonth.ur || d.approxMonth.en : d.approxMonth.en) || "—"}{typeof d.seatsLeft === "number" ? ` · ${fill(t.ovSeats, { n: d.seatsLeft })}` : ""}{d.durations.length ? ` · ${d.durations.join(" / ")} ${t.depDays}` : ""}</span>
           </span>
-          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusTone[d.status]}`}>{t[STATUSES.find(([st]) => st === d.status)?.[1] ?? "ds_tba"]}</span>
+          <span className={statusTone[d.status]}>{t[STATUSES.find(([st]) => st === d.status)?.[1] ?? "ds_tba"]}</span>
           <span className="flex gap-1">
             <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
             <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
@@ -784,7 +803,7 @@ function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
       ) : (
         <Card key={i} className="border-accent">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-xl">{i + 1}. {(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}</h2>
+            <h2 className="kh-h2 text-[22px]">{i + 1}. {(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}</h2>
             <div className="flex gap-1">
               <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
               <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
@@ -830,16 +849,16 @@ function EstimatorEditor({ value, note, onSave }: EditorProps<SiteContent["estim
     <EditorFrame contentKey="estimator" title={t.estTitle} help={t.estHelp} note={note} dirty={est !== value} onSave={() => onSave(est)} onReset={() => setEst(value)}
       onRestore={(v) => setEst({ ...value, ...(v as object) } as SiteContent["estimator"])}>
       <EstimatorExample est={est} />
-      <Card><h2 className="font-display text-xl">{fill(t.estBase, { cur: est.currency })}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="kh-h2 text-[22px]">{fill(t.estBase, { cur: est.currency })}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("baseRates", "standard", t.estStandard)}{num("baseRates", "extended", t.estExtended)}{num("baseRates", "family", t.estFamily)}
       </div></Card>
-      <Card><h2 className="font-display text-xl">{t.estHotel}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="kh-h2 text-[22px]">{t.estHotel}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("hotelMultiplier", "close", t.estClose, t.usually1)}{num("hotelMultiplier", "walking", t.estWalking)}{num("hotelMultiplier", "shuttle", t.estShuttle)}
       </div></Card>
-      <Card><h2 className="font-display text-xl">{t.estRoom}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="kh-h2 text-[22px]">{t.estRoom}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("roomMultiplier", "double", t.estDouble, t.usually1)}{num("roomMultiplier", "triple", t.estTriple)}{num("roomMultiplier", "quad", t.estQuad)}
       </div></Card>
-      <Card><h2 className="font-display text-xl">{t.estSeason}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Card><h2 className="kh-h2 text-[22px]">{t.estSeason}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3">
         {num("seasonMultiplier", "normal", t.estNormal, t.usually1)}{num("seasonMultiplier", "ramadan", t.estRamadan)}{num("seasonMultiplier", "winter", t.estWinter)}
       </div></Card>
       <Card><div className="grid gap-4 sm:grid-cols-2">
@@ -865,7 +884,7 @@ function EstimatorExample({ est }: { est: SiteContent["estimator"] }) {
   );
   return (
     <Card className="border-secondary/40 bg-secondary/5">
-      <h2 className="font-display text-xl">{t.estExample}</h2>
+      <h2 className="kh-h2 text-[22px]">{t.estExample}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{t.estExampleHelp}</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {sel(t.estPkg, pkg, setPkg, [["standard", t.estStandard], ["extended", t.estExtended], ["family", t.estFamily]])}
@@ -1163,7 +1182,7 @@ function HistoryPanel({ contentKey, onRestore, onClose }: { contentKey: ContentK
   return (
     <Card className="border-secondary/40">
       <div className="flex items-start justify-between gap-3">
-        <div><h2 className="font-display text-xl">{t.historyTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.historyHelp}</p></div>
+        <div><h2 className="kh-h2 text-[22px]">{t.historyTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{t.historyHelp}</p></div>
         <Button variant="ghost" size="sm" onClick={onClose} aria-label={t.close}><X /></Button>
       </div>
       {error && !rows ? <div className="mt-3"><LoadError title={fill(t.historyError, { msg: "" }).replace(/[:：]\s*$/, "")} detail={error} onRetry={load} /></div>
@@ -1227,7 +1246,7 @@ function EditorFrame({ contentKey, title, help, note, dirty, onSave, onReset, on
   return (
     <div className="space-y-4 pb-24">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="font-display text-2xl">{title}</h1><p className="mt-1 text-sm text-muted-foreground">{help}</p><p className="mt-1 text-xs text-muted-foreground">{note}</p></div>
+        <div className="max-w-3xl"><h2 className="kh-h2">{title}</h2><p className="mt-1 text-sm text-muted-foreground">{help}</p><p className="mt-1 text-xs text-muted-foreground">{note}</p></div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setShowHistory((s) => !s)} aria-expanded={showHistory}><History /> {t.history}</Button>
           {extra}
@@ -1235,7 +1254,7 @@ function EditorFrame({ contentKey, title, help, note, dirty, onSave, onReset, on
       </div>
       {showHistory && <HistoryPanel contentKey={contentKey} onRestore={onRestore} onClose={() => setShowHistory(false)} />}
       {children}
-      <div className="sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
+      <div className="kh-stickybar sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
         <span className="me-auto text-sm text-muted-foreground">{dirty ? t.unsaved : t.allSaved}</span>
         <Button variant="ghost" disabled={!dirty || busy} onClick={onReset}>{t.undo}</Button>
         <Button variant="gold" disabled={!dirty || busy} onClick={async () => { setBusy(true); await onSave(); setBusy(false); }}><Save /> {busy ? t.saving : t.save}</Button>

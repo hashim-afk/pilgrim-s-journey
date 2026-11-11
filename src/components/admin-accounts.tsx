@@ -15,6 +15,7 @@ import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attach
 import { checkInvoicePayment, fieldForServerError, type PaymentFieldErrors } from "@/lib/payment-checks";
 import { isRequestReused, isUnknownOutcome, newRequestId, recordInvoicePayment, type PaymentClient } from "@/lib/invoice-payment";
 import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
+import { DeleteButton } from "@/components/admin-kit";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
 
@@ -156,21 +157,17 @@ export function methodLabel(t: AdminDict, m: string) {
 function StatusBadge({ status }: { status: PayStatus }) {
   const { t } = useAdminI18n();
   const map: Record<PayStatus, [string, string]> = {
-    unpaid: [t.acSt_unpaid, "bg-destructive/10 text-destructive border-destructive/30"],
-    partly: [t.acSt_partly, "bg-accent/15 text-primary border-accent/50"],
-    paid: [t.acSt_paid, "bg-success/12 text-success border-success/30"],
-    cancelled: [t.acSt_cancelled, "bg-muted text-muted-foreground border-border"],
+    unpaid: [t.acSt_unpaid, "kh-pr"],
+    partly: [t.acSt_partly, "kh-pa"],
+    paid: [t.acSt_paid, "kh-pg"],
+    cancelled: [t.acSt_cancelled, "kh-pn"],
   };
   const [label, cls] = map[status];
-  return <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-bold ${cls}`}>{label}</span>;
+  return <span className={`shrink-0 ${cls}`}>{label}</span>;
 }
+/** Kept under its old name for the screens that use it; it now asks in the confirmation dialog (D2). */
 export function ArmedDelete({ onConfirm, label }: { onConfirm: () => void; label: string }) {
-  const { t } = useAdminI18n();
-  const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const tm = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(tm); }, [armed]);
-  return armed
-    ? <Button variant="destructive" size="sm" onClick={onConfirm}>{t.confirmDelete}</Button>
-    : <Button variant="ghost" size="sm" onClick={() => setArmed(true)} aria-label={label}><Trash2 /> {label}</Button>;
+  return <DeleteButton label={label} onConfirm={onConfirm} />;
 }
 
 /** Agency costs for one booking: bills linked to the invoice, tickets linked without an agency, and older payments linked to it. */
@@ -187,9 +184,9 @@ export function bookingCosts(data: Accounts, invoiceId: string): BookingCost[] {
 }
 export function BillStatusBadge({ status }: { status: "unpaid" | "partly" | "paid" }) {
   const { t } = useAdminI18n();
-  const map = { unpaid: [t.agBillUnpaid, "bg-destructive/10 text-destructive border-destructive/30"], partly: [t.agBillPartly, "bg-accent/15 text-primary border-accent/50"], paid: [t.agBillPaid, "bg-success/12 text-success border-success/30"] } as const;
+  const map = { unpaid: [t.agBillUnpaid, "kh-pr"], partly: [t.agBillPartly, "kh-pa"], paid: [t.agBillPaid, "kh-pg"] } as const;
   const [label, cls] = map[status];
-  return <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold ${cls}`}>{label}</span>;
+  return <span className={`shrink-0 ${cls}`}>{label}</span>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -218,7 +215,7 @@ export function MoneyOverview({ data, onOpen, ctx, reload }: { data: Accounts | 
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-xl">{t.ovMoney}</h2><p className="text-xs text-muted-foreground">{t.ovMoneyNote}</p></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="kh-h2 text-[22px]">{t.ovMoney}</h2><p className="text-xs text-muted-foreground">{t.ovMoneyNote}</p></div>
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
         {card(<FileText className="h-5 w-5" />, t.ovSalesMonth, salesMonth, () => onOpen("invoices"))}
         {card(<TrendingUp className="h-5 w-5" />, t.ovSalesYear, salesYear, () => onOpen("invoices"))}
@@ -333,7 +330,7 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.acInvTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.acInvHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="kh-h1">{t.acInvTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.acInvHelp}</p></div>
         <Button variant="gold" onClick={() => setOpen("new")}><Plus /> {t.acNew}</Button>
       </div>
       <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
@@ -505,7 +502,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       {editing && <>
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="font-display text-2xl">{invoice ? <bdi dir="ltr">{invoice.number}</bdi> : t.acNew}</h1>
+          <h1 className="kh-h1">{invoice ? <bdi dir="ltr">{invoice.number}</bdi> : t.acNew}</h1>
           {invoice ? <StatusBadge status={statusOf(invoice, paid)} /> : <span className="text-sm text-muted-foreground">{t.acNewNumber}</span>}
         </div>
         {invoice?.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
@@ -552,7 +549,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         <>
           <PaymentsPanel invoice={invoice} payments={payments} attachments={data.attachments} reload={reload} locale={locale} formOpen={payOpen} setFormOpen={setPayOpen} />
           <Panel>
-            <h2 className="font-display text-xl">{t.acAgOnInvoice}</h2>
+            <h2 className="kh-h2 text-[22px]">{t.acAgOnInvoice}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t.agOnInvoiceHelp}</p>
             {!costs.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agOnInvoiceNone}</p> : (
               <ul className="mt-2 divide-y divide-border text-sm">
@@ -567,7 +564,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
             <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-border pt-3 text-sm font-semibold"><span>{t.acAgLeft}</span><Money n={invoice.total - agencyTotal} /></div>
           </Panel>
           <Panel>
-            <h2 className="font-display text-xl">{t.acDocs}</h2>
+            <h2 className="kh-h2 text-[22px]">{t.acDocs}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t.acDocsHelp}</p>
             <Attachments owner={{ invoice_id: invoice.id }} all={data.attachments} reload={reload} />
           </Panel>
@@ -575,7 +572,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       ) : <p className="text-sm text-muted-foreground">{t.acSaveFirst}</p>}
 
       {editing && (
-        <div className="sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
+        <div className="kh-stickybar sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
           <span className="me-auto text-sm text-muted-foreground">{dirty ? t.unsaved : t.allSaved}</span>
           {invoice && <Button variant="ghost" disabled={busy} onClick={() => {
             setName(invoice.customer_name); setPhone(invoice.customer_phone); setEmail(invoice.customer_email); setGroup(invoice.group_name);
@@ -654,7 +651,7 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
 
   return (
     <Panel>
-      <h2 className="font-display text-xl">{t.acPayments}</h2>
+      <h2 className="kh-h2 text-[22px]">{t.acPayments}</h2>
       {!!payments.length && <p className="mt-1 text-sm text-muted-foreground">{t.acReceiptHelp}</p>}
       {!payments.length ? <p className="mt-2 text-sm text-muted-foreground">{t.acPayNone}</p> : (
         <ul className="mt-2 divide-y divide-border text-sm">

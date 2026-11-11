@@ -27,6 +27,10 @@ export type Options = {
    * storage does when a file can't be removed, e.g. without permission. Tests can change it at any time.
    */
   keepFiles?: Set<string>;
+  /** The signed-in account is not on the admin list (is_admin answers false). */
+  notAdmin?: boolean;
+  /** Password sign-in is refused as wrong email/password. Without it, any password signs in as the admin. */
+  rejectPassword?: boolean;
 };
 
 let counter = 0;
@@ -463,7 +467,7 @@ export class FakeBackend {
 
   private rpc(name: string, a: Row): { status: number; body: unknown } {
     const err = (message: string, status = 400) => ({ status, body: { message, code: "P0001" } });
-    if (name === "is_admin") return { status: 200, body: true };
+    if (name === "is_admin") return { status: 200, body: !this.opts.notAdmin };
     if (
       this.opts.oldDatabase &&
       (name === "record_invoice_payment" || name === "undo_quote_approval")
@@ -776,6 +780,8 @@ export class FakeBackend {
         },
       });
 
+    if (path.startsWith("/auth/v1/token") && this.opts.rejectPassword)
+      return json(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
     if (path.startsWith("/auth/v1/"))
       return json(200, {
         id: "u1",

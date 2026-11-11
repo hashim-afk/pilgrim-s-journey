@@ -41,7 +41,7 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.rpTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.rpHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="kh-h1">{t.rpTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.rpHelp}</p></div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-sm font-semibold">{t.rpYear}
             <select className="field h-10 w-auto max-w-full py-0" value={year} onChange={(e) => setYear(e.target.value)}>

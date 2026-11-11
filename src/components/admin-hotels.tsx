@@ -284,7 +284,7 @@ export function HotelsTab() {
     <div className="space-y-5 pb-24">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl">
-          <h1 className="flex items-center gap-2 font-display text-2xl"><Hotel className="h-6 w-6 text-secondary" aria-hidden="true" /> {t.htTitle}</h1>
+          <h2 className="kh-h2 flex items-center gap-2"><Hotel className="h-6 w-6 text-secondary" aria-hidden="true" /> {t.htTitle}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t.htHelp}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -659,7 +659,7 @@ function HotelForm({ initial, restored, all, onDone, onLatest }: { initial: Hote
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="ghost" size="sm" onClick={leave} disabled={saving}><ArrowLeft className="rtl:-scale-x-100" /> {t.htBack}</Button>
       </div>
-      <h1 id="ht-form-title" className="font-display text-2xl">{isNew ? t.htNewTitle : fill(t.htEditTitle, { name: hotel.name })}</h1>
+      <h2 id="ht-form-title" className="kh-h2">{isNew ? t.htNewTitle : fill(t.htEditTitle, { name: hotel.name })}</h2>
       {restored && dirty && <p role="status" className="rounded-md border border-border bg-muted p-3 text-sm">{t.htDraftKept}</p>}
       {blocked && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
@@ -747,7 +747,7 @@ function HotelForm({ initial, restored, all, onDone, onLatest }: { initial: Hote
         </ul>
       </section>
 
-      <div className="sticky bottom-20 z-10 rounded-lg border border-border bg-card/95 p-3 shadow-lg backdrop-blur md:bottom-4">
+      <div className="kh-stickybar sticky bottom-20 z-10 rounded-lg border border-border bg-card/95 p-3 shadow-lg backdrop-blur md:bottom-4">
         {askLeave ? (
           <div role="alertdialog" aria-labelledby="ht-leave-title" aria-describedby="ht-leave-body" className="flex flex-wrap items-center gap-2"
             onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); stay(); } }}>

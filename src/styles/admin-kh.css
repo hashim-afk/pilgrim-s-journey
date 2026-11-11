@@ -46,6 +46,24 @@
   --kh-tap: 44px; --kh-control-h: 48px;
 }
 
+/* ---------- 1b. The shared kit's colour names take the design's values while the admin is on the page ----------
+   Every screen that still uses the kit's names (bg-card, text-muted-foreground, border-border, bg-primary, text-destructive…)
+   picks up the design's palette, radius and type without its markup changing. The public website never has
+   [data-admin-ui], so it keeps its own values. */
+:root:has([data-admin-ui]) {
+  --radius: 12px;
+  --background: #F6F2E9; --foreground: #14243F;
+  --card: #FFFFFF; --card-foreground: #14243F;
+  --popover: #FFFFFF; --popover-foreground: #14243F;
+  --primary: #0E2240; --primary-foreground: #FFFFFF;
+  --secondary: #1F3F6E; --secondary-foreground: #FFFFFF;
+  --muted: #EFE9DC; --muted-foreground: #4A5568;
+  --accent: #C98A1B; --accent-foreground: #0E2240;
+  --success: #1D6B42; --success-foreground: #FFFFFF;
+  --destructive: #B42318; --destructive-foreground: #FFFFFF;
+  --border: #E4DCCB; --input: #8C8170; --ring: #1F5FBF;
+}
+
 /* ---------- 2. Base (inside the admin only) ---------- */
 [data-admin-ui] { font-family: var(--kh-body); color: var(--kh-ink); background: var(--kh-paper); }
 [data-admin-ui][dir="rtl"] { font-family: var(--kh-urdu); }
@@ -171,8 +189,9 @@
 .kh-err { background: var(--kh-red-bg); color: var(--kh-red-ink); }
 .kh-bar { display: block; height: 8px; border-radius: 9px; background: var(--kh-line-2); overflow: hidden; }
 .kh-fill { display: block; height: 100%; background: var(--kh-green); border-radius: 9px; }
-.kh-c-skel { display: block; border-radius: 6px; background: linear-gradient(90deg, #EFE9DC 25%, #F7F3EA 50%, #EFE9DC 75%); background-size: 200% 100%; animation: kh-shimmer 1.4s ease-in-out infinite; }
-@keyframes kh-shimmer { to { background-position: -200% 0; } }
+/* Skeletons are still shapes, with no animation: on a busy machine an endless animation (even a cheap one) kept the
+   browser painting and slowed every page that showed one by seconds. The status text beside it says what is happening. */
+.kh-c-skel { display: block; border-radius: 6px; background: #EFE9DC; }
 
 /* State panels: loading, empty, no match, failed (never mixed) */
 .kh-state { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 28px 24px; }
@@ -207,6 +226,8 @@
   .kh-bottom-link[aria-current="page"] { color: var(--kh-navy); font-weight: 800; box-shadow: inset 0 3px 0 var(--kh-gold); }
   .kh-bottom-badge { position: absolute; top: 6px; inset-inline-start: calc(50% + 6px); min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--kh-gold); color: var(--kh-navy); font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; }
   .kh-bottom-badge--red { background: var(--kh-red); color: #FFFFFF; }
+  /* Save bars sit above the bottom bar for as long as the bottom bar shows (it shows up to 900 px, not just phones). */
+  [data-admin-ui] .kh-stickybar { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .kh-main { padding: 24px 20px 104px; }
 }
 @media (max-width: 720px) {
@@ -276,3 +297,56 @@
 :root:has([data-admin-ui]) [role="alertdialog"], :root:has([data-admin-ui]) [role="dialog"] { border-radius: var(--kh-r-xl); border-color: var(--kh-line); box-shadow: var(--kh-shadow-pop); }
 :root:has([data-admin-ui]) [role="menu"] { border-color: var(--kh-line); border-radius: var(--kh-r-md); box-shadow: var(--kh-shadow-pop); }
 :root:has([data-admin-ui]) [role="menuitem"] { font-weight: 700; font-size: 15px; border-radius: var(--kh-r-sm); }
+
+/* ---------- 17b. Bridge for the screens' own utility classes (until each screen is rebuilt on kh- classes) ----------
+   The design's type scale has no text below 13 px and keeps help text at 14 px; cards are flat with a hairline border. */
+[data-admin-ui] .text-\[10px\] { font-size: 12px; }
+[data-admin-ui] .text-\[11px\] { font-size: 13px; }
+[data-admin-ui] .text-xs { font-size: 13.5px; line-height: 1.45; }
+[data-admin-ui] .text-sm { font-size: 15px; }
+[data-admin-ui] :is(.bg-card, .bg-background).border { border-color: var(--kh-line); }
+[data-admin-ui] .bg-card.rounded-lg, [data-admin-ui] .bg-card.rounded-xl { border-radius: var(--kh-r-lg); }
+[data-admin-ui] .shadow-sm { box-shadow: none; }
+[data-admin-ui] .font-display { font-family: var(--kh-display); font-weight: 400; }
+[dir="rtl"][data-admin-ui] .font-display, [data-admin-ui] [dir="rtl"] .font-display { font-family: var(--kh-urdu); }
+[data-admin-ui] :is(table) th { font-size: 13.5px; font-weight: 800; letter-spacing: .02em; color: var(--kh-muted); }
+[data-admin-ui] :is(table) td { font-variant-numeric: tabular-nums; }
+[data-admin-ui] :focus-visible { outline: 3px solid var(--kh-focus); outline-offset: 2px; }
+
+/* ---------- 18. Sign in, checking access, no access (canvas "Sign in", "No admin access") ---------- */
+.kh-si { display: flex; flex-wrap: wrap; min-height: 100vh; background: var(--kh-paper); color: var(--kh-ink); font-size: var(--kh-fs-md); line-height: 1.5; }
+.kh-si-panel { flex: 1 1 420px; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: 56px; background: var(--kh-navy); color: var(--kh-paper); }
+.kh-si-logo { width: 64px; height: 64px; border-radius: 50%; background: #FFFFFF; object-fit: contain; padding: 3px; flex: none; }
+.kh-si-name { font-family: var(--kh-display); font-size: 22px; }
+.kh-si-title { margin: 0; font-family: var(--kh-display); font-size: 44px; line-height: 1.15; }
+.kh-si-tag { margin: 0; font-size: 18px; color: #C9D2E0; }
+.kh-si-lic { font-size: 14px; color: #C9D2E0; }
+.kh-si-main { flex: 1 1 480px; display: grid; place-items: center; padding: 56px 24px; }
+.kh-si-main:focus, .kh-si-card:focus { outline: none; }
+.kh-si-site { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: var(--kh-tap); font-weight: 700; color: var(--kh-ink); }
+.kh-si-center { display: grid; place-items: center; min-height: 100vh; padding: 56px 24px; background: var(--kh-paper); color: var(--kh-ink); }
+.kh-si-card { width: 100%; max-width: 520px; padding: 32px; gap: 18px; }
+.kh-si-card p { margin: 0; }
+.kh-si-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.kh-si-head .kh-si-name { white-space: nowrap; }
+.kh-si-lock { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #FBF0D9; color: #7A4E0C; }
+.kh-lab > .kh-in { margin-top: 6px; }
+[dir="rtl"] :is(.kh-si-title, .kh-si-name) { font-family: var(--kh-urdu); line-height: 1.8; }
+@media (max-width: 720px) {
+  .kh-si-panel { flex-basis: 100%; padding: 28px 20px; gap: 18px; }
+  .kh-si-title { font-size: 32px; }
+  .kh-si-tag { font-size: 16px; }
+  .kh-si-main { padding: 32px 16px 48px; place-items: start center; }
+  .kh-si-card { padding: 24px 18px; }
+}
+
+/* ---------- 19. Stat strip (canvas "Tickets" totals, "Agencies" stats) ---------- */
+.kh-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); overflow: hidden; }
+.kh-stat { display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; border-bottom: 1px solid var(--kh-line-2); border-inline-end: 1px solid var(--kh-line-2); margin: 0 -1px -1px 0; }
+.kh-stat p { margin: 0; }
+.kh-stat-label { font-size: var(--kh-fs-sm); font-weight: 700; color: var(--kh-muted); }
+.kh-stat-value { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--kh-ink); }
+.kh-stat-value--red { color: var(--kh-red); }
+.kh-stat-value--amber { color: var(--kh-amber); }
+.kh-stat-value--green { color: var(--kh-green); }
+@media (max-width: 720px) { .kh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kh-stat { padding: 14px 14px; } .kh-stat-value { font-size: 18px; } }

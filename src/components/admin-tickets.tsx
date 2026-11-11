@@ -7,6 +7,7 @@ import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { METHODS, methodLabel, printVoucher, today, type Accounts } from "@/components/admin-accounts";
 import { createAgency, useLedgers } from "@/components/admin-agencies";
 import { FilterChips, LoadError, Loading, MoreMenu, PhoneFilters, StaleBanner } from "@/components/admin-ui";
+import { PageHead, StatStrip } from "@/components/admin-kit";
 import type { PackagesData, TicketSale } from "@/components/admin-packages";
 import type { AgencyKind } from "@/lib/agency-ledger";
 import {
@@ -61,14 +62,14 @@ function Amount({ n, className = "" }: { n: number; className?: string }) {
 export function StateBadge({ state }: { state: CustomerState | AgencyState }) {
   const { t } = useAdminI18n();
   const map: Record<CustomerState | AgencyState, [string, string]> = {
-    unpaid: [t.tiUnpaid, "bg-destructive/10 text-destructive border-destructive/30"],
-    partial: [t.tiPartial, "bg-accent/15 text-primary border-accent/50"],
-    paid: [t.tiPaidFull, "bg-success/12 text-success border-success/30"],
-    booking: [t.tiInBookingShort, "bg-muted text-muted-foreground border-border"],
-    none: [t.tkNoAgencyShort, "bg-muted text-muted-foreground border-border"],
+    unpaid: [t.tiUnpaid, "kh-pr"],
+    partial: [t.tiPartial, "kh-pa"],
+    paid: [t.tiPaidFull, "kh-pg"],
+    booking: [t.tiInBookingShort, "kh-pn"],
+    none: [t.tkNoAgencyShort, "kh-pn"],
   };
   const [label, cls] = map[state];
-  return <span className={`inline-block shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold ${cls}`}>{label}</span>;
+  return <span className={`shrink-0 ${cls}`}>{label}</span>;
 }
 function Progress({ total, paid }: { total: number; paid: number }) {
   const pct = total > 0 ? Math.min(100, Math.max(0, (paid / total) * 100)) : 100;
@@ -185,15 +186,15 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
     { label: t.tiEdit, icon: <Pencil className="h-4 w-4" />, onSelect: () => setView({ kind: "form", id: r.ticket.id, back: { kind: "list" } }) },
     { label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setDeleting(r), danger: true, separatorBefore: true },
   ];
-  const cards: Array<[string, string, string?]> = [
+  const cards: Array<[string, string, ("red" | "amber" | "green" | undefined)?]> = [
     [t.tiCardTickets, String(s.tickets)],
     [t.tiCardSales, rs(s.sales)],
     [t.tiCardPurchases, rs(s.purchases)],
-    [t.tiCardProfit, rs(s.profit), s.profit < 0 ? "text-destructive" : "text-success"],
+    [t.tiCardProfit, rs(s.profit), s.profit < 0 ? "red" : "green"],
     [t.tiCardCustPaid, rs(s.customerPaid)],
-    [t.tiCardCustOut, rs(s.customerOutstanding), s.customerOutstanding > 0 ? "text-destructive" : ""],
+    [t.tiCardCustOut, rs(s.customerOutstanding), s.customerOutstanding > 0 ? "red" : undefined],
     [t.tiCardAgPaid, rs(s.agencyPaid)],
-    [t.tiCardAgOut, rs(s.agencyOutstanding), s.agencyOutstanding > 0 ? "text-[#8a5a12]" : ""],
+    [t.tiCardAgOut, rs(s.agencyOutstanding), s.agencyOutstanding > 0 ? "amber" : undefined],
   ];
   const th = "px-3 py-2.5 text-start font-semibold whitespace-nowrap";
   const thEnd = "px-3 py-2.5 text-end font-semibold whitespace-nowrap";
@@ -203,20 +204,11 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
   return (
     <div className="space-y-4">
       {stale}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.tkTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.tkHelp}</p></div>
-        <Button variant="gold" onClick={() => setView({ kind: "form", id: null, back: { kind: "list" } })}><Plus /> {t.tkAdd}</Button>
-      </div>
+      <PageHead title={t.tkTitle} sub={t.tkHelp}
+        actions={<Button variant="gold" onClick={() => setView({ kind: "form", id: null, back: { kind: "list" } })}><Plus /> {t.tkAdd}</Button>} />
 
       <div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {cards.map(([label, value, tone]) => (
-            <div key={label} className="rounded-lg border border-border bg-card p-4 shadow-sm">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className={`mt-0.5 text-lg font-bold tabular-nums ${tone ?? ""}`}><bdi dir="ltr">{value}</bdi></p>
-            </div>
-          ))}
-        </div>
+        <StatStrip label={t.tiCardsAll} items={cards.map(([label, value, tone]) => ({ label, value: <bdi dir="ltr">{value}</bdi>, tone }))} />
         <p className="mt-2 text-xs text-muted-foreground">{narrowed ? t.tiCardsFiltered : t.tiCardsAll}{s.inBookings > 0 && <> {fill(t.tiCardsBookings, { n: s.inBookings })}</>}</p>
       </div>
 
@@ -468,7 +460,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
         </div>
       </div>
       <div>
-        <h1 className="font-display text-2xl">{x.customer_name}</h1>
+        <h1 className="kh-h1">{x.customer_name}</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <bdi dir="auto">{routeOf(x)}</bdi> · {x.trip_type === "return" ? t.tiReturn : t.tiOneWay} · {date(x.travel_date)}{x.trip_type === "return" && <> – {date(x.return_date)}</>} · {fill(t.tkTicketsN, { n: x.tickets })}
           <span className="inline-flex items-center gap-1">{t.tiSecCustomer}: <StateBadge state={row.custStatus} /></span>
@@ -722,7 +714,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button type="button" variant="ghost" onClick={onCancel}><ArrowLeft className="rtl:rotate-180" /> {t.tiBack}</Button>
       </div>
-      <div><h1 className="font-display text-2xl">{ticket ? t.tkEdit : t.tkAdd}</h1><p className="mt-1 text-sm text-muted-foreground">{ticket ? t.tiEditHelp : t.tiAllRequired}</p></div>
+      <div><h1 className="kh-h1">{ticket ? t.tkEdit : t.tkAdd}</h1><p className="mt-1 text-sm text-muted-foreground">{ticket ? t.tiEditHelp : t.tiAllRequired}</p></div>
 
       <Panel>
         <h3 className="font-display text-lg">{t.tiSecTicketDetails}</h3>

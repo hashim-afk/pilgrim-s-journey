@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleAlert, SearchX } from "lucide-react";
+import { CircleAlert, SearchX, Trash2 } from "lucide-react";
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -64,7 +64,7 @@ export function NoMatch({ text, onClear }: { text: ReactNode; onClear?: () => vo
  * or throws an Error whose message is shown.
  */
 export function ConfirmDialog({ open, onOpenChange, title, body, consequences, confirmLabel, keepLabel, onConfirm }: {
-  open: boolean; onOpenChange: (open: boolean) => void; title: ReactNode; body?: ReactNode; consequences?: ReactNode[];
+  open: boolean; onOpenChange: (open: boolean) => void; title: ReactNode; body?: ReactNode; consequences?: ReactNode[] | undefined;
   confirmLabel: ReactNode; keepLabel?: ReactNode; onConfirm: () => Promise<boolean | void> | boolean | void;
 }) {
   const { t, lang } = useAdminI18n();
@@ -102,5 +102,43 @@ export function ConfirmDialog({ open, onOpenChange, title, body, consequences, c
         </div>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/**
+ * Figures in one card (canvas "Tickets" totals, "Agencies" stats): a bold label, the figure, and an optional line.
+ * Tone colours the figure only; the label says what it means.
+ */
+export type StatItem = { label: ReactNode; value: ReactNode; tone?: "red" | "amber" | "green" | undefined; hint?: ReactNode };
+export function StatStrip({ items, label }: { items: StatItem[]; label?: string }) {
+  return (
+    <section className="kh-card kh-stats" aria-label={label}>
+      {items.map((it, i) => (
+        <div key={i} className="kh-stat">
+          <p className="kh-stat-label">{it.label}</p>
+          <p className={`kh-stat-value${it.tone ? ` kh-stat-value--${it.tone}` : ""}`}>{it.value}</p>
+          {it.hint && <p className="kh-mut">{it.hint}</p>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * A Delete button that asks first in the one confirmation dialog (decision D2), replacing "click again to confirm".
+ * `title` names what goes (defaults to the button's label); `body` says what else happens.
+ */
+export function DeleteButton({ label, title, body, consequences, onConfirm, confirmLabel }: {
+  label: string; title?: ReactNode; body?: ReactNode; consequences?: ReactNode[]; confirmLabel?: ReactNode;
+  onConfirm: () => Promise<boolean | void> | boolean | void;
+}) {
+  const { t } = useAdminI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} aria-haspopup="dialog"><Trash2 /> {label}</Button>
+      <ConfirmDialog open={open} onOpenChange={setOpen} title={title ?? `${label}?`} body={body ?? t.uiCantUndo}
+        consequences={consequences} confirmLabel={confirmLabel ?? label} onConfirm={onConfirm} />
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
 import { useAdminI18n } from "@/lib/admin-i18n";
 import type { Accounts } from "@/components/admin-accounts";
+import { ConfirmDialog } from "@/components/admin-kit";
 
 /** Demo records carry this note (invoices, agencies, hotels, tickets, quotes) or admin note (enquiries). */
 export const DEMO_MARK = "DEMO DATA";
@@ -14,12 +15,10 @@ export const hasDemoData = (data: Accounts | null) =>
 /** Banner shown while demo data is loaded, with a button that removes only the demo records. */
 export function DemoBanner({ data, reload }: { data: Accounts | null; reload: () => Promise<void> }) {
   const { t } = useAdminI18n();
-  const [armed, setArmed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(false);
   if (!hasDemoData(data)) return null;
 
-  async function remove() {
-    setBusy(true);
+  async function remove(): Promise<void> {
     const sb = getSupabase();
     const like = `${DEMO_MARK}%`;
     const { data: ags } = await sb.from("agencies").select("id").like("notes", like);
@@ -37,19 +36,18 @@ export function DemoBanner({ data, reload }: { data: Accounts | null; reload: ()
     for (const step of steps) {
       if (!step) continue;
       const { error } = await step;
-      if (error) { setBusy(false); toast.error(error.message); await reload(); return; }
+      // The dialog stays open and shows why; the list is refreshed so it shows what is left.
+      if (error) { await reload(); throw new Error(error.message); }
     }
-    setBusy(false);
     toast.success(t.demoRemoved);
     window.location.reload();
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed border-accent bg-accent/10 px-5 py-3 text-sm">
-      <span className="flex items-center gap-2"><FlaskConical className="h-5 w-5 shrink-0 text-[#8a5a12]" aria-hidden="true" /><span><b>{t.demoTitle}</b> {t.demoHelp}</span></span>
-      {armed
-        ? <span className="flex gap-2"><Button variant="destructive" size="sm" disabled={busy} onClick={() => void remove()}>{busy ? t.demoRemoving : t.demoConfirm}</Button><Button variant="ghost" size="sm" onClick={() => setArmed(false)}>{t.close}</Button></span>
-        : <Button variant="outline" size="sm" onClick={() => setArmed(true)}>{t.demoRemove}</Button>}
+    <div className="kh-warn flex-wrap items-center justify-between">
+      <span className="flex min-w-0 flex-1 items-start gap-2.5"><FlaskConical className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /><span><b>{t.demoTitle}</b> {t.demoHelp}</span></span>
+      <Button variant="outline" size="sm" onClick={() => setAsk(true)}>{t.demoRemove}</Button>
+      <ConfirmDialog open={ask} onOpenChange={setAsk} title={t.demoRemove} body={t.demoHelp} confirmLabel={t.demoConfirm} onConfirm={remove} />
     </div>
   );
 }

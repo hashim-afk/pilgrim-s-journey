@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Building2, HandCoins, Mail, Pencil, Plane, Plus, Printer, Save, ScrollText, Search, Wallet, X } from "lucide-react";
+import { ArrowLeft, Building2, HandCoins, Mail, Pencil, Plane, Plus, Printer, Save, ScrollText, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
@@ -9,6 +9,7 @@ import { agencyLedger, suggestAllocation, totalOwed, unallocatedOf, type Agency,
 import { allocateAdvance, newRequestId, recordAgencyPayment, type AgencyPayClient, type AllocationLine } from "@/lib/agency-payment";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles } from "@/components/admin-attachments";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
+import { PageHead, StatStrip } from "@/components/admin-kit";
 import {
   ArmedDelete, BillStatusBadge, EMAIL_RE, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
   money, type Accounts, type AgencyPayment, type Method,
@@ -55,7 +56,7 @@ const cancelledInvoiceOf = (data: Accounts, s: BillState) => {
 function KindBadge({ kind }: { kind: AgencyKind }) {
   const { t } = useAdminI18n();
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${kind === "ticketing" ? "border-secondary/30 bg-secondary/10 text-secondary" : "border-accent/50 bg-accent/15 text-primary"}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1 ${kind === "ticketing" ? "kh-pb" : "kh-pn"}`}>
       {kind === "ticketing" ? <Plane className="h-3 w-3" aria-hidden="true" /> : <Building2 className="h-3 w-3" aria-hidden="true" />}{kindShort(t, kind)}
     </span>
   );
@@ -105,26 +106,23 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="font-display text-2xl">{t.agTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.agHelp}</p></div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => { setAddingAgency((v) => !v); setPaying(null); }} aria-expanded={addingAgency}><Plus /> {t.agAddAgency}</Button>
-          <Button variant="gold" onClick={() => { setPaying(paying === null ? "" : null); setAddingAgency(false); }} aria-expanded={paying !== null}><HandCoins /> {t.agRecordPay}</Button>
-        </div>
-      </div>
+      <PageHead title={t.agTitle} sub={t.agHelp} actions={<>
+        <Button variant="outline" onClick={() => { setAddingAgency((v) => !v); setPaying(null); }} aria-expanded={addingAgency}><Plus /> {t.agAddAgency}</Button>
+        <Button variant="gold" onClick={() => { setPaying(paying === null ? "" : null); setAddingAgency(false); }} aria-expanded={paying !== null}><HandCoins /> {t.agRecordPay}</Button>
+      </>} />
 
       {addingAgency && <AgencyForm onCancel={() => setAddingAgency(false)} onSaved={async (id) => { setAddingAgency(false); await reload(); setView({ kind: "agency", id }); }} />}
       {paying !== null && <PaymentForm key={paying || "any"} data={data} ledgers={ledgers} agencyId={paying} reload={reload} onDone={() => setPaying(null)} />}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <Stat icon={<Wallet className="h-5 w-5" />} label={t.agWeOwe} value={<Money n={totalOwed(ledgers)} />} strong />
-        <Stat icon={<HandCoins className="h-5 w-5" />} label={t.agPaidMonth} value={<Money n={paidMonth} />} />
-        <Stat icon={<Building2 className="h-5 w-5" />} label={t.agCount} value={String(ledgers.length)} />
-      </div>
+      <StatStrip items={[
+        { label: t.agWeOwe, value: <Money n={totalOwed(ledgers)} />, tone: totalOwed(ledgers) > 0 ? "amber" : undefined },
+        { label: t.agPaidMonth, value: <Money n={paidMonth} /> },
+        { label: t.agCount, value: String(ledgers.length) },
+      ]} />
 
-      <div role="tablist" className="inline-flex rounded-md border border-border bg-card p-1">
+      <div role="tablist" className="kh-tabs">
         {(["agencies", "payments"] as const).map((m) => (
-          <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => setMode(m)} className={`min-h-9 rounded px-4 text-sm font-semibold ${mode === m ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{m === "agencies" ? t.agViewAgencies : t.agViewPayments}</button>
+          <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => setMode(m)} className={mode === m ? "kh-ton" : "kh-toff"}>{m === "agencies" ? t.agViewAgencies : t.agViewPayments}</button>
         ))}
       </div>
 
@@ -179,14 +177,6 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
   );
 }
 
-function Stat({ icon, label, value, strong }: { icon: React.ReactNode; label: string; value: React.ReactNode; strong?: boolean }) {
-  return (
-    <div className={`flex items-center gap-3 rounded-lg border bg-card p-3 shadow-sm sm:p-4 ${strong ? "border-accent" : "border-border"}`}>
-      <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent/15 text-primary sm:flex" aria-hidden="true">{icon}</span>
-      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className="block text-base font-bold tabular-nums sm:text-lg">{value}</span></span>
-    </div>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* Add / edit agency                                                   */
@@ -215,7 +205,7 @@ function AgencyForm({ agency, onSaved, onCancel }: { agency?: Agency; onSaved: (
 
   return (
     <Panel>
-      <h2 className="font-display text-xl">{agency ? t.agFormTitleEdit : t.agFormTitleNew}</h2>
+      <h2 className="kh-h2 text-[22px]">{agency ? t.agFormTitleEdit : t.agFormTitleNew}</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <Lbl label={t.agName} className="md:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => set({ name: e.target.value })} /></Lbl>
         <Lbl label={t.agKind}><select className="field" value={f.kind} onChange={(e) => set({ kind: e.target.value as AgencyKind })}><option value="package">{t.agKind_package}</option><option value="ticketing">{t.agKind_ticketing}</option></select></Lbl>
@@ -289,7 +279,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
         <Panel>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2"><h1 className="font-display text-2xl"><bdi dir="auto">{a.name}</bdi></h1><KindBadge kind={a.kind} /></div>
+              <div className="flex flex-wrap items-center gap-2"><h1 className="kh-h1"><bdi dir="auto">{a.name}</bdi></h1><KindBadge kind={a.kind} /></div>
               <p className="mt-1 text-sm text-muted-foreground">{kindLabel(t, a.kind)}</p>
               <p className="mt-1 text-sm">{[a.contact, a.phone && <bdi key="p" dir="ltr">{a.phone}</bdi>, a.email && <bdi key="e" dir="ltr">{a.email}</bdi>, a.address].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
               {a.notes && <p className="mt-1 text-xs text-muted-foreground">{a.notes}</p>}
@@ -312,7 +302,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
       {addingBill && <ManualBillForm agencyId={a.id} data={data} reload={reload} onDone={() => setAddingBill(false)} />}
 
       <Panel className="p-0">
-        <div className="border-b border-border p-4"><h2 className="font-display text-xl">{t.agBills}</h2><p className="mt-1 text-sm text-muted-foreground">{t.agBillsHelp}</p></div>
+        <div className="border-b border-border p-4"><h2 className="kh-h2 text-[22px]">{t.agBills}</h2><p className="mt-1 text-sm text-muted-foreground">{t.agBillsHelp}</p></div>
         {!ledger.bills.length ? <p className="p-5 text-muted-foreground">{t.agNoBills}</p> : (
           <ul className="divide-y divide-border">
             {[...ledger.bills].reverse().map((s) => (
@@ -333,7 +323,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
       </Panel>
 
       <Panel className="p-0">
-        <div className="border-b border-border p-4"><h2 className="font-display text-xl">{t.agPayments}</h2></div>
+        <div className="border-b border-border p-4"><h2 className="kh-h2 text-[22px]">{t.agPayments}</h2></div>
         {!payments.length ? <p className="p-5 text-muted-foreground">{t.agNoPayments}</p> : (
           <ul className="divide-y divide-border">
             {payments.map((p) => {
@@ -437,7 +427,7 @@ function ManualBillForm({ agencyId, data, reload, onDone }: { agencyId: string; 
   }
   return (
     <Panel>
-      <h2 className="font-display text-xl">{t.agAddBill}</h2>
+      <h2 className="kh-h2 text-[22px]">{t.agAddBill}</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-4">
         <Lbl label={t.agBillDesc} className="md:col-span-2"><input dir="auto" className="field" placeholder={t.agBillDescPh} value={desc} onChange={(e) => setDesc(e.target.value)} /></Lbl>
         <Lbl label={t.agBillAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
@@ -541,7 +531,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
 
   return (
     <Panel>
-      <h2 className="font-display text-xl">{t.agPayTitle}</h2>
+      <h2 className="kh-h2 text-[22px]">{t.agPayTitle}</h2>
       {!data.agencies.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agNeedAgencyFirst}</p> : <>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <Lbl label={t.agPayAgency}>
