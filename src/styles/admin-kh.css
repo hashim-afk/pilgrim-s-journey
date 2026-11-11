@@ -174,7 +174,7 @@
 .kh-tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--kh-gold); }
 
 /* ---------- 10. Status pills (words carry the meaning) ---------- */
-.kh-pr, .kh-pa, .kh-pg, .kh-pn, .kh-pb { display: inline-block; padding: 2px 10px; border-radius: var(--kh-r-pill); font-size: var(--kh-fs-sm); font-weight: 800; line-height: 1.5; white-space: nowrap; }
+.kh-pr, .kh-pa, .kh-pg, .kh-pn, .kh-pb { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: var(--kh-r-pill); font-size: var(--kh-fs-sm); font-weight: 800; line-height: 1.5; white-space: nowrap; }
 .kh-pr { background: var(--kh-red-bg); color: var(--kh-red); }
 .kh-pa { background: var(--kh-amber-bg); color: var(--kh-amber); }
 .kh-pg { background: var(--kh-green-bg); color: var(--kh-green); }
@@ -341,7 +341,7 @@
 }
 
 /* ---------- 19. Stat strip (canvas "Tickets" totals, "Agencies" stats) ---------- */
-.kh-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); overflow: hidden; }
+.kh-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); overflow: hidden; }
 .kh-stat { display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; border-bottom: 1px solid var(--kh-line-2); border-inline-end: 1px solid var(--kh-line-2); margin: 0 -1px -1px 0; }
 .kh-stat p { margin: 0; }
 .kh-stat-label { font-size: var(--kh-fs-sm); font-weight: 700; color: var(--kh-muted); }

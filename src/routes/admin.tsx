@@ -790,7 +790,7 @@ function DeparturesEditor({ value, note, onSave }: EditorProps<Departure[]>) {
         <div key={i} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
           <span className="w-6 text-center font-display text-lg text-muted-foreground">{i + 1}</span>
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}{i < 3 && <span className="ms-2 rounded-full bg-secondary/10 px-2 py-0.5 text-[11px] font-bold text-secondary">{t.depOnHome}</span>}</span>
+            <span className="block font-semibold">{(lang === "ur" ? d.name.ur || d.name.en : d.name.en) || t.untitled}{i < 3 && <span className="kh-pb ms-2">{t.depOnHome}</span>}</span>
             <span className="block text-sm text-muted-foreground">{d.exactDate || (lang === "ur" ? d.approxMonth.ur || d.approxMonth.en : d.approxMonth.en) || "—"}{typeof d.seatsLeft === "number" ? ` · ${fill(t.ovSeats, { n: d.seatsLeft })}` : ""}{d.durations.length ? ` · ${d.durations.join(" / ")} ${t.depDays}` : ""}</span>
           </span>
           <span className={statusTone[d.status]}>{t[STATUSES.find(([st]) => st === d.status)?.[1] ?? "ds_tba"]}</span>
