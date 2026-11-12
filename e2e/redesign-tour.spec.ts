@@ -6,6 +6,26 @@ import { FakeBackend, useFakeBackend } from "./fake-backend";
 const SECTIONS = ["overview", "enquiries", "builder", "invoices", "tickets", "agency", "reports",
   "departures", "packages", "estimator", "payment", "gallery", "hotels"] as const;
 const FIRST = { timeout: 30_000 };
+// Controls a screen reader can't name: buttons and links without text or a label, fields without a label.
+const unnamed = (page: Page) => page.evaluate(() => {
+  const name = (el: Element) => {
+    const h = el as HTMLElement;
+    const by = h.getAttribute("aria-labelledby");
+    if (by) return by.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+    if (h.getAttribute("aria-label")) return h.getAttribute("aria-label")!.trim();
+    if ((h as HTMLInputElement).labels?.length) return [...(h as HTMLInputElement).labels!].map((l) => l.textContent ?? "").join(" ").trim();
+    if (h.title) return h.title;
+    if ((h as HTMLInputElement).placeholder) return (h as HTMLInputElement).placeholder;
+    return (h.innerText || h.querySelector("img[alt]")?.getAttribute("alt") || "").trim();
+  };
+  const bad: string[] = [];
+  document.querySelectorAll("#admin-main :is(button, a[href], input:not([type=hidden]), select, textarea)").forEach((el) => {
+    const r = (el as HTMLElement).getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    if (!name(el)) bad.push((el as HTMLElement).outerHTML.slice(0, 140));
+  });
+  return bad;
+});
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 for (const [width, lang] of [[320, "en"], [390, "ur"], [820, "en"], [1440, "en"], [1440, "ur"]] as const) {
@@ -22,6 +42,7 @@ for (const [width, lang] of [[320, "en"], [390, "ur"], [820, "en"], [1440, "en"]
       await expect(h1, `${id}: one h1`).toHaveCount(1);
       if (lang === "ur") await expect(page.locator('[data-admin-ui][dir="rtl"]')).toHaveCount(1);
       expect(await overflow(page), `${id} at ${width}px`).toBeLessThanOrEqual(0);
+      if (width === 1440) expect(await unnamed(page), `${id}: controls without a name`).toEqual([]);
     }
   });
 }
