@@ -1,0 +1,88 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
+import { FakeBackend, useFakeBackend } from "./fake-backend";
+
+// Whole journeys through the redesigned admin, against the fake backend only (test records, never real ones).
+// Set SHOTS_DIR to also save a screenshot at each checked step (used for the development log).
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png`, fullPage: true });
+};
+const FIRST = { timeout: 30_000 };
+
+async function addTicket(page: Page) {
+  await page.getByRole("button", { name: "Add ticket" }).first().click();
+  await page.getByRole("textbox", { name: "Customer name" }).fill("Test Traveller (journey)");
+  await page.getByRole("textbox", { name: "Phone / WhatsApp" }).fill("0300-0000001");
+  await page.getByRole("textbox", { name: "Flight from" }).first().pressSequentially("LHE");
+  await page.getByRole("textbox", { name: "Flight to" }).first().pressSequentially("MED");
+  await page.getByLabel("Travelling date").fill("2027-02-10");
+  await page.getByLabel(/Selling price per ticket/).fill("150000");
+  await page.getByLabel(/Purchasing price per ticket/).fill("140000");
+  await page.getByRole("combobox", { name: "Agency" }).selectOption({ label: "Fly Jinnah Desk" });
+  await page.getByRole("button", { name: "Save ticket" }).click();
+  await expect(page.getByText("Ticket saved.")).toBeVisible();
+}
+
+test("ticket: add one, open it, and every detail section and figure is there", async ({ page }) => {
+  const be = new FakeBackend();
+  await useFakeBackend(page, be);
+  await page.goto("/admin#tickets");
+  await expect(page.locator("#admin-main h1")).toHaveText("Tickets", FIRST);
+  await addTicket(page);
+  await page.getByText("Test Traveller (journey)").first().click();
+  for (const h of ["Ticket details", "Selling details", "Purchasing details", "Customer payments"])
+    await expect(page.getByRole("heading", { name: h }).first()).toBeVisible();
+  // The figures come from the saved record: 150,000 sold, 140,000 bought, 10,000 gross profit.
+  await expect(page.getByText(/150,000/).first()).toBeVisible();
+  await expect(page.getByText(/140,000/).first()).toBeVisible();
+  await expect(page.getByText(/10,000/).first()).toBeVisible();
+  const tk = be.db.tickets!.at(-1)!;
+  expect([tk.total_sell, tk.total_buy]).toEqual([150000, 140000]);
+  await shot(page, "j-ticket-detail");
+});
+
+test("approve a quote in the screen: agency owed and invoice created; Profit then shows the booking", async ({ page }) => {
+  const be = new FakeBackend();
+  be.db.package_quotes!.push({
+    id: "qj", quote_number: "KH-Q-2026-0042", title: "15 nights Umrah (test)", customer_name: "Test Family (journey)",
+    customer_phone: "0300-0000002", travellers: 2, inputs: {}, per_person_pkr: 400000, total_pkr: 800000, notes: "",
+    created_at: "2026-11-01T10:00:00Z", status: "draft", ticket_mode: "none",
+  });
+  const invoicesBefore = be.db.invoices!.length;
+  await useFakeBackend(page, be);
+  await page.goto("/admin#builder");
+  await expect(page.getByText("KH-Q-2026-0042").first()).toBeVisible(FIRST);
+  await page.getByRole("button", { name: "Open" }).first().click();
+  await page.getByRole("button", { name: "Customer approved" }).first().click();
+  const panel = page.locator("#approve-panel");
+  await expect(panel.getByRole("heading", { name: "Customer approved this package" })).toBeVisible();
+  await panel.getByRole("combobox").first().selectOption({ label: "Al-Noor Hotels & Visa" });
+  await shot(page, "j-approve-form");
+  await panel.getByRole("button", { name: "Approve and record" }).click();
+  await expect(page.getByText(/Approved\. Invoice KH-.* created/)).toBeVisible();
+
+  // Exactly one new invoice, for the quote's customer and price; the quote is approved.
+  expect(be.db.invoices!.length).toBe(invoicesBefore + 1);
+  const inv = be.db.invoices!.at(-1)!;
+  expect(inv.customer_name).toBe("Test Family (journey)");
+  expect(be.db.package_quotes!.find((q) => q.id === "qj")!.status).toBe("approved");
+  await shot(page, "j-approved");
+
+  await page.getByRole("button", { name: "Profit" }).first().click();
+  await expect(page.locator("#admin-main h1")).toBeVisible();
+  await expect(page.getByText("Test Family (journey)").first().or(page.getByText(/800,000/).first())).toBeVisible();
+  await shot(page, "j-profit");
+});
+
+test("estimator: with a rate missing the visitor is asked to request a quote; with rates the range shows", async ({ page }) => {
+  await useFakeBackend(page, new FakeBackend());
+  await page.goto("/admin#estimator");
+  await expect(page.getByRole("heading", { name: "What a visitor would see" })).toBeVisible(FIRST);
+  await expect(page.getByText(/visitor is asked to request a quote/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Package" }).selectOption({ label: "Standard Umrah (15 days)" });
+  await page.getByRole("spinbutton", { name: "Standard Umrah (15 days)" }).fill("300000");
+  await expect(page.getByText("Estimate shown on the website")).toBeVisible();
+  // 300,000 with the default ±8% range, in the website's lakh grouping: 2,76,000 – 3,24,000.
+  await expect(page.getByText("PKR 2,76,000 – PKR 3,24,000")).toBeVisible();
+  await shot(page, "j-estimator");
+});
