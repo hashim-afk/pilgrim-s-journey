@@ -4,6 +4,7 @@ import { money, type Accounts } from "@/components/admin-accounts";
 import { buildProfit } from "@/lib/profit";
 import { Download, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StatStrip } from "@/components/admin-kit";
 import { SalesProfit } from "@/components/admin-dashboard";
 
 export { buildProfit };
@@ -58,15 +59,12 @@ export function ProfitReport({ data }: { data: Accounts | null }) {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[[t.rpSales, r.totals.sales], [t.rpReceived, r.totals.received], [t.rpCosts, r.totals.costs], [t.rpProfit, r.totals.profit]].map(([label, n], i) => (
-          <div key={String(label)} className="kh-card p-5 sm:p-6">
-            <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="mt-1 text-xl font-bold"><M n={Number(n)} tone={i === 3} /></p>
-            {i === 3 && <p className="mt-1 text-xs text-muted-foreground">{t.rpMargin}: {margin(r.totals.sales, r.totals.profit)}</p>}
-          </div>
-        ))}
-      </div>
+      <StatStrip items={[
+        { label: t.rpSales, value: <M n={r.totals.sales} /> },
+        { label: t.rpReceived, value: <M n={r.totals.received} /> },
+        { label: t.rpCosts, value: <M n={r.totals.costs} /> },
+        { label: t.rpProfit, value: <M n={r.totals.profit} tone />, hint: `${t.rpMargin}: ${margin(r.totals.sales, r.totals.profit)}` },
+      ]} />
 
       <SalesProfit data={data} today={new Date().toLocaleDateString("en-CA")} />
 

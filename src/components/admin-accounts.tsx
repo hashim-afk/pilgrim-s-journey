@@ -848,35 +848,38 @@ function printInvoice(inv: Invoice, payments: InvoicePayment[]) {
     : "";
   const status = inv.cancelled ? "CANCELLED" : inv.total > 0 && paid >= inv.total ? "PAID" : paid > 0 ? "PARTLY PAID" : "UNPAID";
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invoice ${esc(inv.number)} - ${esc(inv.customer_name)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Marcellus&display=swap">
 <style>
   @page { size: A4; margin: 16mm; }
   * { box-sizing: border-box; }
-  body { font-family: "Segoe UI", Arial, sans-serif; color: #1a2340; margin: 0; font-size: 13px; line-height: 1.5; }
-  .head { display: flex; justify-content: space-between; gap: 24px; border-bottom: 3px solid #c8a24a; padding-bottom: 14px; }
+  body { font-family: Manrope, "Segoe UI", Arial, sans-serif; color: #14243F; margin: 0; font-size: 13px; line-height: 1.5; }
+  .head { display: flex; justify-content: space-between; gap: 24px; border-bottom: 3px solid #0E2240; padding-bottom: 14px; }
   .brand { display: flex; gap: 14px; align-items: center; }
   .brand img { width: 76px; height: 76px; object-fit: contain; }
-  .brand h1 { margin: 0; font-size: 20px; color: #13275a; }
+  .brand h1 { margin: 0; font-size: 20px; color: #0E2240; }
   .brand .ur { font-size: 15px; margin: 2px 0; direction: rtl; }
-  .muted { color: #5b6478; font-size: 12px; }
+  .muted { color: #4A5568; font-size: 12px; }
   .title { text-align: right; }
-  .title h2 { margin: 0; font-size: 26px; letter-spacing: 2px; color: #13275a; }
+  .title h2 { margin: 0; font-size: 26px; letter-spacing: 2px; color: #0E2240; }
   .badge { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid currentColor; border-radius: 999px; font-weight: 700; font-size: 11px; letter-spacing: 1px; }
-  .badge.PAID { color: #1d7a46; } .badge.UNPAID { color: #b42318; } .badge.PARTLY { color: #9a6b00; } .badge.CANCELLED { color: #667085; }
+  .badge.PAID { color: #1D6B42; } .badge.UNPAID { color: #b42318; } .badge.PARTLY { color: #8A5A12; } .badge.CANCELLED { color: #4A5568; }
   .meta { display: flex; justify-content: space-between; gap: 24px; margin: 18px 0; }
-  .meta h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #5b6478; }
+  .meta h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #4A5568; }
   table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; background: #13275a; color: #fff; padding: 8px 10px; font-size: 12px; }
-  td { padding: 8px 10px; border-bottom: 1px solid #e3e6ee; vertical-align: top; }
+  th { text-align: left; background: #0E2240; color: #fff; padding: 8px 10px; font-size: 12px; }
+  td { padding: 8px 10px; border-bottom: 1px solid #E4DCCB; vertical-align: top; }
   .n { text-align: right; white-space: nowrap; }
   .totals { margin-left: auto; margin-top: 12px; width: 300px; }
   .totals div { display: flex; justify-content: space-between; padding: 4px 10px; }
-  .totals .grand { border-top: 2px solid #13275a; font-weight: 700; font-size: 15px; margin-top: 4px; padding-top: 8px; }
-  .totals .due { background: #f6efe0; font-weight: 700; }
-  h3 { margin: 22px 0 6px; font-size: 14px; color: #13275a; }
-  table.pay th { background: #eef1f7; color: #13275a; }
-  .notes { margin-top: 18px; padding: 10px 12px; background: #f6f7fa; border-radius: 6px; white-space: pre-wrap; }
-  .foot { margin-top: 28px; border-top: 1px solid #e3e6ee; padding-top: 10px; font-size: 11px; color: #5b6478; text-align: center; }
+  .totals .grand { border-top: 2px solid #0E2240; font-weight: 700; font-size: 15px; margin-top: 4px; padding-top: 8px; }
+  .totals .due { background: #FBF0D9; font-weight: 700; }
+  h3 { margin: 22px 0 6px; font-size: 14px; color: #0E2240; }
+  table.pay th { background: #EFE9DC; color: #0E2240; }
+  .notes { margin-top: 18px; padding: 10px 12px; background: #F6F2E9; border-radius: 6px; white-space: pre-wrap; }
+  .foot { margin-top: 28px; border-top: 1px solid #E4DCCB; padding-top: 10px; font-size: 11px; color: #4A5568; text-align: center; }
   .cancelled { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 90px; color: rgba(180,35,24,.12); transform: rotate(-20deg); font-weight: 800; }
+
+  h1, h2, .title h2, .brand h1 { font-family: Marcellus, Georgia, "Times New Roman", serif; font-weight: 400; }
 </style></head><body>
 ${inv.cancelled ? '<div class="cancelled">CANCELLED</div>' : ""}
 <div class="head">

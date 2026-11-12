@@ -19,35 +19,36 @@ const urDate = (d: string) => { const [y, m, day] = d.slice(0, 10).split("-"); r
 
 const BASE_CSS = `
   @page { size: A4; margin: 16mm; }
-  body { font-family: "Segoe UI", Arial, sans-serif; color: #1a2340; margin: 0; font-size: 13px; line-height: 1.5; background: #fff; }
+  body { font-family: Manrope, "Segoe UI", Arial, sans-serif; color: #14243F; margin: 0; font-size: 13px; line-height: 1.5; background: #fff; }
   .wrap { max-width: 760px; margin: 0 auto; padding: 8px; }
-  .head { border-bottom: 3px solid #c8a24a; padding-bottom: 12px; width: 100%; }
+  .head { border-bottom: 3px solid #0E2240; padding-bottom: 12px; width: 100%; }
   .head td { vertical-align: top; }
-  h1 { margin: 0; font-size: 19px; color: #13275a; }
+  h1 { margin: 0; font-size: 19px; color: #0E2240; }
   .ur { font-size: 15px; direction: rtl; }
-  .muted { color: #5b6478; font-size: 12px; }
+  .muted { color: #4A5568; font-size: 12px; }
   .title { text-align: right; }
-  .title h2 { margin: 0; font-size: 22px; letter-spacing: 2px; color: #13275a; }
-  .sub { font-size: 11px; color: #5b6478; letter-spacing: .5px; }
-  .stamp { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid #1d7a46; color: #1d7a46; border-radius: 999px; font-weight: 700; font-size: 11px; letter-spacing: 1px; }
+  .title h2 { margin: 0; font-size: 22px; letter-spacing: 2px; color: #0E2240; white-space: nowrap; }
+  .sub { font-size: 11px; color: #4A5568; letter-spacing: .5px; }
+  .stamp { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1.5px solid #1D6B42; color: #1D6B42; border-radius: 999px; font-weight: 700; font-size: 11px; letter-spacing: 1px; }
   .box { width: 100%; margin: 16px 0; border-collapse: separate; }
-  .box td { width: 50%; vertical-align: top; padding: 10px 12px; background: #f6f7fa; }
-  .box h4, h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #5b6478; }
-  .amount { margin: 14px 0; padding: 14px 16px; border: 2px solid #13275a; border-radius: 8px; }
-  .amount .fig { font-size: 26px; font-weight: 800; color: #13275a; }
+  .box td { width: 50%; vertical-align: top; padding: 10px 12px; background: #F6F2E9; }
+  .box h4, h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #4A5568; }
+  .amount { margin: 14px 0; padding: 14px 16px; border: 2px solid #0E2240; border-radius: 8px; }
+  .amount .fig { font-size: 26px; font-weight: 800; color: #0E2240; }
   .amount .words { margin-top: 2px; font-style: italic; }
   table.details { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  table.details th { width: 38%; text-align: left; font-weight: 600; color: #5b6478; padding: 7px 10px; border-bottom: 1px solid #e3e6ee; vertical-align: top; }
-  table.details td { padding: 7px 10px; border-bottom: 1px solid #e3e6ee; }
+  table.details th { width: 38%; text-align: left; font-weight: 600; color: #4A5568; padding: 7px 10px; border-bottom: 1px solid #E4DCCB; vertical-align: top; }
+  table.details td { padding: 7px 10px; border-bottom: 1px solid #E4DCCB; }
   table.list { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  table.list th { text-align: left; background: #13275a; color: #fff; padding: 7px 8px; font-size: 12px; }
-  table.list td { padding: 7px 8px; border-bottom: 1px solid #e3e6ee; vertical-align: top; }
+  table.list th { text-align: left; background: #0E2240; color: #fff; padding: 7px 8px; font-size: 12px; }
+  table.list td { padding: 7px 8px; border-bottom: 1px solid #E4DCCB; vertical-align: top; }
   .n { text-align: right; white-space: nowrap; }
-  .total td { font-weight: 800; border-top: 2px solid #13275a; border-bottom: none; }
+  .total td { font-weight: 800; border-top: 2px solid #0E2240; border-bottom: none; }
   .sign { width: 100%; margin-top: 46px; }
   .sign td { width: 50%; padding: 0 12px; vertical-align: top; }
-  .line { border-top: 1px solid #1a2340; padding-top: 4px; font-size: 12px; }
-  .foot { margin-top: 26px; border-top: 1px solid #e3e6ee; padding-top: 10px; font-size: 11px; color: #5b6478; text-align: center; }`;
+  .line { border-top: 1px solid #14243F; padding-top: 4px; font-size: 12px; }
+  .foot { margin-top: 26px; border-top: 1px solid #E4DCCB; padding-top: 10px; font-size: 11px; color: #4A5568; text-align: center; }
+  h1, h2, .title h2, .brand h1 { font-family: Marcellus, Georgia, "Times New Roman", serif; font-weight: 400; }`;
 
 function header(b: VoucherBusiness, title: string, sub: string, right: string) {
   return `<table class="head" role="presentation"><tr>
@@ -62,7 +63,7 @@ function header(b: VoucherBusiness, title: string, sub: string, right: string) {
 </tr></table>`;
 }
 const page = (title: string, body: string, forPrint?: boolean) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${BASE_CSS}</style></head><body><div class="wrap">${body}</div>${forPrint ? `<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},300);});</script>` : ""}</body></html>`;
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Marcellus&display=swap"><style>${BASE_CSS}</style></head><body><div class="wrap">${body}</div>${forPrint ? `<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},300);});</script>` : ""}</body></html>`;
 const row = (label: string, value: string) => (value ? `<tr><th>${esc(label)}</th><td>${value}</td></tr>` : "");
 
 /* ------------------------------------------------------------------ */
