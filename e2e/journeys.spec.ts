@@ -123,3 +123,21 @@ test("ticket payments: a customer part payment and an agency payment update ever
   expect(sent[0]).toMatchObject({ p_ticket_id: tk.id, p_payment_id: null, p_amount: 140000 });
   await shot(page, "j-ticket-paid");
 });
+
+for (const width of [390, 1024, 1280, 1568]) {
+  test(`${width}px: the invoice payment form keeps every field inside its box, even with an error showing`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await useFakeBackend(page, new FakeBackend());
+    await page.goto("/admin#invoices");
+    await page.getByText("Hamza Ali").first().click(FIRST);
+    await page.getByRole("button", { name: "Record payment" }).last().click();
+    await page.locator("#pay-amount").fill("999999999");
+    await page.locator("#pay-form").getByRole("button", { name: /Record payment/ }).click();
+    await expect(page.locator("#pay-amount-err")).toBeVisible();
+    // Found on staging at 1568 px: the amount's error ran over the date field. Each field now has its own column.
+    expect(await page.locator("#pay-form").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const [d, a] = await Promise.all([page.locator("#pay-date").boundingBox(), page.locator("#pay-amount-err").boundingBox()]);
+    const overlaps = d!.x < a!.x + a!.width && a!.x < d!.x + d!.width && d!.y < a!.y + a!.height && a!.y < d!.y + d!.height;
+    expect(overlaps).toBe(false);
+  });
+}

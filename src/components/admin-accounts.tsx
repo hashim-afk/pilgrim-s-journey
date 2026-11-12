@@ -662,7 +662,7 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
       )}
       {formOpen ? (
         <div id="pay-form" className="mt-4 rounded-md border border-dashed border-border p-3">
-          <div className="grid gap-3 sm:grid-cols-[9rem_10rem_10rem_1fr] sm:items-end">
+          <div className="grid gap-3 sm:grid-cols-2 sm:items-start xl:grid-cols-[minmax(10.5rem,1fr)_minmax(10.5rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.6fr)]">
             <Lbl label={t.acPayDate}><input id="pay-date" type="date" dir="ltr" required className="field text-start" value={date} onChange={(e) => setDate(e.target.value)}
               aria-invalid={errors.date ? true : undefined} aria-describedby={errors.date ? "pay-date-err" : undefined} />
               {errors.date && <span id="pay-date-err" className="text-xs font-semibold text-destructive">{t.acPayNeedDate}</span>}</Lbl>
