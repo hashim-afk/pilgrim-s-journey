@@ -92,9 +92,10 @@ export function ConfirmDialog({ open, onOpenChange, title, body, consequences, c
         onOpenAutoFocus={(e) => { e.preventDefault(); keepRef.current?.focus(); }}>
         <AlertDialogHeader>
           <AlertDialogTitle className="kh-h3" style={{ fontSize: 20 }}>{title}</AlertDialogTitle>
-          {body && <AlertDialogDescription className="text-[15px] text-[var(--kh-ink)]">{body}</AlertDialogDescription>}
         </AlertDialogHeader>
+        {/* What else goes comes straight after the question, then the closing line ("This can't be undone."). */}
         {consequences && consequences.length > 0 && <ul className="kh-consequences">{consequences.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+        {body && <AlertDialogDescription className="text-[15px] text-[var(--kh-ink)]">{body}</AlertDialogDescription>}
         {error && <p role="alert" className="kh-err"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{error}</p>}
         <div className="kh-c-dialog-actions">
           <Button ref={keepRef} variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{keepLabel ?? t.uiKeepIt}</Button>
