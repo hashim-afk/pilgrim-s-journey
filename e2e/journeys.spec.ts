@@ -141,3 +141,49 @@ for (const width of [390, 1024, 1280, 1568]) {
     expect(overlaps).toBe(false);
   });
 }
+
+test("new invoice: missing name and missing line are shown at their fields (D3), focus goes there, and nothing is sent", async ({ page }) => {
+  const be = new FakeBackend();
+  const before = be.db.invoices!.length;
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByRole("button", { name: "New invoice" }).click(FIRST);
+  await page.getByRole("button", { name: "Save invoice" }).click();
+  const name = page.getByRole("textbox", { name: "Customer name" });
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
+  await expect(page.locator("#inv-name-err")).toHaveText("Please enter the customer name.");
+  await expect(page.locator("#inv-items-err")).toHaveText("Please add at least one line with a description.");
+  await name.fill("Test Customer (journey)");
+  await expect(page.locator("#inv-name-err")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save invoice" }).click();
+  await expect(page.locator("#inv-item-0")).toBeFocused();
+  expect(be.db.invoices!.length).toBe(before);
+  await page.locator("#inv-item-0").fill("Test line");
+  await expect(page.locator("#inv-items-err")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save invoice" }).click();
+  await expect.poll(() => be.db.invoices!.length).toBe(before + 1);
+});
+
+test("deleting a ticket asks in the one dialog, lists what goes with it, and Keep it changes nothing", async ({ page }) => {
+  const be = new FakeBackend();
+  await useFakeBackend(page, be);
+  await page.goto("/admin#tickets");
+  await expect(page.locator("#admin-main h1")).toHaveText("Tickets", FIRST);
+  await addTicket(page);
+  await page.getByText("Test Traveller (journey)").first().click();
+  const before = be.db.tickets!.length;
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const dlg = page.getByRole("alertdialog");
+  await expect(dlg).toContainText("Delete the ticket for Test Traveller (journey)?");
+  await expect(dlg).toContainText("0 customer payment(s)");
+  await expect(dlg.getByRole("button", { name: "Keep it" })).toBeFocused();
+  await dlg.getByRole("button", { name: "Keep it" }).click();
+  await expect(dlg).toBeHidden();
+  expect(be.db.tickets!.length).toBe(before);
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Yes, delete ticket and payments" }).click();
+  await expect.poll(() => be.db.tickets!.length).toBe(before - 1);
+});

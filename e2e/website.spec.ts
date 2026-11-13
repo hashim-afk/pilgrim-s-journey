@@ -73,7 +73,8 @@ test("deleting a picture takes it off the website but keeps its file while an ol
     .getByRole("listitem")
     .filter({ has: page.locator(`img[src="${g("old-shared.jpg")}"]`) });
   await card.getByRole("button", { name: "Delete" }).click();
-  await card.getByRole("button", { name: "Yes, delete" }).click();
+  // D2: the confirmation is now the one dialog (Keep it first), not a box inside the card.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Yes, delete" }).click();
   await expect(page.locator(`img[src="${g("old-shared.jpg")}"]`)).toHaveCount(0);
   const live = be.db.site_content!.find((r) => r.key === "gallery")!.value as Array<{
     src: string;
@@ -107,7 +108,8 @@ test("a picture no restorable version uses is deleted for good after publishing"
     .getByRole("listitem")
     .filter({ has: page.locator(`img[src="${g("only-live.jpg")}"]`) });
   await card.getByRole("button", { name: "Delete" }).click();
-  await card.getByRole("button", { name: "Yes, delete" }).click();
+  // D2: the confirmation is now the one dialog (Keep it first), not a box inside the card.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Yes, delete" }).click();
   await expect
     .poll(() => be.db["storage:gallery"]!.map((f) => f.name))
     .not.toContain("only-live.jpg");
@@ -123,7 +125,8 @@ test("if publishing fails, the picture and its file stay", async ({ page }) => {
     .getByRole("listitem")
     .filter({ has: page.locator(`img[src="${g("old-shared.jpg")}"]`) });
   await card.getByRole("button", { name: "Delete" }).click();
-  await card.getByRole("button", { name: "Yes, delete" }).click();
+  // D2: the confirmation is now the one dialog (Keep it first), not a box inside the card.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Yes, delete" }).click();
   await expect(page.getByText(/Not saved/).first()).toBeVisible();
   expect(be.db["storage:gallery"]!.map((f) => f.name)).toContain("old-shared.jpg");
   expect((be.db.site_content!.find((r) => r.key === "gallery")!.value as unknown[]).length).toBe(2);
@@ -223,7 +226,7 @@ async function deletePicture(
 ) {
   const card = page.getByRole("listitem").filter({ has: page.locator(`img[src="${src}"]`) });
   await card.getByRole("button", { name: /^(Delete|حذف کریں)$/ }).click();
-  await card.getByRole("button", { name: yes }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: yes }).click();
 }
 
 test("a confirmed file deletion shows no warning", async ({ page }) => {

@@ -370,11 +370,14 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
   );
 }
 
+type InvoiceFieldErrors = { name?: string | undefined; items?: string | undefined; email?: string | undefined };
+
 function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }: {
   invoice: Invoice | null; prefill: InvoicePrefill | null; data: Accounts; ctx: AccountsCtx; reload: () => Promise<void>; onSaved: (id: string) => void; onClose: () => void;
 }) {
   const { t, lang } = useAdminI18n();
   const [name, setName] = useState(invoice?.customer_name ?? prefill?.customer_name ?? "");
+  const [fieldErrs, setFieldErrs] = useState<InvoiceFieldErrors>({});
   const [phone, setPhone] = useState(invoice?.customer_phone ?? prefill?.customer_phone ?? "");
   const [email, setEmail] = useState(invoice?.customer_email ?? "");
   const [group, setGroup] = useState(invoice?.group_name ?? "");
@@ -398,13 +401,25 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   const dirty = !invoice || JSON.stringify([name, phone, email, group, issue, due || null, items, discount, notes]) !== JSON.stringify([invoice.customer_name, invoice.customer_phone, invoice.customer_email, invoice.group_name, invoice.issue_date, invoice.due_date, invoice.items, invoice.discount, invoice.notes]);
   const groupOptions = useMemo(() => Array.from(new Set([...ctx.groups, ...data.invoices.map((i) => i.group_name)].map((g) => g.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)), [ctx.groups, data.invoices]);
 
-  const setItem = (idx: number, patch: Partial<InvoiceItem>) => setItems(items.map((it, j) => (j === idx ? { ...it, ...patch } : it)));
+  const setItem = (idx: number, patch: Partial<InvoiceItem>) => { setItems(items.map((it, j) => (j === idx ? { ...it, ...patch } : it))); if (fieldErrs.items) setFieldErrs((e) => ({ ...e, items: undefined })); };
+  const errProps = (key: keyof InvoiceFieldErrors, id: string) => (fieldErrs[key] ? { "aria-invalid": true as const, "aria-describedby": `${id}-err` } : {});
+  const errLine = (key: keyof InvoiceFieldErrors, id: string) => fieldErrs[key] && <span id={`${id}-err`} className="text-xs font-semibold text-destructive">{fieldErrs[key]}</span>;
 
   async function save(): Promise<string | null> {
-    if (!name.trim()) { toast.error(t.acNeedName); return null; }
+    // Same three checks as before, now also shown at the field they concern (decision D3), with focus moved there.
     const clean = items.filter((i) => i.description.trim()).map((i) => ({ description: i.description.trim(), qty: Math.max(0, num(i.qty)), unit_price: Math.max(0, num(i.unit_price)) }));
-    if (!clean.length) { toast.error(t.acNeedItem); return null; }
-    if (email.trim() && !EMAIL_RE.test(email.trim())) { toast.error(t.acEmailBad); return null; }
+    const found: InvoiceFieldErrors = {
+      ...(!name.trim() ? { name: t.acNeedName } : {}),
+      ...(!clean.length ? { items: t.acNeedItem } : {}),
+      ...(email.trim() && !EMAIL_RE.test(email.trim()) ? { email: t.acEmailBad } : {}),
+    };
+    setFieldErrs(found);
+    const first = found.name ? "inv-name" : found.items ? "inv-item-0" : found.email ? "inv-email" : null;
+    if (first) {
+      toast.error(found.name ?? found.items ?? found.email ?? "");
+      requestAnimationFrame(() => document.getElementById(first)?.focus());
+      return null;
+    }
     setBusy(true);
     const row = { customer_name: name.trim(), customer_phone: phone.trim(), customer_email: email.trim(), group_name: group.trim(), issue_date: issue || today(), due_date: due || null, items: clean, discount: Math.max(0, num(discount)), notes: notes.trim(), ...(invoice ? {} : { enquiry_id: prefill?.enquiry_id ?? null }) };
     const sb = getSupabase();
@@ -508,9 +523,9 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         {invoice?.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
         {invoice?.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale, DATE_TIME) })}</p>}
         <div className="mt-5 grid gap-4 md:grid-cols-2">
-          <Lbl label={t.acCustomer}><input dir="auto" className="field" value={name} onChange={(e) => setName(e.target.value)} /></Lbl>
+          <Lbl label={t.acCustomer}><input id="inv-name" dir="auto" className="field" value={name} onChange={(e) => { setName(e.target.value); if (fieldErrs.name) setFieldErrs((x) => ({ ...x, name: undefined })); }} {...errProps("name", "inv-name")} />{errLine("name", "inv-name")}</Lbl>
           <Lbl label={t.acPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={phone} onChange={(e) => setPhone(e.target.value)} /></Lbl>
-          <Lbl label={t.acCustEmail}><input type="email" dir="ltr" className="field text-start" value={email} onChange={(e) => setEmail(e.target.value)} /></Lbl>
+          <Lbl label={t.acCustEmail}><input id="inv-email" type="email" dir="ltr" className="field text-start" value={email} onChange={(e) => { setEmail(e.target.value); if (fieldErrs.email) setFieldErrs((x) => ({ ...x, email: undefined })); }} {...errProps("email", "inv-email")} />{errLine("email", "inv-email")}</Lbl>
           <Lbl label={t.acGroup}><input dir="auto" list="invoice-groups" className="field" placeholder={t.acGroupPh} value={group} onChange={(e) => setGroup(e.target.value)} /><datalist id="invoice-groups">{groupOptions.map((g) => <option key={g} value={g} />)}</datalist></Lbl>
           <Lbl label={t.acIssue}><input type="date" dir="ltr" className="field text-start" value={issue} onChange={(e) => setIssue(e.target.value)} /></Lbl>
           <Lbl label={t.acDue}><input type="date" dir="ltr" className="field text-start" value={due} onChange={(e) => setDue(e.target.value)} /></Lbl>
@@ -520,7 +535,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         <div className="mt-2 space-y-3">
           {items.map((it, idx) => (
             <div key={idx} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_5rem_9rem_8rem_auto] sm:items-end">
-              <Lbl label={t.acItemDesc}><input dir="auto" className="field" placeholder={t.acItemPh} value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} /></Lbl>
+              <Lbl label={t.acItemDesc}><input id={`inv-item-${idx}`} dir="auto" className="field" placeholder={t.acItemPh} value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} {...(idx === 0 ? errProps("items", "inv-items") : {})} />{idx === 0 && errLine("items", "inv-items")}</Lbl>
               <Lbl label={t.acQty}><input type="number" min={0} step="1" dir="ltr" className="field text-start" value={it.qty} onChange={(e) => setItem(idx, { qty: num(e.target.value) })} /></Lbl>
               <Lbl label={t.acPrice}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={it.unit_price} onChange={(e) => setItem(idx, { unit_price: num(e.target.value) })} /></Lbl>
               <div className="grid gap-1.5 text-sm font-semibold">{t.acLine}<span className="flex h-11 items-center font-normal"><Money n={it.qty * it.unit_price} /></span></div>

@@ -7,7 +7,7 @@ import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { METHODS, methodLabel, printVoucher, today, type Accounts } from "@/components/admin-accounts";
 import { createAgency, useLedgers } from "@/components/admin-agencies";
 import { FilterChips, LoadError, Loading, MoreMenu, PhoneFilters, StaleBanner } from "@/components/admin-ui";
-import { EmptyState, NoMatch, PageHead, StatStrip } from "@/components/admin-kit";
+import { ConfirmDialog, EmptyState, NoMatch, PageHead, StatStrip } from "@/components/admin-kit";
 import type { PackagesData, TicketSale } from "@/components/admin-packages";
 import type { AgencyKind } from "@/lib/agency-ledger";
 import {
@@ -136,22 +136,14 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
     const own = allocs.filter((a) => accounts?.agency.find((p) => p.id === a.payment_id)?.ticket_id === r.ticket.id).length;
     return { customer, agency: own, shared: allocs.length - own };
   };
-  const deleteBanner = deleting && (() => {
-    const c = paymentCounts(deleting);
-    return (
-      <div role="alertdialog" aria-label={t.tiDeleteTitle} className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
-        <p className="font-semibold">{fill(t.tiDeleteConfirm, { name: deleting.ticket.customer_name })}</p>
-        <ul className="list-disc space-y-1 ps-5">
-          <li>{fill(t.tiDeleteCust, { n: c.customer })}</li>
-          <li>{fill(t.tiDeleteAgency, { n: c.agency })}</li>
-          {c.shared > 0 && <li>{fill(t.tiDeleteShared, { n: c.shared })}</li>}
-          <li>{t.tiDeleteBill}</li>
-        </ul>
-        <p className="text-xs text-muted-foreground">{t.tiCantUndo}</p>
-        <div className="flex flex-wrap gap-2"><Button variant="destructive" size="sm" onClick={() => void removeTicket(deleting)}><Trash2 /> {t.tiDeleteYes}</Button><Button variant="outline" size="sm" onClick={() => setDeleting(null)}>{t.tiKeep}</Button></div>
-      </div>
-    );
-  })();
+  // D2: the one confirmation dialog, Keep it first and focused, listing what goes with the ticket.
+  const deleteCounts = deleting ? paymentCounts(deleting) : null;
+  const deleteBanner = (
+    <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }}
+      title={deleting ? fill(t.tiDeleteConfirm, { name: deleting.ticket.customer_name }) : ""} body={t.tiCantUndo}
+      consequences={deleteCounts ? [fill(t.tiDeleteCust, { n: deleteCounts.customer }), fill(t.tiDeleteAgency, { n: deleteCounts.agency }), ...(deleteCounts.shared > 0 ? [fill(t.tiDeleteShared, { n: deleteCounts.shared })] : []), t.tiDeleteBill] : []}
+      confirmLabel={t.tiDeleteYes} keepLabel={t.tiKeep} onConfirm={() => (deleting ? removeTicket(deleting) : undefined)} />
+  );
 
   /* ---------- form ---------- */
   if (view.kind === "form") {
@@ -582,12 +574,9 @@ function PaymentsPanel({ side, title, totalLabel, total, paid, state, items, adv
                       {i.editable && <Button variant="ghost" size="sm" onClick={() => { setConfirmDel(i.id); setEditing(null); }} aria-label={t.tiDeletePayment}><Trash2 /></Button>}
                     </span>
                   </div>
-                  {confirmDel === i.id && (
-                    <div role="alertdialog" aria-label={t.tiDeletePayment} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs">
-                      <span>{fill(t.tiDeletePayConfirm, { amount: rs(i.amount) })}</span>
-                      <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { void onDelete(i.id); setConfirmDel(null); }}><Trash2 /> {t.tiDeletePayment}</Button><Button variant="outline" size="sm" onClick={() => setConfirmDel(null)}>{t.tiKeep}</Button></span>
-                    </div>
-                  )}
+                  <ConfirmDialog open={confirmDel === i.id} onOpenChange={(o) => { if (!o) setConfirmDel(null); }} title={t.tiDeletePayment}
+                    body={fill(t.tiDeletePayConfirm, { amount: rs(i.amount) })} confirmLabel={t.tiDeletePayment} keepLabel={t.tiKeep}
+                    onConfirm={async () => { await onDelete(i.id); }} />
                   {editing === i.id && current && <PaymentForm key={i.id} id={formId} side={side} total={total} others={paid - current.amount} start={current} defaultMethod={defaultMethod} onCancel={() => setEditing(null)} onSave={async (v) => { const e = await onSave(i.id, v); if (!e) { setEditing(null); toast.success(t.tiPaySaved); } return e; }} />}
                 </li>
               ))}

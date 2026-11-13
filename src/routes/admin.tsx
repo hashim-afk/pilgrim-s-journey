@@ -1023,15 +1023,10 @@ function GalleryEditor({ value, note, onSave }: EditorProps<SiteContent["gallery
               <input dir="ltr" aria-label={t.capEn} className="field h-10 py-0 text-start font-sans text-sm" placeholder={t.capEn} value={g.caption.en} onChange={(e) => set(i, { caption: { ...g.caption, en: e.target.value } })} />
               <input dir="rtl" aria-label={t.capUr} className="field h-10 py-0 text-sm font-urdu" placeholder={t.capUr} value={g.caption.ur} onChange={(e) => set(i, { caption: { ...g.caption, ur: e.target.value } })} />
               <input dir="auto" aria-label={t.seasonPh} className="field h-10 py-0 text-sm" placeholder={t.seasonPh} value={g.season} onChange={(e) => set(i, { season: e.target.value })} />
-              {confirming === i ? (
-                <div role="alertdialog" aria-label={t.galDeleteTitle} className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
-                  <p className="font-semibold">{t.galDeleteConfirm}</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Button variant="destructive" size="sm" disabled={busyDelete} onClick={() => void removeAt(i)}><Trash2 /> {busyDelete ? t.saving : t.galDeleteYes}</Button>
-                    <Button variant="outline" size="sm" disabled={busyDelete} onClick={() => setConfirming(null)}>{t.galKeep}</Button>
-                  </div>
-                </div>
-              ) : (
+              {/* D2: the one confirmation dialog, Keep it first and focused. */}
+              <ConfirmDialog open={confirming === i} onOpenChange={(o) => { if (!o) setConfirming(null); }} title={t.galDeleteTitle} body={t.galDeleteConfirm}
+                confirmLabel={t.galDeleteYes} keepLabel={t.galKeep} onConfirm={() => removeAt(i)} />
+              {(
                 <div className="flex flex-wrap items-center gap-1">
                   <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
                   <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>
@@ -1136,15 +1131,9 @@ function PostersEditor({ value, note, onSave }: EditorProps<SiteContent["posters
                     {changed && <Button variant="navy" size="sm" className="h-10" onClick={() => void saveTitle(p.src)}><Save /> {t.save}</Button>}
                   </span>
                 </label>
-                {confirming === p.src ? (
-                  <div role="alertdialog" aria-label={t.posDeleteTitle} className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
-                    <p className="font-semibold">{t.posDeleteConfirm}</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <Button variant="destructive" size="sm" disabled={busy} onClick={() => void remove(p.src)}><Trash2 /> {busy ? t.saving : t.galDeleteYes}</Button>
-                      <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>{t.galKeep}</Button>
-                    </div>
-                  </div>
-                ) : (
+                <ConfirmDialog open={confirming === p.src} onOpenChange={(o) => { if (!o) setConfirming(null); }} title={t.posDeleteTitle} body={t.posDeleteConfirm}
+                  confirmLabel={t.galDeleteYes} keepLabel={t.galKeep} onConfirm={() => remove(p.src)} />
+                {(
                   <div className="flex flex-wrap items-center gap-1">
                     <Button variant="ghost" size="sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t.moveUp}><ArrowUp /></Button>
                     <Button variant="ghost" size="sm" onClick={() => move(i, 1)} disabled={i === value.length - 1} aria-label={t.moveDown}><ArrowDown /></Button>

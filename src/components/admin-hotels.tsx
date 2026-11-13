@@ -11,6 +11,7 @@ import {
 } from "@/lib/hotels";
 import { HOTEL_DRAFT_KEY, initialHotelDraft, isHotelDraftDirty, newPhotoCount, type DraftPhoto, type HotelDraft } from "@/lib/hotel-draft";
 import { DraftStore } from "@/components/admin-drafts";
+import { ConfirmDialog } from "@/components/admin-kit";
 import { evaluateRemoval, splitOwned, stillUnused, type RemovalOutcome } from "@/lib/hotel-files";
 import { writeOutcomeUnknown, type WriteReply } from "@/lib/write-outcome";
 import { duplicateKind, planRetry, sameVersion, type FenceResult } from "@/lib/hotel-cleanup";
@@ -280,8 +281,13 @@ export function HotelsTab() {
       onDone={async (saved) => { setEditing(null); if (saved) await load(); window.scrollTo({ top: 0 }); }} />;
   }
 
+  const askingFor = confirming ? hotels?.find((h) => h.id === confirming) ?? null : null;
   return (
     <div className="space-y-5 pb-24">
+      {/* D2: one confirmation dialog for the whole list, Keep it first and focused; it closes when the delete is done. */}
+      <ConfirmDialog open={!!askingFor} onOpenChange={(o) => { if (!o && !busy) setConfirming(null); }} title={t.htDeleteTitle}
+        body={askingFor ? fill(t.htDeleteConfirm, { name: askingFor.name }) : ""} confirmLabel={t.htDeleteYes} keepLabel={t.galKeep}
+        onConfirm={async () => { if (askingFor) await remove(askingFor); return false; }} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl">
           <h2 className="kh-h2 flex items-center gap-2"><Hotel className="h-6 w-6 text-secondary" aria-hidden="true" /> {t.htTitle}</h2>
@@ -389,19 +395,8 @@ function PhotoStatus({ hotel }: { hotel: SiteHotel }) {
   return <span className="text-success">{fill(t.htPhotoCover, { n })}</span>;
 }
 
-function RowActions({ hotel, confirming, busy, onEdit, onAsk, onCancel, onDelete }: { hotel: SiteHotel; confirming: boolean; busy: boolean; onEdit: () => void; onAsk: () => void; onCancel: () => void; onDelete: () => void }) {
+function RowActions({ hotel, onEdit, onAsk }: { hotel: SiteHotel; confirming?: boolean; busy?: boolean; onEdit: () => void; onAsk: () => void; onCancel?: () => void; onDelete?: () => void }) {
   const { t } = useAdminI18n();
-  if (confirming) {
-    return (
-      <div role="alertdialog" aria-label={t.htDeleteTitle} className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-start text-sm">
-        <p className="font-semibold">{fill(t.htDeleteConfirm, { name: hotel.name })}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button variant="destructive" size="sm" disabled={busy} onClick={onDelete}><Trash2 /> {busy ? t.htSaving : t.htDeleteYes}</Button>
-          <Button variant="outline" size="sm" disabled={busy} autoFocus onClick={onCancel}>{t.galKeep}</Button>
-        </div>
-      </div>
-    );
-  }
   return (
     <div className="flex flex-wrap justify-end gap-1">
       <Button variant="outline" size="sm" onClick={onEdit} aria-label={`${t.htEdit}: ${hotel.name}`}><Pencil /> {t.htEdit}</Button>
