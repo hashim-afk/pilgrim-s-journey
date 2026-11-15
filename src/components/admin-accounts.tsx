@@ -16,6 +16,7 @@ import { checkInvoicePayment, fieldForServerError, type PaymentFieldErrors } fro
 import { isRequestReused, isUnknownOutcome, newRequestId, recordInvoicePayment, type PaymentClient } from "@/lib/invoice-payment";
 import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
 import { DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
+import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
 
@@ -391,6 +392,13 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
 
+  // Unsaved changes: what the form held when editing started, compared with what it holds now.
+  const snapshot = JSON.stringify({ name, phone, email, group, issue, due, items, discount, notes });
+  const [baseline, setBaseline] = useState<string | null>(null);
+  useEffect(() => { setBaseline(editing ? snapshot : null); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useUnsavedChanges("invoice", editing && baseline !== null && snapshot !== baseline);
+  const leave = useLeave();
+
   const subtotal = sumItems(items);
   const total = Math.max(0, subtotal - discount);
   const payments = invoice ? data.payments.filter((p) => p.invoice_id === invoice.id) : [];
@@ -462,7 +470,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   return (
     <div className="space-y-4 pb-24">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" onClick={onClose}><ArrowLeft className="rtl:-scale-x-100" /> {t.acBack}</Button>
+        <Button variant="ghost" onClick={() => leave(onClose)}><ArrowLeft className="rtl:-scale-x-100" /> {t.acBack}</Button>
         {invoice && (
           <div className="flex flex-wrap items-center gap-2">
             {!invoice.cancelled && invoice.total - paid > 0 && <Button variant="navy" onClick={() => { setPayOpen(true); setTimeout(() => { document.getElementById("pay-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); document.getElementById("pay-amount")?.focus({ preventScroll: true }); }, 50); }}><Plus /> {t.acPayAdd}</Button>}

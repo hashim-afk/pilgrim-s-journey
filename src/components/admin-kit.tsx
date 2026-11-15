@@ -4,6 +4,7 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { fill, useAdminI18n } from "@/lib/admin-i18n";
 
 /**
@@ -142,4 +143,39 @@ export function DeleteButton({ label, title, body, consequences, onConfirm, conf
         consequences={consequences} confirmLabel={confirmLabel ?? label} onConfirm={onConfirm} />
     </>
   );
+}
+
+/**
+ * Field-level messages for a form's existing checks (decision D3). Presentation only: the form keeps its own checks,
+ * in its own order; where it used to stop with a pop-up it now also calls `show`, which puts the same message under
+ * the field, marks it invalid and moves focus there. Typing in the field clears its message.
+ *   const fe = useFieldErrors("ag");            // ids: ag-name, ag-name-err …
+ *   if (!name) return fe.show("name", t.agNeedName);
+ *   <input {...fe.props("name")} onChange={…; fe.clear("name")} />{fe.msg("name")}
+ */
+export function useFieldErrors(prefix: string) {
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const id = (key: string) => `${prefix}-${key}`;
+  return {
+    errs,
+    show(key: string, message: string): void {
+      setErrs({ [key]: message });
+      toast.error(message);
+      requestAnimationFrame(() => document.getElementById(id(key))?.focus());
+    },
+    clear(key?: string) {
+      setErrs((e) => {
+        if (key === undefined) return Object.keys(e).length ? {} : e;
+        if (!(key in e)) return e;
+        const { [key]: _gone, ...rest } = e;
+        return rest;
+      });
+    },
+    props(key: string) {
+      return errs[key] ? { id: id(key), "aria-invalid": true as const, "aria-describedby": `${id(key)}-err` } : { id: id(key) };
+    },
+    msg(key: string) {
+      return errs[key] ? <span id={`${id(key)}-err`} className="kh-field-err">{errs[key]}</span> : null;
+    },
+  };
 }

@@ -12,7 +12,8 @@ import {
 } from "@/lib/package-pricing";
 import type { Accounts } from "@/components/admin-accounts";
 import { FilterChips, MoreMenu, WhatsAppMenu } from "@/components/admin-ui";
-import { DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
+import { DeleteButton, EmptyState, NoMatch, useFieldErrors } from "@/components/admin-kit";
+import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import { normaliseStops } from "@/lib/ticket-info";
 import { DATE } from "@/lib/admin-format";
 
@@ -83,8 +84,8 @@ function Panel({ className = "", children }: { className?: string; children: Rea
 function Lbl({ label, hint, children, className = "" }: { label: string; hint?: string | undefined; children: ReactNode; className?: string }) {
   return <label className={`grid content-start gap-1.5 text-sm font-semibold ${className}`}>{label}{children}{hint && <span className="text-xs font-normal text-muted-foreground">{hint}</span>}</label>;
 }
-function NumberInput({ value, onChange, step = "1", label }: { value: number; onChange: (v: number) => void; step?: string; label?: string }) {
-  return <input type="number" inputMode="decimal" min={0} step={step} dir="ltr" aria-label={label} className="field text-start" value={value === 0 ? "" : value} placeholder="0" onChange={(e) => onChange(num(e.target.value))} />;
+function NumberInput({ value, onChange, step = "1", label, ...rest }: { value: number; onChange: (v: number) => void; step?: string; label?: string; id?: string; "aria-invalid"?: true; "aria-describedby"?: string }) {
+  return <input type="number" inputMode="decimal" min={0} step={step} dir="ltr" aria-label={label} className="field text-start" value={value === 0 ? "" : value} placeholder="0" onChange={(e) => onChange(num(e.target.value))} {...rest} />;
 }
 function ArmedDelete({ onConfirm, label }: { onConfirm: () => void; label: string }) {
   return <DeleteButton label={label} onConfirm={onConfirm} />;
@@ -111,12 +112,18 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
   const [view, setView] = useState<BuilderView | null>(null);
   const [msgLang, setMsgLang] = useState<"en" | "ur">(lang);
   const [approving, setApproving] = useState<string | null>(null);
+  // Unsaved changes. A saved quote compares with what is saved; a new one with what it held when it was started
+  // (empty, from an enquiry, copied, or just saved), so opening a form and leaving it untouched never asks.
+  // markBase() asks for a new starting point, taken after the state set alongside it has rendered.
+  const [baseKey, setBaseKey] = useState(0);
+  const markBase = () => setBaseKey((k) => k + 1);
 
   // Open on the quote list when there are quotes, otherwise straight on a new quote.
   useEffect(() => { if (data && view === null) setView(data.quotes.length ? "quotes" : "edit"); }, [data, view]);
   // "Make a quote" from an enquiry: start a new quote with the customer filled in.
   useEffect(() => {
     if (!prefill) return;
+    markBase();
     setQuoteId(null); setCustomer(prefill.customer_name); setPhone(prefill.customer_phone);
     setTravellers(Math.max(1, prefill.travellers)); setTitle(prefill.title); setNotes(""); setView("edit");
   }, [prefill?.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -125,12 +132,24 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
   useEffect(() => {
     if (!data || quoteId || inp.riyal_rate) return;
     const last = data.quotes.find((q) => q.inputs.riyal_rate > 0);
-    if (last) setInp((x) => ({ ...x, riyal_rate: last.inputs.riyal_rate, visa_sar: x.visa_sar || last.inputs.visa_sar }));
+    if (last) { markBase(); setInp((x) => ({ ...x, riyal_rate: last.inputs.riyal_rate, visa_sar: x.visa_sar || last.inputs.visa_sar })); }
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fe = useFieldErrors("pb");
+  const snapNow = JSON.stringify([inp, title.trim(), customer.trim(), phone.trim(), travellers, notes.trim()]);
+  const [freshBase, setFreshBase] = useState<string | null>(null);
+  const hasData = data !== null;
+  useEffect(() => { if (hasData) setFreshBase(snapNow); }, [baseKey, hasData]); // eslint-disable-line react-hooks/exhaustive-deps
+  const savedQuote = quoteId ? data?.quotes.find((q) => q.id === quoteId) ?? null : null;
+  const unsaved = savedQuote
+    ? savedQuote.status !== "approved" && snapNow !== JSON.stringify([savedQuote.inputs, savedQuote.title, savedQuote.customer_name, savedQuote.customer_phone, savedQuote.travellers, savedQuote.notes])
+    : freshBase !== null && snapNow !== freshBase;
+  useUnsavedChanges("quote", unsaved);
+  const leave = useLeave();
 
   if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
   const b = calculatePackage(inp, travellers);
-  const setStay = (city: "makkah" | "madinah", patch: Partial<HotelStay>) => setInp((x) => ({ ...x, [city]: { ...x[city], ...patch } }));
+  const setStay = (city: "makkah" | "madinah", patch: Partial<HotelStay>) => { setInp((x) => ({ ...x, [city]: { ...x[city], ...patch } })); fe.clear("price"); };
 
   function pickHotel(city: "makkah" | "madinah", id: string) {
     const h = data!.hotels.find((x) => x.id === id);
@@ -148,18 +167,21 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
   }
 
   function load(q: PackageQuote, asCopy = false) {
+    markBase();
     setInp(q.inputs); setTitle(q.title); setCustomer(q.customer_name); setPhone(q.customer_phone);
     setTravellers(q.travellers); setNotes(q.notes); setQuoteId(asCopy ? null : q.id); setView("edit");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function reset() {
+    markBase();
     const rate = inp.riyal_rate, visa = inp.visa_sar;
     setInp({ ...emptyPackage(), riyal_rate: rate, visa_sar: visa }); setQuoteId(null);
     setTitle(""); setCustomer(""); setPhone(""); setTravellers(1); setNotes(""); setView("edit");
   }
 
   async function save() {
-    if (!hasHotels || b.perPersonPkr <= 0) { toast.error(t.pbNeedPrice); return; }
+    // The price is built from the hotel rates and nights, so the message sits at the Makkah rate (D3).
+    if (!hasHotels || b.perPersonPkr <= 0) return fe.show("price", t.pbNeedPrice);
     setBusy(true);
     const row = { title: title.trim(), customer_name: customer.trim(), customer_phone: phone.trim(), travellers: Math.max(1, Math.floor(travellers) || 1), inputs: inp, per_person_pkr: b.perPersonPkr, total_pkr: b.totalPkr, notes: notes.trim() };
     const sb = getSupabase();
@@ -167,7 +189,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
       : await sb.from("package_quotes").insert(row).select("id, quote_number").single();
     setBusy(false);
     if (res.error) { toast.error(fill(t.notSaved, { msg: res.error.message })); return; }
-    setQuoteId(String((res.data as { id: string }).id));
+    setQuoteId(String((res.data as { id: string }).id)); markBase();
     toast.success(fill(t.pbSaved, { n: (res.data as { quote_number: string }).quote_number }));
     await reload();
   }
@@ -211,11 +233,12 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
           </Lbl>
           <Lbl label={t.pbRate}>
             <div className="flex gap-2">
-              <NumberInput value={s.rate_sar} step="5" label={t.pbRate} onChange={(v) => setStay(city, { rate_sar: v })} />
+              <NumberInput value={s.rate_sar} step="5" label={t.pbRate} onChange={(v) => setStay(city, { rate_sar: v })} {...(city === "makkah" ? fe.props("price") : {})} />
               <select aria-label={t.pbBasis} className="field w-auto" value={s.basis} onChange={(e) => setStay(city, { basis: e.target.value as RateBasis })}>
                 <option value="room">{t.pbPerRoom}</option><option value="person">{t.pbPerPerson}</option>
               </select>
             </div>
+            {city === "makkah" && fe.msg("price")}
           </Lbl>
           <Lbl label={t.pbNights}><NumberInput value={s.nights} label={t.pbNights} onChange={(v) => setStay(city, { nights: Math.floor(v) })} /></Lbl>
           <div className="self-end rounded-md bg-muted/60 p-3 text-sm">
@@ -231,7 +254,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl"><h1 className="kh-h1">{t.pbTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.pbHelp}</p></div>
-        <Button variant="gold" onClick={reset}><Plus /> {t.pbNew}</Button>
+        <Button variant="gold" onClick={() => leave(reset)}><Plus /> {t.pbNew}</Button>
       </div>
 
       <div role="tablist" aria-label={t.pbTitle} className="kh-tabs">
@@ -244,7 +267,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
       {approvingQuote && accounts && <ApprovePanel key={approvingQuote.id} quote={approvingQuote} data={data} accounts={accounts} reload={reload} onClose={() => setApproving(null)} />}
 
       {view === "hotels" && <HotelRates hotels={data.hotels} reload={reload} />}
-      {view === "quotes" && <SavedQuotes quotes={data.quotes} accounts={accounts} activeId={quoteId} onLoad={load} reload={reload} onApprove={startApprove} />}
+      {view === "quotes" && <SavedQuotes quotes={data.quotes} accounts={accounts} activeId={quoteId} onLoad={(q, asCopy) => leave(() => load(q, asCopy))} reload={reload} onApprove={startApprove} />}
 
       {view === "edit" && <>
       {current && !locked && <p className="kh-note">{fill(t.pbEditing, { n: current.quote_number })}</p>}
@@ -429,8 +452,9 @@ function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: 
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
 
+  const fe = useFieldErrors("hr");
   async function save() {
-    if (!f.name.trim()) { toast.error(t.pbHotelNeedName); return; }
+    if (!f.name.trim()) return fe.show("name", t.pbHotelNeedName);
     setBusy(true);
     const row = { city: f.city, name: f.name.trim(), distance: f.distance.trim(), rate_basis: f.rate_basis, rates: Object.fromEntries(Object.entries(f.rates).filter(([, v]) => num(v) > 0)), notes: f.notes.trim() };
     const sb = getSupabase();
@@ -455,7 +479,7 @@ function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: 
 
       <div className="mt-4 grid gap-4 rounded-md border border-dashed border-border p-4 md:grid-cols-4">
         <Lbl label={t.pbCity}><select className="field" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value as "makkah" | "madinah" })}><option value="makkah">{t.pbMakkah}</option><option value="madinah">{t.pbMadinah}</option></select></Lbl>
-        <Lbl label={t.pbHotelName} className="md:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lbl>
+        <Lbl label={t.pbHotelName} className="md:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); fe.clear("name"); }} {...fe.props("name")} />{fe.msg("name")}</Lbl>
         <Lbl label={t.pbDistance}><input dir="auto" className="field" placeholder={t.pbDistancePh} value={f.distance} onChange={(e) => setF({ ...f, distance: e.target.value })} /></Lbl>
         <Lbl label={t.pbBasis}><select className="field" value={f.rate_basis} onChange={(e) => setF({ ...f, rate_basis: e.target.value as RateBasis })}><option value="room">{t.pbPerRoom}</option><option value="person">{t.pbPerPerson}</option></select></Lbl>
         {ROOM_TYPES.map((r) => (
@@ -519,6 +543,7 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
   const [ticketCost, setTicketCost] = useState(inp.ticket_pkr);
   const [ticketId, setTicketId] = useState(inp.ticket_id ?? "");
   const [makeInvoice, setMakeInvoice] = useState(true);
+  const fe = useFieldErrors("pa");
   const [group, setGroup] = useState("");
   const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -533,8 +558,8 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
   const groupOptions = Array.from(new Set(accounts.invoices.map((i) => i.group_name.trim()).filter(Boolean))).sort();
 
   async function approve() {
-    if (!agencyId && (hotelOwed > 0 || ticketOwed > 0)) { toast.error(t.paNeedAgency); return; }
-    if (makeInvoice && !quote.customer_name.trim()) { toast.error(t.paNeedCustomer); return; }
+    if (!agencyId && (hotelOwed > 0 || ticketOwed > 0)) return fe.show("agency", t.paNeedAgency);
+    if (makeInvoice && !quote.customer_name.trim()) return fe.show("customer", t.paNeedCustomer);
     if (mode === "ticket" && !sale) { toast.error(t.paTicketPickNone); return; }
     setBusy(true);
     const stay = (label: string, h: HotelStay) => (h.nights ? `${label}: ${h.hotel_name || "hotel"} ${h.nights}N` : "");
@@ -568,10 +593,11 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
 
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           <Lbl label={t.paAgency} hint={!accounts.agencies.length ? t.agNeedAgencyFirst : undefined}>
-            <select className="field" value={agencyId} onChange={(e) => setAgencyId(e.target.value)}>
+            <select className="field" value={agencyId} onChange={(e) => { setAgencyId(e.target.value); fe.clear("agency"); }} {...fe.props("agency")}>
               <option value="">{t.agChoose}</option>
               {[...accounts.agencies].sort((a, c) => (a.kind === c.kind ? a.name.localeCompare(c.name) : a.kind === "package" ? -1 : 1)).map((a) => <option key={a.id} value={a.id}>{a.name}{a.kind === "ticketing" ? ` (${t.agKindShort_ticketing})` : ""}</option>)}
             </select>
+            {fe.msg("agency")}
           </Lbl>
           <Lbl label={t.paRiyal} hint={t.paRiyalHint}><NumberInput value={riyal} step="0.01" label={t.paRiyal} onChange={setRiyal} /></Lbl>
           <div className="self-end rounded-md bg-muted/60 p-3 text-sm">
@@ -617,7 +643,9 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
         </fieldset>
 
         <div className="mt-5 rounded-md border border-border p-4">
-          <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={makeInvoice} onChange={(e) => setMakeInvoice(e.target.checked)} /> {t.paInvoice}</label>
+          <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={makeInvoice} onChange={(e) => { setMakeInvoice(e.target.checked); fe.clear("customer"); }} {...fe.props("customer")} /> {t.paInvoice}</label>
+          {/* The customer's name is needed only for the invoice, so the message sits at this choice (D3). */}
+          {fe.msg("customer")}
           {makeInvoice && <>
             <p className="mt-2 text-sm text-muted-foreground">{fill(t.paInvoiceLine, { title, n, price: pkr(quote.per_person_pkr), total: pkr(quote.per_person_pkr * n) })}</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">

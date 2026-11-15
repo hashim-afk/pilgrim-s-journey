@@ -8,6 +8,7 @@ import { METHODS, methodLabel, printVoucher, today, type Accounts } from "@/comp
 import { createAgency, useLedgers } from "@/components/admin-agencies";
 import { FilterChips, LoadError, Loading, MoreMenu, PhoneFilters, StaleBanner } from "@/components/admin-ui";
 import { ConfirmDialog, EmptyState, NoMatch, PageHead, StatStrip } from "@/components/admin-kit";
+import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import type { PackagesData, TicketSale } from "@/components/admin-packages";
 import type { AgencyKind } from "@/lib/agency-ledger";
 import {
@@ -650,6 +651,10 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
     travel_date: ticket?.travel_date ?? "", trip_type: (ticket?.trip_type ?? "oneway") as TripType, stops: ticket?.stops ?? [], return_date: ticket?.return_date ?? "", return_stops: ticket?.return_stops ?? [], return_from: ticket?.return_from ?? "", return_to: ticket?.return_to ?? "", sell_price: ticket ? String(ticket.sell_price) : "", agency_id: ticket?.agency_id ?? "", buy_price: ticket ? String(ticket.buy_price) : "", notes: ticket?.notes ?? "",
   });
   const [newAgency, setNewAgency] = useState({ name: "", kind: "ticketing" as AgencyKind });
+  // Unsaved changes: compared with what the form held when it opened.
+  const [baseline] = useState(() => JSON.stringify([f, newAgency]));
+  useUnsavedChanges("ticket", JSON.stringify([f, newAgency]) !== baseline);
+  const leave = useLeave();
   const [missing, setMissing] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -701,7 +706,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button type="button" variant="ghost" onClick={onCancel}><ArrowLeft className="rtl:rotate-180" /> {t.tiBack}</Button>
+        <Button type="button" variant="ghost" onClick={() => leave(onCancel)}><ArrowLeft className="rtl:rotate-180" /> {t.tiBack}</Button>
       </div>
       <div><h1 className="kh-h1">{ticket ? t.tkEdit : t.tkAdd}</h1><p className="mt-1 text-sm text-muted-foreground">{ticket ? t.tiEditHelp : t.tiAllRequired}</p></div>
 

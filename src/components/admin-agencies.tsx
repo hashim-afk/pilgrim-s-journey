@@ -9,7 +9,8 @@ import { agencyLedger, suggestAllocation, totalOwed, unallocatedOf, type Agency,
 import { allocateAdvance, newRequestId, recordAgencyPayment, type AgencyPayClient, type AllocationLine } from "@/lib/agency-payment";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles } from "@/components/admin-attachments";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
-import { EmptyState, NoMatch, PageHead, StatStrip } from "@/components/admin-kit";
+import { EmptyState, NoMatch, PageHead, StatStrip, useFieldErrors } from "@/components/admin-kit";
+import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import {
   ArmedDelete, BillStatusBadge, EMAIL_RE, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
   money, type Accounts, type AgencyPayment, type Method,
@@ -186,10 +187,14 @@ function AgencyForm({ agency, onSaved, onCancel }: { agency?: Agency; onSaved: (
   const [f, setF] = useState({ name: agency?.name ?? "", kind: agency?.kind ?? ("package" as AgencyKind), contact: agency?.contact ?? "", phone: agency?.phone ?? "", email: agency?.email ?? "", address: agency?.address ?? "", notes: agency?.notes ?? "" });
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
+  const fe = useFieldErrors("ag");
+  // Unsaved changes: compared with what the form held when it opened.
+  const [baseline] = useState(() => JSON.stringify(f));
+  useUnsavedChanges("agency", JSON.stringify(f) !== baseline);
 
   async function save() {
-    if (!f.name.trim()) { toast.error(t.agNeedName); return; }
-    if (f.email.trim() && !EMAIL_RE.test(f.email.trim())) { toast.error(t.acEmailBad); return; }
+    if (!f.name.trim()) return fe.show("name", t.agNeedName);
+    if (f.email.trim() && !EMAIL_RE.test(f.email.trim())) return fe.show("email", t.acEmailBad);
     setBusy(true);
     const row = { name: f.name.trim(), kind: f.kind, contact: f.contact.trim(), phone: f.phone.trim(), email: f.email.trim(), address: f.address.trim(), notes: f.notes.trim() };
     let id: string | null = agency?.id ?? null;
@@ -207,11 +212,11 @@ function AgencyForm({ agency, onSaved, onCancel }: { agency?: Agency; onSaved: (
     <Panel>
       <h2 className="kh-h2 text-[22px]">{agency ? t.agFormTitleEdit : t.agFormTitleNew}</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
-        <Lbl label={t.agName} className="md:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => set({ name: e.target.value })} /></Lbl>
+        <Lbl label={t.agName} className="md:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => { set({ name: e.target.value }); fe.clear("name"); }} {...fe.props("name")} />{fe.msg("name")}</Lbl>
         <Lbl label={t.agKind}><select className="field" value={f.kind} onChange={(e) => set({ kind: e.target.value as AgencyKind })}><option value="package">{t.agKind_package}</option><option value="ticketing">{t.agKind_ticketing}</option></select></Lbl>
         <Lbl label={t.acAgContact}><input dir="auto" className="field" value={f.contact} onChange={(e) => set({ contact: e.target.value })} /></Lbl>
         <Lbl label={t.acAgPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Lbl>
-        <Lbl label={t.acAgEmail}><input type="email" dir="ltr" className="field text-start" value={f.email} onChange={(e) => set({ email: e.target.value })} /></Lbl>
+        <Lbl label={t.acAgEmail}><input type="email" dir="ltr" className="field text-start" value={f.email} onChange={(e) => { set({ email: e.target.value }); fe.clear("email"); }} {...fe.props("email")} />{fe.msg("email")}</Lbl>
         <Lbl label={t.acAgAddress} className="md:col-span-2"><input dir="auto" className="field" value={f.address} onChange={(e) => set({ address: e.target.value })} /></Lbl>
         <Lbl label={t.agNotes}><input dir="auto" className="field" value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Lbl>
       </div>
@@ -264,11 +269,12 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
   }
 
   const statement = (): StatementData => statementFor(data, a, from, to, t);
+  const leave = useLeave();
 
   return (
     <div className="space-y-4 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" onClick={onBack}><ArrowLeft className="rtl:-scale-x-100" /> {t.agBack}</Button>
+        <Button variant="ghost" onClick={() => leave(onBack)}><ArrowLeft className="rtl:-scale-x-100" /> {t.agBack}</Button>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setEditing((v) => !v)}><Pencil /> {t.agEdit}</Button>
           <ArmedDelete label={t.agDelete} onConfirm={() => void removeAgency()} />
@@ -415,10 +421,11 @@ function ManualBillForm({ agencyId, data, reload, onDone }: { agencyId: string; 
   const [date, setDate] = useState(today());
   const [invoiceId, setInvoiceId] = useState("");
   const [busy, setBusy] = useState(false);
+  const fe = useFieldErrors("bill");
   async function save() {
     const n = num(amount);
-    if (!desc.trim()) { toast.error(t.agNeedBillDesc); return; }
-    if (n <= 0) { toast.error(t.acPayNeedAmount); return; }
+    if (!desc.trim()) return fe.show("desc", t.agNeedBillDesc);
+    if (n <= 0) return fe.show("amount", t.acPayNeedAmount);
     setBusy(true);
     const { error } = await getSupabase().from("agency_bills").insert({ agency_id: agencyId, source: "manual", description: desc.trim(), amount: n, bill_date: date || today(), invoice_id: invoiceId || null });
     setBusy(false);
@@ -429,8 +436,8 @@ function ManualBillForm({ agencyId, data, reload, onDone }: { agencyId: string; 
     <Panel>
       <h2 className="kh-h2 text-[22px]">{t.agAddBill}</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-4">
-        <Lbl label={t.agBillDesc} className="md:col-span-2"><input dir="auto" className="field" placeholder={t.agBillDescPh} value={desc} onChange={(e) => setDesc(e.target.value)} /></Lbl>
-        <Lbl label={t.agBillAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => setAmount(e.target.value)} /></Lbl>
+        <Lbl label={t.agBillDesc} className="md:col-span-2"><input dir="auto" className="field" placeholder={t.agBillDescPh} value={desc} onChange={(e) => { setDesc(e.target.value); fe.clear("desc"); }} {...fe.props("desc")} />{fe.msg("desc")}</Lbl>
+        <Lbl label={t.agBillAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => { setAmount(e.target.value); fe.clear("amount"); }} {...fe.props("amount")} />{fe.msg("amount")}</Lbl>
         <Lbl label={t.agBillDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
         <Lbl label={t.acAgFor} className="md:col-span-2"><select className="field" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}><option value="">{t.acAgNotLinked}</option>{data.invoices.filter((i) => !i.cancelled).map((i) => <option key={i.id} value={i.id}>{i.number} · {i.customer_name}</option>)}</select></Lbl>
       </div>
@@ -474,8 +481,10 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
 
   // Typing the amount never picks bills by itself. With exactly one bill chosen, that bill gets the amount (up to
   // what is left on it); the rest is an advance.
+  const fe = useFieldErrors("agpay");
   function onAmount(v: string) {
     setAmount(v);
+    fe.clear("amount");
     const only = Object.keys(alloc);
     if (only.length === 1) {
       const s = openBills.find((b) => b.bill.id === only[0]);
@@ -492,8 +501,8 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
 
   async function save() {
     if (saving.current) return; // a double click can't send the payment twice
-    if (!ledger) { toast.error(t.paNeedAgency); return; }
-    if (amt <= 0) { toast.error(t.acPayNeedAmount); return; }
+    if (!ledger) return fe.show("agency", t.paNeedAgency);
+    if (amt <= 0) return fe.show("amount", t.acPayNeedAmount);
     if (tooManyDecimals(amt) || Object.values(alloc).some((v) => tooManyDecimals(v || 0))) {
       setNotice(t.agErrDecimals);
       return;
@@ -535,10 +544,11 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
       {!data.agencies.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agNeedAgencyFirst}</p> : <>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <Lbl label={t.agPayAgency}>
-            <select className="field" value={aid} onChange={(e) => setAid(e.target.value)}>
+            <select className="field" value={aid} onChange={(e) => { setAid(e.target.value); fe.clear("agency"); }} {...fe.props("agency")}>
               <option value="">{t.agChoose}</option>
               {ledgers.slice().sort((x, y) => x.agency.name.localeCompare(y.agency.name)).map((l) => <option key={l.agency.id} value={l.agency.id}>{l.agency.name} ({kindShort(t, l.agency.kind)})</option>)}
             </select>
+            {fe.msg("agency")}
           </Lbl>
           {ledger && <div className="self-end rounded-md bg-muted/60 p-3 text-sm"><span className="block text-muted-foreground">{t.agBalanceNow}</span><Money n={Math.max(0, ledger.balance)} className="font-bold" />{ledger.balance < 0 && <span className="block text-xs text-success">{t.agAdvance}: <Money n={-ledger.balance} /></span>}{ledger.advance > 0.5 && <span className="block text-xs text-secondary">{fill(t.agUnallocatedTotal, { n: money(ledger.advance) })}</span>}</div>}
           {ledger && !ledger.agency.email && <p className="self-end text-xs text-muted-foreground">{t.agNoEmail}</p>}
@@ -573,7 +583,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
         )}
 
         <div className="mt-5 grid gap-4 md:grid-cols-3">
-          <Lbl label={t.acPayAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => onAmount(e.target.value)} /></Lbl>
+          <Lbl label={t.acPayAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => onAmount(e.target.value)} {...fe.props("amount")} />{fe.msg("amount")}</Lbl>
           <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
           <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
           <Lbl label={method === "cheque" ? t.acChequeNo : t.acPayRef}><input dir="auto" className="field" placeholder={t.acPayRefPh} value={reference} onChange={(e) => setReference(e.target.value)} /></Lbl>

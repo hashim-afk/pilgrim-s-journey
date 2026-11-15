@@ -350,3 +350,7 @@
 .kh-stat-value--amber { color: var(--kh-amber); }
 .kh-stat-value--green { color: var(--kh-green); }
 @media (max-width: 720px) { .kh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kh-stat { padding: 14px 14px; } .kh-stat-value { font-size: 18px; } }
+
+/* ---------- 20. A form check's message under its field (D3) ---------- */
+.kh-field-err { display: block; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: var(--kh-red); }
+[data-admin-ui] [aria-invalid="true"]:is(input, select, textarea) { border-color: var(--kh-red); }

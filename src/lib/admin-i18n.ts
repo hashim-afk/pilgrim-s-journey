@@ -1077,6 +1077,7 @@ const en = {
   unsavedLeaveHotelPhotos: "Your changes to {name}, including {n} new photo(s), will be lost.",
   unsavedKeepEditing: "Keep editing",
   unsavedLeave: "Leave without saving",
+  unsavedFormBody: "This form has changes that are not saved. If you leave now, they will be lost.",
   unsavedSignOutBody: "You have unsaved changes. If you sign out now, they will be lost.",
   unsavedSignOut: "Sign out without saving",
 
@@ -2164,6 +2165,7 @@ const ur: AdminDict = {
   unsavedLeaveHotelPhotos: "{name} میں کی گئی تبدیلیاں، {n} نئی تصویروں سمیت، ضائع ہو جائیں گی۔",
   unsavedKeepEditing: "ترمیم جاری رکھیں",
   unsavedLeave: "محفوظ کیے بغیر چھوڑ دیں",
+  unsavedFormBody: "اس فارم میں تبدیلیاں ابھی محفوظ نہیں ہوئیں۔ اگر آپ ابھی چھوڑیں گے تو یہ ضائع ہو جائیں گی۔",
   unsavedSignOutBody: "آپ کی کچھ تبدیلیاں ابھی محفوظ نہیں ہوئیں۔ ابھی سائن آؤٹ کرنے پر وہ ضائع ہو جائیں گی۔",
   unsavedSignOut: "محفوظ کیے بغیر سائن آؤٹ کریں",
 

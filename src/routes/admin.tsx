@@ -23,6 +23,7 @@ import { FilterChips, LoadError, Loading, SectionBoundary, StaleBanner, ago, sec
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { DraftStore } from "@/components/admin-drafts";
 import { ConfirmDialog, DeleteButton, EmptyState, NoMatch, PageHead, Pill } from "@/components/admin-kit";
+import { LeaveGuard, type LeaveGuardApi } from "@/components/admin-leave";
 import { HOTEL_DRAFT_KEY } from "@/lib/hotel-draft";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
@@ -224,19 +225,27 @@ function Dashboard({ email }: { email: string }) {
   const { data: accounts, reload: reloadAccounts, error: accountsError } = useAccounts();
   // Unsaved website edits survive switching tabs (audit P2); the browser warns before closing with any left.
   const drafts = useRef(new Map<string, unknown>()).current;
+  // Unsaved invoice, ticket, agency and quote forms (see admin-leave.tsx): leaving asks first, nothing auto-saves.
+  const dirtyForms = useRef(new Set<string>()).current;
+  const [pendingLeave, setPendingLeave] = useState<{ go: () => void } | null>(null);
+  const leaveGuard = useMemo<LeaveGuardApi>(() => ({
+    set: (key, dirty) => { if (dirty) dirtyForms.add(key); else dirtyForms.delete(key); },
+    isDirty: () => dirtyForms.size > 0,
+    attempt: (go) => { if (dirtyForms.size) setPendingLeave({ go }); else go(); },
+  }), [dirtyForms]);
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (drafts.size) { e.preventDefault(); e.returnValue = ""; } };
+    const warn = (e: BeforeUnloadEvent) => { if (drafts.size || dirtyForms.size) { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts]);
+  }, [drafts, dirtyForms]);
   // Signing out would drop every unsaved draft (website sections, a hotel being edited) without a word,
   // so while any is left it asks first, in the page (I19).
   const [askSignOut, setAskSignOut] = useState(false);
   const signOut = useCallback(() => {
     setMenuOpen(false);
-    if (drafts.size) { setAskSignOut(true); return; }
+    if (drafts.size || dirtyForms.size) { setAskSignOut(true); return; }
     void getSupabase().auth.signOut();
-  }, [drafts]);
+  }, [drafts, dirtyForms]);
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
   const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
   const { data: pkgData, reload: reloadPkg, error: pkgError } = usePackagesData();
@@ -245,18 +254,36 @@ function Dashboard({ email }: { email: string }) {
   const reloadAccountsOnly = useCallback(async () => { await reloadAccounts(); }, [reloadAccounts]);
 
   // The open section lives in the address (#invoices) so refresh and the back button keep your place.
+  const shownTab = useRef<TabId>("overview");
+  useEffect(() => { shownTab.current = tab; }, [tab]);
   useEffect(() => {
     setTabState(readHash());
-    const onHash = () => setTabState(readHash());
+    // The browser's Back/Forward changes the address first; with an unsaved form open, the address is put back and
+    // the question asked. "Leave without saving" then goes where the browser was going.
+    const onHash = () => {
+      const next = readHash();
+      if (next === shownTab.current) return;
+      if (dirtyForms.size) {
+        history.replaceState(history.state, "", `#${shownTab.current}`);
+        setPendingLeave({ go: () => { history.replaceState(history.state, "", `#${next}`); setTabState(next); } });
+        return;
+      }
+      setTabState(next);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-  const setTab = useCallback((next: TabId) => {
+  }, [dirtyForms]);
+  const setTabNow = useCallback((next: TabId) => {
     setMenuOpen(false);
     if (window.location.hash !== `#${next}`) window.location.hash = next;
     else setTabState(next);
     window.scrollTo({ top: 0 });
   }, []);
+  // Every way of changing section (menu, Website tabs, bottom bar, Today's links) asks first if a form is unsaved.
+  const setTab = useCallback((next: TabId) => {
+    if (next === shownTab.current) { setMenuOpen(false); return; }
+    leaveGuard.attempt(() => { dirtyForms.clear(); setTabNow(next); });
+  }, [leaveGuard, dirtyForms, setTabNow]);
 
   const loadEnquiries = useCallback(async () => {
     const { data, error } = await getSupabase().from("enquiries").select("*").order("created_at", { ascending: false }).limit(500);
@@ -427,6 +454,7 @@ function Dashboard({ email }: { email: string }) {
 
   return (
     <DraftStore.Provider value={drafts}>
+    <LeaveGuard.Provider value={leaveGuard}>
     <div className="admin-ui kh-page">
       <a href="#admin-main" className="kh-skip">{t.skipToContent}</a>
 
@@ -481,8 +509,12 @@ function Dashboard({ email }: { email: string }) {
 
       <ConfirmDialog open={askSignOut} onOpenChange={setAskSignOut} title={t.unsavedLeaveTitle} body={t.unsavedSignOutBody}
         keepLabel={t.unsavedKeepEditing} confirmLabel={t.unsavedSignOut}
-        onConfirm={() => { drafts.clear(); void getSupabase().auth.signOut(); }} />
+        onConfirm={() => { drafts.clear(); dirtyForms.clear(); void getSupabase().auth.signOut(); }} />
+      <ConfirmDialog open={!!pendingLeave} onOpenChange={(o) => { if (!o) setPendingLeave(null); }} title={t.unsavedLeaveTitle}
+        body={t.unsavedFormBody} keepLabel={t.unsavedKeepEditing} confirmLabel={t.unsavedLeave}
+        onConfirm={() => { const go = pendingLeave?.go; dirtyForms.clear(); setPendingLeave(null); go?.(); }} />
     </div>
+    </LeaveGuard.Provider>
     </DraftStore.Provider>
   );
 }
