@@ -478,7 +478,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
             {dueStateOf(invoice, paid) && <RemindButton invoice={invoice} paid={paid} ctx={ctx} reload={reload} />}
             <MoreMenu actions={[
               { label: t.acEditDetails, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing(true), disabled: editing },
-              { label: t.acPrint, icon: <Printer className="h-4 w-4" />, onSelect: () => printInvoice(invoice, payments), disabled: dirty },
+              { label: t.acPrint, icon: <Printer className="h-4 w-4" />, onSelect: () => printInvoice(invoice, payments, ctx.payment), disabled: dirty },
               ...(invoice.customer_phone ? [{ label: t.acWhatsApp, icon: <MessageCircle className="h-4 w-4" />, onSelect: () => { window.open(whatsappReplyUrl(invoice.customer_phone, waText), "_blank", "noopener"); } }] : []),
               invoice.cancelled
                 ? { label: t.acUncancel, icon: <RotateCcw className="h-4 w-4" />, onSelect: () => void setCancelled(false), separatorBefore: true }
@@ -859,7 +859,7 @@ async function showEmailError(error: Error, t: AdminDict) {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 const fmtDate = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-function printInvoice(inv: Invoice, payments: InvoicePayment[]) {
+function printInvoice(inv: Invoice, payments: InvoicePayment[], pay: PaymentDetails) {
   const paid = payments.reduce((s, p) => s + p.amount, 0);
   const subtotal = sumItems(inv.items);
   const logoUrl = new URL(logo, window.location.origin).href;
@@ -867,6 +867,14 @@ function printInvoice(inv: Invoice, payments: InvoicePayment[]) {
   const payRows = payments.length
     ? `<h3>Payments received</h3><table class="pay"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th class="n">Amount</th></tr></thead><tbody>${[...payments].sort((a, b) => a.paid_on.localeCompare(b.paid_on)).map((p) => `<tr><td>${fmtDate(p.paid_on)}</td><td>${esc(p.method === "jazzcash" ? "JazzCash" : p.method === "easypaisa" ? "Easypaisa" : p.method[0]!.toUpperCase() + p.method.slice(1))}</td><td>${esc(p.reference)}</td><td class="n">${money(p.amount)}</td></tr>`).join("")}</tbody></table>`
     : "";
+  const payLines = [
+    pay.bankName && `Bank: ${esc(pay.bankName)}`, pay.accountTitle && `Account title: ${esc(pay.accountTitle)}`,
+    pay.accountNumber && `Account no.: ${esc(pay.accountNumber)}`, pay.iban && `IBAN: ${esc(pay.iban)}`,
+    pay.jazzCash && `JazzCash: ${esc(pay.jazzCash)}`, pay.easypaisa && `Easypaisa: ${esc(pay.easypaisa)}`,
+  ].filter(Boolean) as string[];
+  const howToPay = inv.cancelled ? "" : `<div class="howto"><h3>How to pay</h3>${payLines.length
+    ? `<div>${payLines.join("<br>")}</div><div class="muted" style="margin-top:6px">Please send the payment slip on WhatsApp ${esc(business.whatsapp[0] ?? "")}.</div>`
+    : `<div>Message us on WhatsApp ${esc(business.whatsapp[0] ?? "")} for payment details.</div>`}</div>`;
   const status = inv.cancelled ? "CANCELLED" : inv.total > 0 && paid >= inv.total ? "PAID" : paid > 0 ? "PARTLY PAID" : "UNPAID";
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invoice ${esc(inv.number)} - ${esc(inv.customer_name)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Marcellus&display=swap">
@@ -896,6 +904,9 @@ function printInvoice(inv: Invoice, payments: InvoicePayment[]) {
   .totals .due { background: #FBF0D9; font-weight: 700; }
   h3 { margin: 22px 0 6px; font-size: 14px; color: #0E2240; }
   table.pay th { background: #EFE9DC; color: #0E2240; }
+  .howto { margin-top: 18px; padding: 10px 12px; border: 1px solid #E4DCCB; border-radius: 6px; break-inside: avoid; }
+  .howto h3 { margin: 0 0 4px; }
+  .sign { margin-top: 36px; width: 260px; border-top: 1px solid #14243F; padding-top: 6px; font-size: 12px; break-inside: avoid; }
   .notes { margin-top: 18px; padding: 10px 12px; background: #F6F2E9; border-radius: 6px; white-space: pre-wrap; }
   .foot { margin-top: 28px; border-top: 1px solid #E4DCCB; padding-top: 10px; font-size: 11px; color: #4A5568; text-align: center; }
   .cancelled { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 90px; color: rgba(180,35,24,.12); transform: rotate(-20deg); font-weight: 800; }
@@ -914,8 +925,8 @@ ${inv.cancelled ? '<div class="cancelled">CANCELLED</div>' : ""}
   <div class="title"><h2>INVOICE</h2><div><strong>${esc(inv.number)}</strong></div><span class="badge ${status.split(" ")[0]}">${status}</span></div>
 </div>
 <div class="meta">
-  <div><h4>Bill to</h4><strong>${esc(inv.customer_name)}</strong>${inv.customer_phone ? `<div>${esc(inv.customer_phone)}</div>` : ""}</div>
-  <div style="text-align:right"><h4>Invoice date</h4>${fmtDate(inv.issue_date)}${inv.due_date ? `<h4 style="margin-top:8px">Pay by</h4>${fmtDate(inv.due_date)}` : ""}</div>
+  <div><h4>Bill to</h4><strong>${esc(inv.customer_name)}</strong>${inv.customer_phone ? `<div>${esc(inv.customer_phone)}</div>` : ""}${inv.customer_email ? `<div>${esc(inv.customer_email)}</div>` : ""}</div>
+  <div style="text-align:right"><h4>Invoice date</h4>${fmtDate(inv.issue_date)}${inv.due_date ? `<h4 style="margin-top:8px">Pay by</h4>${fmtDate(inv.due_date)}` : ""}${inv.group_name.trim() ? `<h4 style="margin-top:8px">Departure group</h4>${esc(inv.group_name)}` : ""}</div>
 </div>
 <table><thead><tr><th>Description</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="totals">
@@ -927,6 +938,8 @@ ${inv.cancelled ? '<div class="cancelled">CANCELLED</div>' : ""}
 </div>
 ${payRows}
 ${inv.notes ? `<div class="notes">${esc(inv.notes)}</div>` : ""}
+${howToPay}
+<div class="sign">${esc(business.chiefExecutive.en)}, Chief Executive<br><span class="muted">for Karwan-e-Hasnat Travel &amp; Tours</span></div>
 <div class="foot">Please pay only into accounts in the name of Karwan-e-Hasnat Travel &amp; Tours. To confirm payment details, call ${esc(business.phone)}.<br>JazakAllah khair for choosing Karwan-e-Hasnat.</div>
 <script>window.addEventListener("load", function () { setTimeout(function () { window.print(); }, 300); });</script>
 </body></html>`;

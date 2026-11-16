@@ -25,7 +25,16 @@ test("invoice and receipt print on one A4 width with the right figures", async (
   await page.getByText("Hamza Ali").first().click(FIRST);
   await page.getByRole("button", { name: "More" }).click();
   const [inv] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: /Print/ }).first().click()]);
-  await check(inv, "invoice", ["KH-2026-0015", "Hamza Ali", "707,500", "300,000", "407,500"]);
+  await check(inv, "invoice", ["KH-2026-0015", "Hamza Ali", "707,500", "300,000", "407,500",
+    // 17 Nov: the departure group, "How to pay" from Website → Payment details, and the signature line.
+    "Departure group", "Rabi ul Awal group", "How to pay", "Bank: Meezan Bank", "Account no.: 0101", "Safdar Abbasi, Chief Executive"]);
+  // The printed page points at the app's own logo, and that address serves the picture. (The headless test browser
+  // never finishes loading a document.write() pop-up, so the picture itself is checked on staging and on paper.)
+  const src = await inv.evaluate(() => (document.querySelector(".brand img") as HTMLImageElement | null)?.src ?? "");
+  expect(new URL(src).origin).toBe(new URL(page.url()).origin);
+  const logo = await page.request.get(src);
+  expect(logo.status()).toBe(200);
+  expect(logo.headers()["content-type"]).toMatch(/^image\//);
   await page.getByRole("button", { name: "Receipt", exact: true }).first().click();
   const [rc] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: /Print/ }).first().click()]);
   await check(rc, "receipt", ["KH-RC-2026-0025", "Hamza Ali", "300,000"]);
