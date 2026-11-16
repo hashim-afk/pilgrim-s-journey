@@ -77,3 +77,30 @@ test("delete quote: one dialog; Esc keeps; Delete quote removes the draft", asyn
   await keepThenConfirm(page, open, "Delete quote KH-Q-2026-0066?", "Delete quote");
   await expect.poll(() => be.db.package_quotes!.some((q) => q.id === "qd")).toBe(false);
 });
+
+test("cancelled invoice with money received: the amount stays visible (page and list), EN and UR; nothing else changes", async ({ page }) => {
+  const be = new FakeBackend();
+  const inv = be.db.invoices!.find((i) => i.id === "i1")!;
+  inv.cancelled = true;
+  const before = JSON.stringify([be.db.invoice_payments, be.db.agency_bills]);
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByRole("button", { name: /^Cancelled/ }).click(FIRST);
+  await expect(page.getByText("PKR 300,000 received")).toBeVisible();
+  await page.getByText("Hamza Ali").first().click();
+  await expect(page.getByRole("note")).toHaveText("PKR 300,000 was received on this invoice before it was cancelled (1 receipt(s)). It is not counted in sales. No refund has been recorded in this system.");
+  await page.getByRole("button", { name: "اردو" }).click();
+  await expect(page.getByRole("note")).toContainText("منسوخی سے پہلے وصول ہو چکے تھے");
+  expect(JSON.stringify([be.db.invoice_payments, be.db.agency_bills])).toBe(before); // display only
+});
+
+test("cancelled invoice with nothing received shows no money note", async ({ page }) => {
+  const be = new FakeBackend();
+  be.db.invoices!.find((i) => i.id === "i1")!.cancelled = true;
+  be.db.invoice_payments = [];
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByText("Hamza Ali").first().click(FIRST);
+  await expect(page.getByText("This invoice is cancelled and is not counted in sales.").first()).toBeVisible();
+  await expect(page.getByRole("note")).toHaveCount(0);
+});

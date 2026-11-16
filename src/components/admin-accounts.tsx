@@ -355,7 +355,7 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSigna
                       <span className="block truncate text-xs text-muted-foreground"><bdi dir="ltr" className="font-mono">{i.number}</bdi> · {new Date(i.issue_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" })}{i.group_name && <> · {i.group_name}</>}{i.due_date && !i.cancelled && status !== "paid" && <> · {fill(t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" }) })}</>}</span>
                     </span>
                     <span className="text-sm sm:text-end">
-                      {i.cancelled ? <span className="text-muted-foreground line-through"><Money n={i.total} /></span>
+                      {i.cancelled ? <><span className="text-muted-foreground line-through"><Money n={i.total} /></span>{paid > 0 && <span className="block text-xs font-semibold text-[var(--kh-amber-ink)]">{fill(t.acCancelledPaidShort, { amount: money(paid) })}</span>}</>
                         : status === "paid" ? <span className="text-success"><span className="font-semibold">{t.acPaidInFull}</span> · <Money n={i.total} /></span>
                         : <><Money n={i.total - paid} className="font-bold text-destructive" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(i.total) })}</span>
                             <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.round((paid / Math.max(1, i.total)) * 100))}%` }} /></span></>}
@@ -505,6 +505,8 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
               <p className="mt-1 text-sm text-muted-foreground">{[invoice.customer_phone && <bdi key="p" dir="ltr">{invoice.customer_phone}</bdi>, invoice.customer_email && <bdi key="e" dir="ltr">{invoice.customer_email}</bdi>, invoice.group_name].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
               <p className="mt-1 text-sm text-muted-foreground">{t.acIssue}: {new Date(invoice.issue_date + "T00:00:00").toLocaleDateString(locale, DATE)}{invoice.due_date && <> · {t.acDueShort}: {new Date(invoice.due_date + "T00:00:00").toLocaleDateString(locale, DATE)}</>}</p>
               {invoice.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
+              {/* Display only: money already received on a cancelled invoice stays visible (no refund rule is applied). */}
+              {invoice.cancelled && paid > 0 && <p className="kh-warn mt-2 text-sm" role="note">{fill(t.acCancelledPaid, { amount: money(paid), n: payments.length })}</p>}
               <ul className="mt-4 divide-y divide-border rounded-md border border-border text-sm">
                 {invoice.items.map((it, i) => <li key={i} className="flex justify-between gap-3 px-3 py-2"><span className="min-w-0"><bdi dir="auto">{it.description}</bdi> <span className="text-muted-foreground">× {it.qty}</span></span><Money n={it.qty * it.unit_price} /></li>)}
                 {invoice.discount > 0 && <li className="flex justify-between gap-3 px-3 py-2 text-muted-foreground"><span>{t.acDiscount}</span><span>-<Money n={invoice.discount} /></span></li>}
