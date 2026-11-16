@@ -13,6 +13,7 @@ import { defaultContent, type ContentKey, type SiteContent } from "@/lib/content
 import { useSiteContent } from "@/lib/use-site-content";
 import { checkRestorable, loadPhotoReferences, publicFileExists, removePublishedPhoto } from "@/lib/photo-remove";
 import { business, type Departure, type DepartureStatus, type Localized } from "@/lib/site-data";
+import { checkAdminAccess, type AdminAccess } from "@/lib/admin-access";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
 import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
@@ -79,7 +80,10 @@ function AdminShell() {
   const { t, lang, setLang } = useAdminI18n();
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  // null = not known yet (or signed out); "error" = the check could not be made, so access is unverified.
+  const [access, setAccess] = useState<AdminAccess | null>(null);
+  const [checkRun, setCheckRun] = useState(0); // Try again asks once more
+  const verifiedUser = useRef<string | null>(null); // the account the last successful check was for
 
   useEffect(() => {
     // Not connected to any database (src/lib/supabase-target.ts): show the sign-in form with its notice straight away.
@@ -90,10 +94,23 @@ function AdminShell() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // Ask the database whether this account is an admin, again whenever the session changes (sign-in, token
+  // refresh). Only an explicit yes shows the admin; an explicit no shows "No admin access"; when no answer can
+  // be had, the person stays signed in and sees "Couldn't check admin access" with Try again. While a re-check
+  // for the same, already-confirmed account is under way the admin stays open, as before.
   useEffect(() => {
-    if (!session) { setIsAdmin(null); return; }
-    getSupabase().rpc("is_admin").then(({ data, error }) => setIsAdmin(!error && data === true));
-  }, [session]);
+    if (!session) { setAccess(null); verifiedUser.current = null; return; }
+    const user = session.user.id;
+    if (verifiedUser.current !== user) setAccess(null);
+    let cancelled = false;
+    void checkAdminAccess(() => getSupabase().rpc("is_admin"), { cancelled: () => cancelled }).then((res) => {
+      if (res === null) return;
+      verifiedUser.current = res === "admin" ? user : null;
+      setAccess(res);
+    });
+    return () => { cancelled = true; };
+  }, [session, checkRun]);
+  const isAdmin = access === "admin" ? true : access === "denied" ? false : null;
 
   const ur = lang === "ur";
   const frame = `min-h-screen text-foreground ${ur ? "font-urdu leading-loose" : "font-sans"}`;
@@ -131,6 +148,29 @@ function AdminShell() {
             <Button variant="navy" className="flex-[1_1_160px]" onClick={() => void getSupabase().auth.signOut()}><LogOut className="rtl:-scale-x-100" /> {t.signOut}</Button>
             <Button variant="outline" asChild className="flex-[1_1_160px]"><Link to="/">{t.viewSite} <ExternalLink aria-hidden="true" /></Link></Button>
           </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Signed in, but whether this account is an admin couldn't be checked (network, server): access stays
+  // unverified, the person stays signed in, and can try again or sign out themselves.
+  if (ready && session && access === "error") {
+    return (
+      <div data-admin-ui="" dir={ur ? "rtl" : "ltr"} lang={lang} className={`${frame} kh-si-center`}>
+        <main className="kh-aside kh-si-card" id="admin-main" tabIndex={-1} aria-labelledby="ae" aria-describedby="ae-text">
+          <div className="kh-si-head">
+            <span className="flex items-center gap-3"><img src={logo} alt="" className="h-[52px] w-[52px] object-contain" /><span className="kh-si-name">Karwan-e-Hasnat</span></span>
+            {langSwitch}
+          </div>
+          <span className="kh-si-lock" aria-hidden="true"><CircleAlert className="h-[18px] w-[18px]" /></span>
+          <h1 className="kh-h1" id="ae">{t.accessErrTitle}</h1>
+          <p id="ae-text" role="alert" style={{ fontSize: 17 }}>{fill(t.accessErrText, { email: "\u0000" }).split("\u0000").flatMap((part, i) => i === 0 ? [part] : [<b key={i}><bdi dir="ltr">{session.user.email ?? ""}</bdi></b>, part])}</p>
+          <div className="flex flex-wrap gap-2.5">
+            <Button variant="navy" className="flex-[1_1_160px]" autoFocus onClick={() => { setAccess(null); setCheckRun((n) => n + 1); }}><RefreshCw /> {t.accessRetry}</Button>
+            <Button variant="outline" className="flex-[1_1_160px]" onClick={() => void getSupabase().auth.signOut()}><LogOut className="rtl:-scale-x-100" /> {t.signOut}</Button>
+          </div>
+          {viewSite}
         </main>
       </div>
     );
