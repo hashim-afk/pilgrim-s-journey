@@ -16,7 +16,8 @@ const MONTHS = {
 };
 
 /** "2026-12" (from the form's month picker) -> "December 2026" / "دسمبر 2026". Other text is kept as typed. */
-function formatMonth(value: string | null, lang: ReplyLang): string {
+/** "2026-12" → "December 2026" (or the Urdu month); anything else is shown as written. */
+export function formatMonth(value: string | null, lang: ReplyLang): string {
   if (!value) return "";
   const m = /^(\d{4})-(\d{2})$/.exec(value.trim());
   if (!m) return value.trim();

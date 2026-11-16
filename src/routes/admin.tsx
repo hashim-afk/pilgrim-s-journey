@@ -16,7 +16,7 @@ import { business, type Departure, type DepartureStatus, type Localized } from "
 import { checkAdminAccess, type AdminAccess } from "@/lib/admin-access";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
-import { buildReply, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
+import { buildReply, formatMonth, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
 import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
 import { DemoBanner } from "@/components/admin-demo";
@@ -408,8 +408,8 @@ function Dashboard({ email }: { email: string }) {
       case "overview": body = <Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccountsOnly} ctx={ctx} go={setTab}
         quick={(a) => { if (a === "invoice") { setNewInvoiceSignal((n) => n + 1); setTab("invoices"); } else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} />; break;
       case "enquiries": body = <Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
-        onQuote={(e) => { setQuotePrefill({ customer_name: e.name, customer_phone: e.phone, travellers: e.travellers && e.travellers > 0 ? e.travellers : 1, title: [e.package && e.package !== "Not sure yet" ? e.package : "", e.preferred_month ?? ""].filter(Boolean).join(" – "), key: Date.now() }); setTab("builder"); }}
-        onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${e.preferred_month})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} />; break;
+        onQuote={(e) => { setQuotePrefill({ customer_name: e.name, customer_phone: e.phone, travellers: e.travellers && e.travellers > 0 ? e.travellers : 1, title: [e.package && e.package !== "Not sure yet" ? e.package : "", formatMonth(e.preferred_month, "en")].filter(Boolean).join(" – "), key: Date.now() }); setTab("builder"); }}
+        onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${formatMonth(e.preferred_month, "en")})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} />; break;
       case "invoices": body = <InvoicesTab data={accounts} reload={reloadAll} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} newSignal={newInvoiceSignal} />; break;
       case "agency": body = <AgencyTab data={accounts} reload={reloadAll} addSignal={addAgencySignal} />; break;
       case "reports": body = <ProfitReport data={accounts} />; break;
@@ -649,7 +649,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
   const q = query.trim().toLowerCase();
   const visible = rows
     .filter((r) => filter === "all" || (filter === "open" ? r.status === "new" || r.status === "contacted" : r.status === filter))
-    .filter((r) => !q || [r.name, r.phone, r.package ?? "", r.message ?? "", r.preferred_month ?? ""].some((v) => v.toLowerCase().includes(q)));
+    .filter((r) => !q || [r.name, r.phone, r.package ?? "", r.message ?? "", r.preferred_month ?? "", formatMonth(r.preferred_month, lang)].some((v) => v.toLowerCase().includes(q)));
   const chips: Array<Chip<EnquiryFilter>> = [
     { value: "open", label: t.filterOpenShort, count: (counts["new"] ?? 0) + (counts["contacted"] ?? 0), tone: "gold" },
     { value: "new", label: statusLabel("new"), count: counts["new"] ?? 0, tone: "gold" },
@@ -672,7 +672,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
           {visible.map((r) => {
             const open = openId === r.id;
-            const facts = [r.package && r.package !== "Not sure yet" ? r.package : null, r.travellers ? fill(t.enqPeople, { n: r.travellers }) : null, r.preferred_month].filter(Boolean).join(" · ");
+            const facts = [r.package && r.package !== "Not sure yet" ? r.package : null, r.travellers ? fill(t.enqPeople, { n: r.travellers }) : null, formatMonth(r.preferred_month, lang)].filter(Boolean).join(" · ");
             return (
               <li key={r.id} className={open ? "bg-muted/30" : ""}>
                 <div className="flex items-center gap-3 px-4 py-3">
@@ -710,7 +710,7 @@ function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, on
         <div><dt className="text-xs text-muted-foreground">{t.acPhone}</dt><dd><bdi dir="ltr">{r.phone || "—"}</bdi></dd></div>
         <div><dt className="text-xs text-muted-foreground">{t.package}</dt><dd>{r.package || "—"}</dd></div>
         <div><dt className="text-xs text-muted-foreground">{t.travellers}</dt><dd>{r.travellers ?? "—"}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">{t.month}</dt><dd>{r.preferred_month || "—"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{t.month}</dt><dd>{formatMonth(r.preferred_month, lang) || "—"}</dd></div>
       </dl>
       {r.message && <p className="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm" dir="auto">{r.message}</p>}
       <p className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB", DATE_TIME)}</p>

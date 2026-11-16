@@ -304,3 +304,14 @@ test("Urdu: the leave dialog and a field error are in Urdu", async ({ page }) =>
   await expect(page.getByText("محفوظ کیے بغیر چھوڑ دیں؟")).toBeVisible();
   await expect(page.getByRole("button", { name: "ترمیم جاری رکھیں" })).toBeFocused();
 });
+
+test("enquiry travel month reads as a month (December 2026 / دسمبر 2026), not 2026-12", async ({ page }) => {
+  await useFakeBackend(page, new FakeBackend());
+  await page.goto("/admin#enquiries");
+  await expect(page.getByText(/5 people · December 2026/).first()).toBeVisible(FIRST);
+  await page.getByText("Farah Qureshi").first().click();
+  await expect(page.getByText("December 2026").last()).toBeVisible();
+  await expect(page.getByText("2026-12")).toHaveCount(0);
+  await page.getByRole("button", { name: "اردو" }).click();
+  await expect(page.getByText(/دسمبر 2026/).first()).toBeVisible();
+});
