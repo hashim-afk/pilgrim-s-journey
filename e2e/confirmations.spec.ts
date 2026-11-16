@@ -127,3 +127,21 @@ test("cancelled invoice, two payments: '2 receipts'; amount, received and status
   await expect(page.getByRole("note")).toContainText("2 رسیدیں");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/cancelled-invoice-ur.png`, fullPage: true });
 });
+
+test("email sending is off: emailing a receipt sends nothing and says so; the voucher email box is off", async ({ page }) => {
+  const be = new FakeBackend();
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByText("Hamza Ali").first().click(FIRST);
+  await page.getByRole("button", { name: "Receipt", exact: true }).first().click();
+  await page.getByRole("menuitem", { name: "Email receipt" }).click();
+  await page.getByPlaceholder("Send to").first().fill("customer@example.com");
+  await page.getByRole("button", { name: "Send", exact: true }).first().click();
+  await expect(page.getByText(/Sending email from the admin is switched off for now/)).toBeVisible();
+  expect(be.log.filter((l) => l.includes("/functions/v1/"))).toHaveLength(0);
+  await page.goto("/admin#agency");
+  await page.getByRole("button", { name: "Record payment" }).first().click();
+  const box = page.getByRole("checkbox", { name: /Email the voucher/ });
+  await expect(box).toBeDisabled();
+  await expect(box).not.toBeChecked();
+});

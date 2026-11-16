@@ -41,7 +41,7 @@ const addBill = (
     created_at: "",
   });
 
-test("partial payment against the bill chosen: voucher number, voucher printed, emailed once after the save", async ({
+test("partial payment against the bill chosen: voucher number, voucher printed; no email while sending is off", async ({
   page,
 }) => {
   const be = new FakeBackend();
@@ -64,8 +64,9 @@ test("partial payment against the bill chosen: voucher number, voucher printed, 
   ]);
   expect(be.log.filter((l) => l.includes("/rpc/record_agency_payment"))).toHaveLength(1);
   expect(be.log.some((l) => l.startsWith("POST /rest/v1/agency_payments"))).toBe(false); // one database call, no two-step insert
-  await expect.poll(() => be.db.agency_payments!.at(-1)!.emailed_at).toBeTruthy();
-  expect(be.log.filter((l) => l.includes("/functions/v1/send-voucher"))).toHaveLength(1);
+  // Email sending is switched off at launch (EMAIL_SENDING_ENABLED, owner's decision 16 Nov): nothing is sent.
+  expect(be.log.filter((l) => l.includes("/functions/v1/send-voucher"))).toHaveLength(0);
+  expect(be.db.agency_payments!.at(-1)!.emailed_at ?? null).toBeNull();
   const [voucher] = await Promise.all([
     page.waitForEvent("popup"),
     page

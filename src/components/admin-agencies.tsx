@@ -12,7 +12,7 @@ import { DATE, DATE_TIME } from "@/lib/admin-format";
 import { EmptyState, NoMatch, PageHead, StatStrip, useFieldErrors } from "@/components/admin-kit";
 import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import {
-  ArmedDelete, BillStatusBadge, EMAIL_RE, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
+  ArmedDelete, BillStatusBadge, EMAIL_RE, EMAIL_SENDING_ENABLED, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
   money, type Accounts, type AgencyPayment, type Method,
 } from "@/components/admin-accounts";
 
@@ -465,7 +465,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
   const [reference, setReference] = useState("");
   const [paidFrom, setPaidFrom] = useState("");
   const [description, setDescription] = useState("");
-  const [emailAfter, setEmailAfter] = useState(true);
+  const [emailAfter, setEmailAfter] = useState(EMAIL_SENDING_ENABLED);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const saving = useRef(false);
@@ -523,7 +523,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
       requestId.current = newRequestId();
       toast.success(fill(outcome.repeat ? t.agPaySavedEarlier : t.agPaySaved, { n: outcome.voucher }));
       // The voucher email goes only after the database confirmed the payment, and only once.
-      if (!outcome.repeat && a.email && emailAfter) await sendVoucher(outcome.id, a.email, t);
+      if (!outcome.repeat && a.email && emailAfter && EMAIL_SENDING_ENABLED) await sendVoucher(outcome.id, a.email, t);
       await reload();
       onDone();
       return;
@@ -598,7 +598,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
         {tied - amt > 0.5 && <p className="mt-2 text-sm font-semibold text-destructive">{t.agPayOver}</p>}
         {notice && <p role="alert" className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{notice}</p>}
         <div className="mt-4 flex flex-wrap items-center justify-end gap-4">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={emailAfter} disabled={!ledger?.agency.email} onChange={(e) => setEmailAfter(e.target.checked)} /> {t.acAgEmailAfter}</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={emailAfter && EMAIL_SENDING_ENABLED} disabled={!EMAIL_SENDING_ENABLED || !ledger?.agency.email} onChange={(e) => setEmailAfter(e.target.checked)} /> {t.acAgEmailAfter}{!EMAIL_SENDING_ENABLED && <span className="text-muted-foreground"> · {t.acEmailOffShort}</span>}</label>
           <Button variant="ghost" onClick={onDone}>{t.close}</Button>
           <Button variant="gold" disabled={busy || !ledger} aria-busy={busy || undefined} onClick={() => void save()}><Save /> {busy ? t.acSaving : t.acAgSave}</Button>
         </div>

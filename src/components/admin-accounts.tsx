@@ -827,7 +827,15 @@ export function printVoucher(a: AgencyPayment, invoiceNumber: string | null) {
   w.document.open(); w.document.write(html); w.document.close();
 }
 
+/**
+ * Real email sending from the admin (receipts, statements, vouchers through the send-email and send-voucher functions).
+ * OFF at launch, by the owner's decision of 16 Nov: nothing is sent, the person is told so and can print, save a PDF
+ * or use "Open in my email app". Set to true only when the owner approves email (I13).
+ */
+export const EMAIL_SENDING_ENABLED = false;
+
 export async function sendEmail(msg: { to: string; subject: string; html: string; text: string; filename?: string }, t: AdminDict): Promise<boolean> {
+  if (!EMAIL_SENDING_ENABLED) { toast.error(t.acEmailOff, { duration: 8000 }); return false; }
   const { error } = await getSupabase().functions.invoke("send-email", { body: { ...msg, fromName: "Karwan-e-Hasnat Travel & Tours", replyTo: business.email } });
   if (!error) { toast.success(fill(t.acEmailSent, { to: msg.to })); return true; }
   await showEmailError(error, t);
@@ -835,6 +843,7 @@ export async function sendEmail(msg: { to: string; subject: string; html: string
 }
 
 export async function sendVoucher(id: string, to: string, t: AdminDict): Promise<boolean> {
+  if (!EMAIL_SENDING_ENABLED) { toast.error(t.acEmailOff, { duration: 8000 }); return false; }
   const { error } = await getSupabase().functions.invoke("send-voucher", { body: { id, to, business: voucherBusiness() } });
   if (!error) { toast.success(fill(t.acEmailSent, { to })); return true; }
   await showEmailError(error, t);
