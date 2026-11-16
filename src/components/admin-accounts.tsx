@@ -917,6 +917,7 @@ function printInvoice(inv: Invoice, payments: InvoicePayment[], pay: PaymentDeta
   .n { text-align: right; white-space: nowrap; }
   .totals { margin-left: auto; margin-top: 12px; width: 300px; }
   .totals div { display: flex; justify-content: space-between; padding: 4px 10px; }
+  .totals div span:last-child { white-space: nowrap; padding-left: 12px; }
   .totals .grand { border-top: 2px solid #0E2240; font-weight: 700; font-size: 15px; margin-top: 4px; padding-top: 8px; }
   .totals .due { background: #FBF0D9; font-weight: 700; }
   h3 { margin: 22px 0 6px; font-size: 14px; color: #0E2240; }
