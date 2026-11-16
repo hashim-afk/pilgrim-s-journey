@@ -1,0 +1,79 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
+import { FakeBackend, useFakeBackend } from "./fake-backend";
+
+// Final completion (17 Nov plan, D2): the last five actions that confirmed in their own way now use the one
+// confirmation dialog – Keep it first and focused, Esc keeps, nothing happens until the red button is pressed.
+// What each action deletes, and how, is unchanged. Fake backend only.
+const FIRST = { timeout: 30_000 };
+const dialog = (page: Page) => page.getByRole("alertdialog");
+
+/** Opens the dialog, checks it, keeps (Esc), then opens it again and confirms. */
+async function keepThenConfirm(page: Page, open: () => Promise<void>, title: string | RegExp, confirm: string) {
+  await open();
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page).getByRole("heading")).toHaveText(title);
+  await expect(dialog(page).getByRole("button").first()).toBeFocused(); // the safe choice comes first
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await open();
+  await dialog(page).getByRole("button", { name: confirm }).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+test("delete invoice: one dialog; Esc keeps it; Yes, delete it removes it", async ({ page }) => {
+  const be = new FakeBackend();
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByText("Hamza Ali").first().click(FIRST);
+  const open = async () => { await page.getByRole("button", { name: "More" }).click(); await page.getByRole("menuitem", { name: "Delete" }).click(); };
+  await open();
+  await expect(dialog(page)).toContainText("This removes the invoice and all its payments and receipts.");
+  await page.keyboard.press("Escape");
+  expect(be.db.invoices!.some((i) => i.id === "i1")).toBe(true);
+  await keepThenConfirm(page, open, "Delete invoice KH-2026-0015?", "Yes, delete it");
+  await expect.poll(() => be.db.invoices!.some((i) => i.id === "i1")).toBe(false);
+});
+
+test("delete a customer payment: one dialog naming amount and receipt; Keep it changes nothing", async ({ page }) => {
+  const be = new FakeBackend();
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByText("Hamza Ali").first().click(FIRST);
+  const open = async () => { await page.getByRole("button", { name: "Receipt", exact: true }).first().click(); await page.getByRole("menuitem", { name: "Delete payment" }).click(); };
+  await open();
+  await expect(dialog(page)).toContainText("Delete the payment of PKR 300,000 (receipt KH-RC-2026-0025)?");
+  await dialog(page).getByRole("button", { name: "Keep it" }).click();
+  expect(be.db.invoice_payments!.some((p) => p.id === "p1")).toBe(true);
+  await keepThenConfirm(page, open, "Delete this payment?", "Delete payment");
+  await expect.poll(() => be.db.invoice_payments!.some((p) => p.id === "p1")).toBe(false);
+});
+
+test("remove an attached file: one dialog naming the file; Keep it keeps it", async ({ page }) => {
+  const be = new FakeBackend();
+  be.db.attachments!.push({ id: "att1", invoice_id: null, invoice_payment_id: "p1", agency_payment_id: null, path: "invoices/p1/slip.jpg", file_name: "slip.jpg", content_type: "image/jpeg", size_bytes: 1000, created_at: "2026-11-05T10:00:00Z" });
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByText("Hamza Ali").first().click(FIRST);
+  const open = () => page.getByRole("button", { name: "Remove file: slip.jpg" }).click();
+  await open();
+  await expect(dialog(page)).toContainText("The file is deleted from storage. Nothing else changes.");
+  await dialog(page).getByRole("button", { name: "Keep it" }).click();
+  expect(be.db.attachments!).toHaveLength(1);
+  await keepThenConfirm(page, open, "Remove “slip.jpg”?", "Remove file");
+  await expect.poll(() => be.db.attachments!.length).toBe(0);
+});
+
+test("delete quote: one dialog; Esc keeps; Delete quote removes the draft", async ({ page }) => {
+  const be = new FakeBackend();
+  be.db.package_quotes!.push({
+    id: "qd", quote_number: "KH-Q-2026-0066", title: "Draft (dialog test)", customer_name: "Test", customer_phone: "",
+    travellers: 1, inputs: {}, per_person_pkr: 1, total_pkr: 1, notes: "", created_at: "2026-11-01T10:00:00Z", status: "draft", ticket_mode: "none",
+  });
+  await useFakeBackend(page, be);
+  await page.goto("/admin#builder");
+  await expect(page.getByText("KH-Q-2026-0066").first()).toBeVisible(FIRST);
+  const open = async () => { await page.getByRole("button", { name: /More/ }).first().click(); await page.getByRole("menuitem", { name: "Delete" }).click(); };
+  await keepThenConfirm(page, open, "Delete quote KH-Q-2026-0066?", "Delete quote");
+  await expect.poll(() => be.db.package_quotes!.some((q) => q.id === "qd")).toBe(false);
+});

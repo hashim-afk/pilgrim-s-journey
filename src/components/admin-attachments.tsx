@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileText, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/admin-kit";
 import { getSupabase } from "@/lib/supabase";
 import { fill, useAdminI18n } from "@/lib/admin-i18n";
 import { ImageReadError, prepareImage } from "@/lib/image-resize";
@@ -105,9 +106,10 @@ export function Attachments({ owner, all, reload, compact = false }: { owner: At
   async function remove(a: Attachment) {
     const sb = getSupabase();
     const { error } = await sb.from("attachments").delete().eq("id", a.id);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(error.message); return false; } // the dialog stays open
     await sb.storage.from(PROOFS_BUCKET).remove([a.path]);
     await reload();
+    return true;
   }
 
   return (
@@ -121,7 +123,7 @@ export function Attachments({ owner, all, reload, compact = false }: { owner: At
                 : <span className="flex h-10 w-10 items-center justify-center rounded bg-muted"><FileText className="h-5 w-5 text-secondary" /></span>}
               <span className="max-w-32 truncate">{a.file_name || "file"}</span>
             </button>
-            <RemoveButton label={t.acProofDelete} onConfirm={() => void remove(a)} />
+            <RemoveButton label={t.acProofDelete} name={a.file_name || "file"} onConfirm={() => remove(a)} />
           </span>
         ))}
         <Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={() => input.current?.click()}>
@@ -135,11 +137,14 @@ export function Attachments({ owner, all, reload, compact = false }: { owner: At
   );
 }
 
-function RemoveButton({ label, onConfirm }: { label: string; onConfirm: () => void }) {
+function RemoveButton({ label, name, onConfirm }: { label: string; name: string; onConfirm: () => Promise<boolean | void> }) {
+  // D2: the one confirmation dialog (it used to be "click again").
   const { t } = useAdminI18n();
-  const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const tm = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(tm); }, [armed]);
-  return armed
-    ? <button type="button" onClick={onConfirm} className="rounded bg-destructive px-1.5 py-0.5 text-[11px] font-semibold text-destructive-foreground">{t.confirmDelete}</button>
-    : <button type="button" onClick={() => setArmed(true)} aria-label={label} title={label} className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"><X className="h-3.5 w-3.5" /></button>;
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={`${label}: ${name}`} title={label} aria-haspopup="dialog" className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"><X className="h-3.5 w-3.5" /></button>
+      <ConfirmDialog open={open} onOpenChange={setOpen} title={fill(t.acProofRemoveTitle, { name })} body={t.acProofRemoveBody} confirmLabel={label} onConfirm={onConfirm} />
+    </>
+  );
 }

@@ -95,7 +95,15 @@ test("approve a quote (invoice + amount owed), then undo it in one step", async 
   await page.reload();
   await page.getByRole("button", { name: "Open" }).first().click();
   await page.getByRole("button", { name: "Undo approval" }).first().click();
-  await page.getByRole("button", { name: "Undo approval" }).last().click();
+  // D2: the one confirmation dialog, Keep it first; Esc keeps the approval.
+  const dlg = page.getByRole("alertdialog");
+  await expect(dlg.getByRole("heading")).toHaveText("Undo approval?");
+  await expect(dlg.getByRole("button", { name: "Keep it" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  expect(be.db.package_quotes!.find((q) => q.id === "q1")!.status).toBe("approved");
+  await page.getByRole("button", { name: "Undo approval" }).first().click();
+  await dlg.getByRole("button", { name: "Undo approval" }).click();
   await expect(page.getByText("Approval undone.")).toBeVisible();
   expect(be.db.package_quotes!.find((q) => q.id === "q1")!.status).toBe("draft");
   expect(be.db.agency_bills!.filter((b) => b.quote_id === "q1")).toHaveLength(0);

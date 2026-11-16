@@ -15,7 +15,7 @@ import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles, type Attach
 import { checkInvoicePayment, fieldForServerError, type PaymentFieldErrors } from "@/lib/payment-checks";
 import { isRequestReused, isUnknownOutcome, newRequestId, recordInvoicePayment, type PaymentClient } from "@/lib/invoice-payment";
 import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
-import { DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
+import { ConfirmDialog, DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
 import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
@@ -451,16 +451,17 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
     await reload();
   }
   async function remove() {
-    if (!invoice) return;
+    if (!invoice) return false;
     const payIds = new Set(payments.map((p) => p.id));
     // Delete the invoice first; its files only go once that has worked (audit P1-2).
     const files = data.attachments.filter((a) => a.invoice_id === invoice.id || (a.invoice_payment_id && payIds.has(a.invoice_payment_id)));
     const { error } = await getSupabase().from("invoices").delete().eq("id", invoice.id);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(error.message); return false; } // the dialog stays open
     await removeStoredFiles(files);
     await reload();
     toast.success(t.deleted);
     onClose();
+    return true;
   }
 
   const waText = invoice ? (lang === "ur"
@@ -488,11 +489,11 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         )}
       </div>
 
-      {confirmingDelete && invoice && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
-          <span>{fill(t.acDeleteConfirm, { n: invoice.number })}</span>
-          <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => void remove()}>{t.confirmDelete}</Button><Button variant="ghost" size="sm" onClick={() => setConfirmingDelete(false)}>{t.close}</Button></span>
-        </div>
+      {/* D2: the one confirmation dialog. */}
+      {invoice && (
+        <ConfirmDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}
+          title={fill(t.acDeleteInvTitle, { n: invoice.number })} body={t.acDeleteInvBody}
+          keepLabel={invoice.cancelled ? t.acDeleteInvKeepCancelled : t.uiKeepIt} confirmLabel={t.acDeleteInvYes} onConfirm={() => remove()} />
       )}
 
       {invoice && !editing && (
@@ -752,12 +753,9 @@ function PaymentItem({ invoice, payment: p, payments, attachments, reload, onDel
           { label: t.acDeletePayment, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setDeleting(true), danger: true, separatorBefore: true },
         ]} />
       </div>
-      {deleting && (
-        <div role="alert" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3">
-          <span>{fill(t.acDeletePayConfirm, { amount: money(p.amount), n: p.receipt_number })}</span>
-          <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { setDeleting(false); onDelete(); }}><Trash2 /> {t.acDeletePayment}</Button><Button variant="outline" size="sm" onClick={() => setDeleting(false)}>{t.close}</Button></span>
-        </div>
-      )}
+      <ConfirmDialog open={deleting} onOpenChange={setDeleting} title={t.acDeletePayTitle}
+        body={fill(t.acDeletePayConfirm, { amount: money(p.amount), n: p.receipt_number })}
+        confirmLabel={t.acDeletePayment} onConfirm={() => { onDelete(); }} />
       {emailing && (
         <span className="mt-2 flex flex-wrap items-center gap-2">
           <input type="email" dir="ltr" aria-label={t.acEmailTo} placeholder={t.acEmailTo} className="field h-10 w-64 py-0 text-start" value={to} onChange={(e) => setTo(e.target.value)} />

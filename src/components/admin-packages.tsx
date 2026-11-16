@@ -12,7 +12,7 @@ import {
 } from "@/lib/package-pricing";
 import type { Accounts } from "@/components/admin-accounts";
 import { FilterChips, MoreMenu, WhatsAppMenu } from "@/components/admin-ui";
-import { DeleteButton, EmptyState, NoMatch, useFieldErrors } from "@/components/admin-kit";
+import { ConfirmDialog, DeleteButton, EmptyState, NoMatch, useFieldErrors } from "@/components/admin-kit";
 import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import { normaliseStops } from "@/lib/ticket-info";
 import { DATE } from "@/lib/admin-format";
@@ -393,8 +393,9 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
   async function remove(id: string) {
     const { error } = await getSupabase().from("package_quotes").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(error.message); return false; }
     await reload();
+    return true;
   }
   return (
     <Panel className="p-0">
@@ -409,12 +410,9 @@ function SavedQuotes({ quotes, accounts, activeId, onLoad, reload, onApprove }: 
           <input type="search" dir="auto" aria-label={t.pbSearchQuotes} placeholder={t.pbSearchQuotes} className="field ps-9" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       </div>
-      {deleting && (
-        <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
-          <span>{fill(t.pbDeleteConfirm, { n: deleting.quote_number })}</span>
-          <span className="flex gap-2"><Button variant="destructive" size="sm" onClick={() => { void remove(deleting.id); setDeleting(null); }}>{t.confirmDelete}</Button><Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t.close}</Button></span>
-        </div>
-      )}
+      <ConfirmDialog open={!!deleting} onOpenChange={(o) => { if (!o) setDeleting(null); }}
+        title={deleting ? fill(t.pbDeleteTitle, { n: deleting.quote_number }) : ""} body={t.uiCantUndo}
+        confirmLabel={t.pbDeleteQuote} onConfirm={() => (deleting ? remove(deleting.id) : undefined)} />
       {!rows.length ? <div className="p-2">{quotes.length ? <NoMatch text={t.pbNoMatch} onClear={() => { setQuery(""); setStatus("all"); }} /> : <EmptyState title={t.pbNoQuotes} />}</div> : (
         <ul className="divide-y divide-border">
           {rows.map((x) => (
@@ -683,9 +681,10 @@ function ApprovedSummary({ quote, accounts, reload, onOpenAgency }: { quote: Pac
     // One database step: bills removed and quote reset together, or not at all (audit P1-3).
     const { error } = await undoQuoteApproval(getSupabase() as unknown as UndoClient, quote.id, cancelInv);
     setBusy(false);
-    if (error) { toast.error(error.message); await reload(); return; }
+    if (error) { toast.error(error.message); await reload(); return false; }
     toast.success(t.paUndone);
     await reload();
+    return true;
   }
 
   return (
@@ -698,15 +697,12 @@ function ApprovedSummary({ quote, accounts, reload, onOpenAgency }: { quote: Pac
       </ul>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {onOpenAgency && bills.length > 0 && <Button variant="outline" size="sm" onClick={onOpenAgency}>{t.paSeeAgency}</Button>}
-        {!undoing ? <Button variant="ghost" size="sm" onClick={() => setUndoing(true)}><RotateCcw /> {t.paUndo}</Button> : (
-          <span className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-background p-2">
-            <span>{t.paUndoHelp}</span>
-            {somePaid && <span className="font-semibold text-destructive">{t.paUndoPaid}</span>}
-            {invoice && !invoice.cancelled && <label className="flex items-center gap-2"><input type="checkbox" checked={cancelInv} onChange={(e) => setCancelInv(e.target.checked)} /> {fill(t.paUndoCancelInv, { n: invoice.number })}</label>}
-            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void undo()}>{t.paUndoConfirm}</Button>
-            <Button variant="ghost" size="sm" onClick={() => setUndoing(false)}>{t.close}</Button>
-          </span>
-        )}
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setUndoing(true)} aria-haspopup="dialog"><RotateCcw /> {t.paUndo}</Button>
+        {/* D2: the one confirmation dialog; the "also cancel invoice" choice sits inside it, as drawn. */}
+        <ConfirmDialog open={undoing} onOpenChange={setUndoing} title={t.paUndoTitle}
+          consequences={somePaid ? [t.paUndoPaid] : undefined}
+          body={<>{t.paUndoHelp}{invoice && !invoice.cancelled && <label className="mt-3 flex items-center gap-2 font-semibold"><input type="checkbox" checked={cancelInv} onChange={(e) => setCancelInv(e.target.checked)} /> {fill(t.paUndoCancelInv, { n: invoice.number })}</label>}</>}
+          confirmLabel={t.paUndoConfirm} onConfirm={() => undo()} />
       </div>
     </div>
   );
