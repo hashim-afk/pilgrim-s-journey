@@ -88,7 +88,7 @@ test("cancelled invoice with money received: the amount stays visible (page and 
   await page.getByRole("button", { name: /^Cancelled/ }).click(FIRST);
   await expect(page.getByText("PKR 300,000 received")).toBeVisible();
   await page.getByText("Hamza Ali").first().click();
-  await expect(page.getByRole("note")).toHaveText("PKR 300,000 was received on this invoice before it was cancelled (1 receipt(s)). It is not counted in sales. No refund has been recorded in this system.");
+  await expect(page.getByRole("note")).toHaveText("PKR 300,000 was received on this invoice before it was cancelled (1 receipt). It is not counted in sales. No refund has been recorded in this system.");
   await page.getByRole("button", { name: "اردو" }).click();
   await expect(page.getByRole("note")).toContainText("منسوخی سے پہلے وصول ہو چکے تھے");
   expect(JSON.stringify([be.db.invoice_payments, be.db.agency_bills])).toBe(before); // display only
@@ -103,4 +103,27 @@ test("cancelled invoice with nothing received shows no money note", async ({ pag
   await page.getByText("Hamza Ali").first().click(FIRST);
   await expect(page.getByText("This invoice is cancelled and is not counted in sales.").first()).toBeVisible();
   await expect(page.getByRole("note")).toHaveCount(0);
+});
+
+test("cancelled invoice, two payments: '2 receipts'; amount, received and status stay visible", async ({ page }) => {
+  const be = new FakeBackend();
+  be.db.invoices!.find((i) => i.id === "i1")!.cancelled = true;
+  be.db.invoice_payments!.push({ ...be.db.invoice_payments![0]!, id: "p2", receipt_number: "KH-RC-2026-0026", amount: 100000, request_id: null });
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByRole("button", { name: /^Cancelled/ }).click(FIRST);
+  await expect(page.getByText("PKR 400,000 received")).toBeVisible();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/cancelled-list.png`, fullPage: true });
+  await page.getByText("Hamza Ali").first().click();
+  await expect(page.getByRole("note")).toContainText("(2 receipts)");
+  const main = page.locator("#admin-main");
+  await expect(main.getByText("Cancelled").first()).toBeVisible();          // status
+  await expect(main.getByText("PKR 707,500").first()).toBeVisible();        // invoice amount
+  await expect(main.getByText("PKR 400,000").first()).toBeVisible();        // received
+  await expect(main.getByText("KH-RC-2026-0025")).toBeVisible();            // both receipts listed
+  await expect(main.getByText("KH-RC-2026-0026")).toBeVisible();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/cancelled-invoice.png`, fullPage: true });
+  await page.getByRole("button", { name: "اردو" }).click();
+  await expect(page.getByRole("note")).toContainText("2 رسیدیں");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/cancelled-invoice-ur.png`, fullPage: true });
 });

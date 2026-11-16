@@ -506,7 +506,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
               <p className="mt-1 text-sm text-muted-foreground">{t.acIssue}: {new Date(invoice.issue_date + "T00:00:00").toLocaleDateString(locale, DATE)}{invoice.due_date && <> · {t.acDueShort}: {new Date(invoice.due_date + "T00:00:00").toLocaleDateString(locale, DATE)}</>}</p>
               {invoice.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
               {/* Display only: money already received on a cancelled invoice stays visible (no refund rule is applied). */}
-              {invoice.cancelled && paid > 0 && <p className="kh-warn mt-2 text-sm" role="note">{fill(t.acCancelledPaid, { amount: money(paid), n: payments.length })}</p>}
+              {invoice.cancelled && paid > 0 && <p className="kh-warn mt-2 text-sm" role="note">{fill(t.acCancelledPaid, { amount: money(paid), receipts: payments.length === 1 ? t.acReceiptsOne : fill(t.acReceiptsMany, { n: payments.length }) })}</p>}
               <ul className="mt-4 divide-y divide-border rounded-md border border-border text-sm">
                 {invoice.items.map((it, i) => <li key={i} className="flex justify-between gap-3 px-3 py-2"><span className="min-w-0"><bdi dir="auto">{it.description}</bdi> <span className="text-muted-foreground">× {it.qty}</span></span><Money n={it.qty * it.unit_price} /></li>)}
                 {invoice.discount > 0 && <li className="flex justify-between gap-3 px-3 py-2 text-muted-foreground"><span>{t.acDiscount}</span><span>-<Money n={invoice.discount} /></span></li>}
@@ -861,6 +861,12 @@ async function showEmailError(error: Error, t: AdminDict) {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 const fmtDate = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
+/**
+ * Signature line on the printed invoice ("Safdar Abbasi, Chief Executive", as drawn on the Printed invoice board).
+ * PENDING the owner's confirmation (17 Nov): set to false to print the invoice without it. Nothing else depends on it.
+ */
+export const PRINT_INVOICE_SIGNATURE = true;
+
 function printInvoice(inv: Invoice, payments: InvoicePayment[], pay: PaymentDetails) {
   const paid = payments.reduce((s, p) => s + p.amount, 0);
   const subtotal = sumItems(inv.items);
@@ -941,7 +947,7 @@ ${inv.cancelled ? '<div class="cancelled">CANCELLED</div>' : ""}
 ${payRows}
 ${inv.notes ? `<div class="notes">${esc(inv.notes)}</div>` : ""}
 ${howToPay}
-<div class="sign">${esc(business.chiefExecutive.en)}, Chief Executive<br><span class="muted">for Karwan-e-Hasnat Travel &amp; Tours</span></div>
+${PRINT_INVOICE_SIGNATURE ? `<div class="sign">${esc(business.chiefExecutive.en)}, Chief Executive<br><span class="muted">for Karwan-e-Hasnat Travel &amp; Tours</span></div>` : ""}
 <div class="foot">Please pay only into accounts in the name of Karwan-e-Hasnat Travel &amp; Tours. To confirm payment details, call ${esc(business.phone)}.<br>JazakAllah khair for choosing Karwan-e-Hasnat.</div>
 <script>window.addEventListener("load", function () { setTimeout(function () { window.print(); }, 300); });</script>
 </body></html>`;
