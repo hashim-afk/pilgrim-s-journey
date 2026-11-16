@@ -459,7 +459,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
     if (error) { toast.error(error.message); return false; } // the dialog stays open
     await removeStoredFiles(files);
     await reload();
-    toast.success(t.deleted);
+    toast.success(t.acInvoiceDeleted);
     onClose();
     return true;
   }

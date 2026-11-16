@@ -32,6 +32,7 @@ test("delete invoice: one dialog; Esc keeps it; Yes, delete it removes it", asyn
   await page.keyboard.press("Escape");
   expect(be.db.invoices!.some((i) => i.id === "i1")).toBe(true);
   await keepThenConfirm(page, open, "Delete invoice KH-2026-0015?", "Yes, delete it");
+  await expect(page.getByText("Invoice deleted.")).toBeVisible(); // found on staging 16 Nov: it used to say "Enquiry deleted."
   await expect.poll(() => be.db.invoices!.some((i) => i.id === "i1")).toBe(false);
 });
 
