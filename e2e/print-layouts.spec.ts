@@ -47,3 +47,16 @@ test("agency statement prints with its balance on one A4 width", async ({ page }
   const [st] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Print / save PDF" }).click()]);
   await check(st, "statement", ["Al-Noor Hotels & Visa", "520,000"]);
 });
+
+test("a cancelled invoice prints its remaining balance as not payable, without How to pay", async ({ page }) => {
+  const be = new FakeBackend();
+  be.db.invoices!.find((i) => i.id === "i1")!.cancelled = true;
+  await useFakeBackend(page, be);
+  await page.goto("/admin#invoices");
+  await page.getByText("Hamza Ali").first().click(FIRST);
+  await page.getByRole("button", { name: "More" }).click();
+  const [inv] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: /Print/ }).first().click()]);
+  await check(inv, "invoice-cancelled", ["CANCELLED", "Remaining balance – not payable (invoice cancelled)", "407,500"]);
+  await expect(inv.locator("body")).not.toContainText("Balance due");
+  await expect(inv.locator("body")).not.toContainText("How to pay");
+});

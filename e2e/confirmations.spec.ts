@@ -122,9 +122,14 @@ test("cancelled invoice, two payments: '2 receipts'; amount, received and status
   await expect(main.getByText("PKR 400,000").first()).toBeVisible();        // received
   await expect(main.getByText("KH-RC-2026-0025")).toBeVisible();            // both receipts listed
   await expect(main.getByText("KH-RC-2026-0026")).toBeVisible();
+  // Display only (owner's decision 16 Nov): the figure stays, labelled as not payable.
+  await expect(main.getByText("Remaining balance – not payable (invoice cancelled)")).toBeVisible();
+  await expect(main.getByText("PKR 307,500")).toBeVisible();
+  await expect(main.getByText("Balance due", { exact: true })).toHaveCount(0);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/cancelled-invoice.png`, fullPage: true });
   await page.getByRole("button", { name: "اردو" }).click();
   await expect(page.getByRole("note")).toContainText("2 رسیدیں");
+  await expect(page.locator("#admin-main").getByText("باقی رقم – قابلِ ادائیگی نہیں (انوائس منسوخ)")).toBeVisible();
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/cancelled-invoice-ur.png`, fullPage: true });
 });
 

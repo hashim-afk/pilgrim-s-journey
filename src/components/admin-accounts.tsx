@@ -518,7 +518,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
             <div className="space-y-2 self-start rounded-lg bg-muted/60 p-4 text-sm">
               <div className="flex justify-between gap-4"><span>{t.acTotal}</span><Money n={invoice.total} className="font-semibold" /></div>
               <div className="flex justify-between gap-4"><span>{t.acPaid}</span><Money n={paid} /></div>
-              <div className="border-t border-border pt-2"><span className="block text-muted-foreground">{t.acBalance}</span><Money n={Math.max(0, invoice.total - paid)} className={`text-2xl font-extrabold ${invoice.total - paid > 0 && !invoice.cancelled ? "text-destructive" : "text-success"}`} /></div>
+              <div className="border-t border-border pt-2"><span className="block text-muted-foreground">{invoice.cancelled ? t.acBalanceCancelled : t.acBalance}</span><Money n={Math.max(0, invoice.total - paid)} className={`text-2xl font-extrabold ${invoice.cancelled ? "text-muted-foreground" : invoice.total - paid > 0 ? "text-destructive" : "text-success"}`} /></div>
               <span className="block h-2 overflow-hidden rounded-full bg-background" aria-hidden="true"><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.round((paid / Math.max(1, invoice.total)) * 100))}%` }} /></span>
             </div>
           </div>
@@ -564,7 +564,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
             <div className="flex justify-between gap-4 border-t border-border pt-2 text-base font-bold"><span>{t.acTotal}</span><Money n={total} /></div>
             {invoice && <>
               <div className="flex justify-between gap-4"><span>{t.acPaid}</span><Money n={paid} /></div>
-              <div className="flex justify-between gap-4 font-semibold"><span>{t.acBalance}</span><Money n={Math.max(0, total - paid)} /></div>
+              <div className="flex justify-between gap-4 font-semibold"><span>{invoice.cancelled ? t.acBalanceCancelled : t.acBalance}</span><Money n={Math.max(0, total - paid)} /></div>
             </>}
           </div>
         </div>
@@ -951,7 +951,7 @@ ${inv.cancelled ? '<div class="cancelled">CANCELLED</div>' : ""}
   ${inv.discount ? `<div><span>Discount</span><span>- ${money(inv.discount)}</span></div>` : ""}
   <div class="grand"><span>Total</span><span>${money(inv.total)}</span></div>
   <div><span>Paid</span><span>${money(paid)}</span></div>
-  <div class="due"><span>Balance due</span><span>${money(Math.max(0, inv.total - paid))}</span></div>
+  <div class="due"><span>${inv.cancelled ? "Remaining balance – not payable (invoice cancelled)" : "Balance due"}</span><span>${money(Math.max(0, inv.total - paid))}</span></div>
 </div>
 ${payRows}
 ${inv.notes ? `<div class="notes">${esc(inv.notes)}</div>` : ""}
