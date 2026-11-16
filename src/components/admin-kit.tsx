@@ -73,6 +73,11 @@ export function ConfirmDialog({ open, onOpenChange, title, body, consequences, c
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const keepRef = useRef<HTMLButtonElement>(null);
+  // Where focus was when the dialog opened (the button or menu item that asked), so closing returns there.
+  const returnTo = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current && typeof document !== "undefined") returnTo.current = document.activeElement as HTMLElement | null;
+  wasOpen.current = open;
   useEffect(() => { if (open) { setError(""); setBusy(false); } }, [open]);
 
   async function run() {
@@ -90,7 +95,8 @@ export function ConfirmDialog({ open, onOpenChange, title, body, consequences, c
   return (
     <AlertDialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
       <AlertDialogContent dir={ur ? "rtl" : "ltr"} className={`max-w-[460px] gap-4 ${ur ? "font-urdu leading-loose" : "font-sans"}`}
-        onOpenAutoFocus={(e) => { e.preventDefault(); keepRef.current?.focus(); }}>
+        onOpenAutoFocus={(e) => { e.preventDefault(); keepRef.current?.focus(); }}
+        onCloseAutoFocus={(e) => { const el = returnTo.current; if (el && el.isConnected && el !== document.body) { e.preventDefault(); el.focus(); } }}>
         <AlertDialogHeader>
           <AlertDialogTitle className="kh-h3" style={{ fontSize: 20 }}>{title}</AlertDialogTitle>
         </AlertDialogHeader>

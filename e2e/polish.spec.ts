@@ -149,8 +149,9 @@ test("agency form: unchanged leaves freely; changed asks; Keep editing keeps the
   const dlg = leaveDialog(page);
   await expect(dlg).toBeVisible();
   await expect(dlg.getByRole("button", { name: "Keep editing" })).toBeFocused();
-  await dlg.getByRole("button", { name: "Keep editing" }).click();
+  await page.keyboard.press("Escape"); // Escape is the same as Keep editing
   await expect(dlg).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tickets" }).first()).toBeFocused(); // focus goes back to what asked
   await expect(page.locator("#admin-main h1")).toHaveText("Agencies");
   await expect(page.locator("#ag-name")).toHaveValue("Unsaved Agency (polish)");
 
