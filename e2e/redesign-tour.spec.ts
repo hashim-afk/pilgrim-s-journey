@@ -107,6 +107,8 @@ test("cancelling an invoice keeps its payments and amounts exactly, adds no fee 
   await page.getByText("Hamza Ali").first().click({ timeout: 30_000 });
   await page.getByRole("button", { name: "More" }).first().click();
   await page.getByRole("menuitem", { name: "Cancel invoice" }).click();
+  // Cancelling now asks first (UX audit); the change itself is the same single update.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Yes, cancel it" }).click();
   await expect(page.getByText("This invoice is cancelled and is not counted in sales.")).toBeVisible();
   const inv = be.db.invoices!.find((i) => i.id === inv0.id)!;
   expect(inv.cancelled).toBe(true);

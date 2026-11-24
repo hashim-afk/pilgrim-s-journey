@@ -139,7 +139,7 @@ test("restoring an older version leaves out pictures whose file is gone", async 
   await page.getByRole("button", { name: "History" }).click();
   await page.getByRole("button", { name: "Load this version" }).last().click();
   await expect(
-    page.getByText("1 picture(s) in that version no longer exist, so they were left out."),
+    page.getByText("1 picture in that version no longer exists, so it was left out."),
   ).toBeVisible();
   await expect(page.locator(`img[src="${g("deleted-long-ago.jpg")}"]`)).toHaveCount(0);
   await expect(page.locator(`img[src="${g("keep.jpg")}"]`)).toHaveCount(1);
@@ -168,7 +168,7 @@ test("uploading pictures puts them in storage and on the website straight away",
       { name: "Group Photo.png", mimeType: "image/png", buffer: Buffer.from(png) },
       { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") },
     ]);
-  await expect(page.getByText("1 photo(s) uploaded and now on the website.")).toBeVisible();
+  await expect(page.getByText("1 photo uploaded and now on the website.")).toBeVisible();
   await expect(page.getByText(/notes\.pdf is not a JPG, PNG or WebP picture/)).toBeVisible();
   const live = be.db.site_content!.find((r) => r.key === "gallery")!.value as Array<{
     src: string;

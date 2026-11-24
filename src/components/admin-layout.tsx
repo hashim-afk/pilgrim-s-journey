@@ -22,8 +22,8 @@ export function useMediaQuery(query: string): boolean {
   return match;
 }
 
-/** Wide enough for the list beside the open record (computer screens). */
-export const SPLIT_QUERY = "(min-width: 1280px)";
+/** Wide enough for the list beside the open record (large computer screens; at 1280 px the record would be cramped). */
+export const SPLIT_QUERY = "(min-width: 1400px)";
 export const useSplitView = () => useMediaQuery(SPLIT_QUERY);
 /** Phone width (matches the stylesheet's 720 px breakpoint). */
 export const usePhone = () => useMediaQuery("(max-width: 720px)");

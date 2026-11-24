@@ -1,6 +1,7 @@
 import { expect, test } from "./test";
 import type { Page } from "@playwright/test";
 import { FakeBackend, useFakeBackend } from "./fake-backend";
+import { unfold } from "./ux-helpers";
 
 // Invoices and customer payments in the real admin, against the fake backend (never the live database).
 
@@ -74,6 +75,7 @@ test("a double click records one payment, and a retry after a lost answer doesn'
   await expect(page.getByText(/Payment not saved/)).toHaveCount(0);
   expect(be.db.invoice_payments!.length).toBe(2); // the lost-answer save did happen
   // ...and the payments list (reloaded after the lost answer) already shows it.
+  await unfold(page, "Payments received");
   await expect(page.getByText(/PKR 50,000/).first()).toBeVisible();
   await page.getByRole("button", { name: "Record payment" }).last().click(); // the admin tries again
   await expect(page.getByText("Payment recorded.")).toBeVisible();
@@ -180,6 +182,7 @@ test("print the invoice and a receipt", async ({ page }) => {
   ]);
   await expect(inv.locator("body")).toContainText("KH-2026-0015");
   await expect(inv.locator("body")).toContainText("Hamza Ali");
+  await unfold(page, "Payments received");
   await page.getByRole("button", { name: "Receipt", exact: true }).first().click();
   const [rc] = await Promise.all([
     page.waitForEvent("popup"),

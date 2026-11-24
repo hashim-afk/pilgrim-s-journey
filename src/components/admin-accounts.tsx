@@ -144,7 +144,7 @@ const sumItems = (items: InvoiceItem[]) => items.reduce((s, i) => s + i.qty * i.
 /* Small UI helpers                                                    */
 /* ------------------------------------------------------------------ */
 export function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`kh-card p-5 sm:p-6 ${className}`}>{children}</div>;
+  return <div className={`kh-card p-5 @xl:p-6 ${className}`}>{children}</div>;
 }
 export function Lbl({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return <label className={`grid gap-1.5 text-sm font-semibold ${className}`}>{label}{children}</label>;
@@ -209,16 +209,16 @@ export function MoneyOverview({ data, onOpen, ctx, reload }: { data: Accounts | 
   const profitYear = data ? buildProfit(data, y).totals.profit : 0;
 
   const card = (icon: ReactNode, label: string, value: number, onClick?: () => void, hint?: string) => (
-    <button type="button" onClick={onClick} disabled={!onClick} title={hint} className={`flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-4 text-start shadow-sm transition-[border-color,box-shadow] duration-200 enabled:cursor-pointer enabled:hover:border-accent enabled:hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary sm:flex-row sm:gap-3 md:p-5 ${hint ? "col-span-2 lg:col-span-1" : ""}`}>
+    <button type="button" onClick={onClick} disabled={!onClick} title={hint} className={`flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-4 text-start shadow-sm transition-[border-color,box-shadow] duration-200 enabled:cursor-pointer enabled:hover:border-accent enabled:hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary @xl:flex-row @xl:gap-3 @2xl:p-5 ${hint ? "col-span-2 @3xl:col-span-1" : ""}`}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent/15 text-primary" aria-hidden="true">{icon}</span>
-      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className={`mt-0.5 block text-lg font-bold tabular-nums sm:text-xl ${value < 0 ? "text-destructive" : ""}`}>{data ? <Money n={value} /> : "…"}</span>{hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}</span>
+      <span className="min-w-0"><span className="block text-sm text-muted-foreground">{label}</span><span className={`mt-0.5 block text-lg font-bold tabular-nums @xl:text-xl ${value < 0 ? "text-destructive" : ""}`}>{data ? <Money n={value} /> : "…"}</span>{hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}</span>
     </button>
   );
 
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="kh-h2 text-[22px]">{t.ovMoney}</h2><p className="text-xs text-muted-foreground">{t.ovMoneyNote}</p></div>
-      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 @2xl:gap-4 @3xl:grid-cols-3">
         {card(<FileText className="h-5 w-5" />, t.ovSalesMonth, salesMonth, () => onOpen("invoices"))}
         {card(<TrendingUp className="h-5 w-5" />, t.ovSalesYear, salesYear, () => onOpen("invoices"))}
         {card(<Banknote className="h-5 w-5" />, t.ovReceivedMonth, receivedMonth, () => onOpen("invoices"))}
@@ -239,7 +239,7 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
     .filter((r): r is { i: Invoice; paid: number; due: "overdue" | "soon" } => r.due === "overdue" || r.due === "soon")
     .sort((a, b) => (a.i.due_date ?? "").localeCompare(b.i.due_date ?? ""));
   return (
-    <div className="kh-card p-5 sm:p-6">
+    <div className="kh-card p-5 @xl:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-display text-xl"><BellRing className="h-5 w-5 text-accent" /> {t.acRemTitle}</h2>
         <Button variant="link" size="sm" onClick={onOpen}>{t.acRemViewAll}</Button>
@@ -404,15 +404,15 @@ export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, record =
                   return (
                     <li key={i.id}>
                       <button type="button" onClick={() => setOpen(i.number || i.id)} aria-current={selected ? "true" : undefined}
-                        className={`grid w-full cursor-pointer gap-2 px-4 py-3 text-start hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary ${compact ? "" : "sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center sm:px-5"} ${selected ? "kh-row-selected" : ""}`}>
+                        className={`grid w-full cursor-pointer gap-2 px-4 py-3 text-start hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary ${compact ? "" : "@xl:grid-cols-[minmax(0,1fr)_16rem] @xl:items-center @xl:px-5"} ${selected ? "kh-row-selected" : ""}`}>
                         <span className="min-w-0">
-                          <span className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold"><bdi dir="auto">{i.customer_name}</bdi></span><InvoiceStatus status={status} due={due} /></span>
+                          <span className="flex flex-wrap items-center gap-2"><span dir="auto" className="truncate font-semibold">{i.customer_name}</span><InvoiceStatus status={status} due={due} /></span>
                           <span className="block truncate text-xs text-muted-foreground"><bdi dir="ltr" className="font-mono">{i.number}</bdi> · {new Date(i.issue_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" })}{i.group_name && <> · {i.group_name}</>}{i.due_date && !i.cancelled && status !== "paid" && <> · {fill(t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" }) })}</>}</span>
                         </span>
-                        <span className={`text-sm ${compact ? "" : "sm:text-end"}`}>
+                        <span className={`text-sm ${compact ? "" : "@xl:text-end"}`}>
                           {i.cancelled ? <><span className="text-muted-foreground line-through"><Money n={i.total} /></span>{paid > 0 && <span className="block text-xs font-semibold text-[var(--kh-amber-ink)]">{fill(t.acCancelledPaidShort, { amount: money(paid) })}</span>}</>
                             : status === "paid" ? <span className="text-success"><span className="font-semibold">{t.acPaidInFull}</span> · <Money n={i.total} /></span>
-                            : <><span className="block"><Money n={i.total - paid} className="font-bold text-destructive" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(i.total) })}</span></span>
+                            : <><span className="block"><Money n={i.total - paid} className="font-bold text-destructive" /> <span className="block text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(i.total) })}</span></span>
                                 <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.round((paid / Math.max(1, i.total)) * 100))}%` }} /></span></>}
                         </span>
                       </button>
@@ -589,7 +589,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
 
       {invoice && !editing && (
         <Panel>
-          <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="grid gap-6 @2xl:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="font-mono text-sm text-muted-foreground">{invoice.number}</bdi><InvoiceStatus status={statusOf(invoice, paid)} due={dueStateOf(invoice, paid)} /></div>
               <h1 className="mt-1 font-display text-3xl">{invoice.customer_name}</h1>
@@ -625,7 +625,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         </div>
         {invoice?.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
         {invoice?.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale, DATE_TIME) })}</p>}
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
+        <div className="mt-5 grid gap-4 @2xl:grid-cols-2">
           <Lbl label={t.acCustomer}><input id="inv-name" dir="auto" className="field" value={name} onChange={(e) => { setName(e.target.value); if (fieldErrs.name) setFieldErrs((x) => ({ ...x, name: undefined })); }} {...errProps("name", "inv-name")} />{errLine("name", "inv-name")}</Lbl>
           <Lbl label={t.acPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={phone} onChange={(e) => setPhone(e.target.value)} /></Lbl>
           <Lbl label={t.acCustEmail}><input id="inv-email" type="email" dir="ltr" className="field text-start" value={email} onChange={(e) => { setEmail(e.target.value); if (fieldErrs.email) setFieldErrs((x) => ({ ...x, email: undefined })); }} {...errProps("email", "inv-email")} />{errLine("email", "inv-email")}</Lbl>
@@ -638,7 +638,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         <h3 className="mt-6 font-display text-lg">{t.acItems}</h3>
         <div className="mt-2 space-y-3">
           {items.map((it, idx) => (
-            <div key={idx} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_5rem_9rem_8rem_auto] sm:items-end">
+            <div key={idx} className="grid gap-2 rounded-md border border-border p-3 @xl:grid-cols-[1fr_5rem_9rem_8rem_auto] @xl:items-end">
               <Lbl label={t.acItemDesc}><input id={`inv-item-${idx}`} dir="auto" className="field" placeholder={t.acItemPh} value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} {...(idx === 0 ? errProps("items", "inv-items") : {})} />{idx === 0 && errLine("items", "inv-items")}</Lbl>
               <Lbl label={t.acQty}><input type="number" min={0} step="1" dir="ltr" className="field text-start" value={it.qty} onChange={(e) => setItem(idx, { qty: num(e.target.value) })} /></Lbl>
               <Lbl label={t.acPrice}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={it.unit_price} onChange={(e) => setItem(idx, { unit_price: num(e.target.value) })} /></Lbl>
@@ -649,7 +649,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
           <Button variant="outline" size="sm" onClick={() => setItems([...items, { description: "", qty: 1, unit_price: 0 }])}><Plus /> {t.acAddItem}</Button>
         </div>
 
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="mt-6 grid gap-4 @2xl:grid-cols-2">
           <Lbl label={t.acNotes}><textarea dir="auto" className="field min-h-24" placeholder={t.acNotesPh} value={notes} onChange={(e) => setNotes(e.target.value)} /></Lbl>
           <div className="space-y-2 self-end rounded-md bg-muted/60 p-4 text-sm">
             <div className="flex justify-between gap-4"><span>{t.acSubtotal}</span><Money n={subtotal} /></div>
@@ -694,7 +694,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       ) : <p className="text-sm text-muted-foreground">{t.acSaveFirst}</p>}
 
       {editing && (
-        <div className="kh-stickybar sticky bottom-20 z-10 md:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
+        <div className="kh-stickybar sticky bottom-20 z-10 @2xl:bottom-4 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
           <span className="me-auto text-sm text-muted-foreground">{dirty ? t.unsaved : t.allSaved}</span>
           {invoice && <Button variant="ghost" disabled={busy} onClick={() => {
             setName(invoice.customer_name); setPhone(invoice.customer_phone); setEmail(invoice.customer_email); setGroup(invoice.group_name);
@@ -779,7 +779,7 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
       <Panel>
         <h2 className="kh-h2 text-[22px]">{t.acPayAdd}</h2>
         <div id="pay-form" className="mt-3 rounded-md border border-dashed border-border p-3">
-          <div className="grid gap-3 sm:grid-cols-2 sm:items-start xl:grid-cols-[minmax(10.5rem,1fr)_minmax(10.5rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.6fr)]">
+          <div className="grid gap-3 @xl:grid-cols-2 @xl:items-start @4xl:grid-cols-[minmax(10.5rem,1fr)_minmax(10.5rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.6fr)]">
             <Lbl label={t.acPayDate}><input id="pay-date" type="date" dir="ltr" required className="field text-start" value={date} onChange={(e) => setDate(e.target.value)}
               aria-invalid={errors.date ? true : undefined} aria-describedby={errors.date ? "pay-date-err" : undefined} />
               {errors.date && <span id="pay-date-err" className="text-xs font-semibold text-destructive">{t.acPayNeedDate}</span>}</Lbl>

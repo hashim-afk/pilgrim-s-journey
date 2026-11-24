@@ -92,7 +92,7 @@ export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, b
                     : <Pill tone="plain">{t.dbNoDue}</Pill>}
                 </span>
                 <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm"><Amount n={r.balance} className="font-bold" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.invoice.total) })}</span></span>
+                  <span className="text-sm"><Amount n={r.balance} className="font-bold" /> <span className="block text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.invoice.total) })}</span></span>
                   {r.bucket !== "later" && <RemindButton invoice={r.invoice} paid={r.invoice.total - r.balance} ctx={ctx} reload={reload} />}
                 </span>
                 <Track share={r.paidShare} color={PROFIT} />
@@ -117,11 +117,11 @@ export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, b
             {pay?.rows.slice(0, 4).map((r) => (
               <li key={r.agencyId} className="grid grid-cols-1 gap-x-3 gap-y-1.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="truncate font-bold"><bdi dir="auto">{r.name}</bdi></span>
+                  <span dir="auto" className="truncate font-bold">{r.name}</span>
                   <span className="text-xs text-muted-foreground">{r.kind === "ticketing" ? t.agKindShort_ticketing : t.agKindShort_package}</span>
                   {r.oldestUnpaidDays >= 14 && <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{fill(t.dbOldestBill, { n: r.oldestUnpaidDays })}</Pill>}
                 </span>
-                <span className="text-sm sm:text-end"><Amount n={r.balance} className="font-bold" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.owed) })}</span></span>
+                <span className="text-sm sm:text-end"><Amount n={r.balance} className="font-bold" /> <span className="block text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.owed) })}</span></span>
                 <Track share={r.paidShare} color={COST} />
               </li>
             ))}

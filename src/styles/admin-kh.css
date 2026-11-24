@@ -400,3 +400,7 @@
   .kh-fold-body { padding: 0 16px 16px; }
   .kh-fold-title { font-size: 20px; }
 }
+
+/* Record and list layouts size themselves by the space they actually have (full page, or beside a list), not by the
+   window: the screens' @xl/@2xl/@3xl/@4xl classes read the nearest of these containers. */
+.kh-wrap, .kh-split-list, .kh-split-record { container-type: inline-size; }

@@ -96,14 +96,14 @@ test("ticket payments: a customer part payment and an agency payment update ever
   await page.getByText("Test Traveller (journey)").first().click();
   const tk = be.db.tickets!.at(-1)!;
 
-  await page.getByRole("button", { name: "Add customer payment" }).click();
+  await page.getByRole("button", { name: "Record customer payment" }).click();
   await page.getByLabel("Amount (PKR)").fill("200000");
-  await page.getByRole("button", { name: "Save payment" }).click();
+  await page.getByRole("button", { name: "Record payment", exact: true }).click();
   await expect(page.getByText(/cannot exceed the remaining customer balance/)).toBeVisible();
   expect((be.db.ticket_payments ?? []).filter((p) => p.ticket_id === tk.id)).toHaveLength(0);
 
   await page.getByLabel("Amount (PKR)").fill("50000");
-  await page.getByRole("button", { name: "Save payment" }).click();
+  await page.getByRole("button", { name: "Record payment", exact: true }).click();
   await expect(page.getByText("Payment saved.")).toBeVisible();
   await expect.poll(() => (be.db.ticket_payments ?? []).filter((p) => p.ticket_id === tk.id).length).toBe(1);
   await expect(page.getByText("PKR 100,000").first()).toBeVisible(); // customer remaining 150,000 − 50,000
@@ -112,13 +112,13 @@ test("ticket payments: a customer part payment and an agency payment update ever
   // only acknowledges it), so the check here is exactly what the screen asks the database to record.
   const sent: Array<Record<string, unknown>> = [];
   page.on("request", (r) => { if (r.url().includes("/rpc/save_ticket_agency_payment")) sent.push(r.postDataJSON()); });
-  await page.getByRole("button", { name: "Add agency payment" }).click();
+  await page.getByRole("button", { name: "Record agency payment" }).click();
   await page.getByLabel("Amount (PKR)").fill("150000");
-  await page.getByRole("button", { name: "Save payment" }).click();
+  await page.getByRole("button", { name: "Record payment", exact: true }).click();
   await expect(page.getByText(/cannot exceed the remaining agency balance/)).toBeVisible();
   expect(sent).toHaveLength(0);
   await page.getByLabel("Amount (PKR)").fill("140000");
-  await page.getByRole("button", { name: "Save payment" }).click();
+  await page.getByRole("button", { name: "Record payment", exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ p_ticket_id: tk.id, p_payment_id: null, p_amount: 140000 });
   await shot(page, "j-ticket-paid");
@@ -177,7 +177,7 @@ test("deleting a ticket asks in the one dialog, lists what goes with it, and Kee
   await page.getByRole("menuitem", { name: "Delete" }).click();
   const dlg = page.getByRole("alertdialog");
   await expect(dlg).toContainText("Delete the ticket for Test Traveller (journey)?");
-  await expect(dlg).toContainText("0 customer payment(s)");
+  await expect(dlg).toContainText("0 customer payments");
   await expect(dlg.getByRole("button", { name: "Keep it" })).toBeFocused();
   await dlg.getByRole("button", { name: "Keep it" }).click();
   await expect(dlg).toBeHidden();

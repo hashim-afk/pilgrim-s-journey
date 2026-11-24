@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { FakeBackend, useFakeBackend } from "./fake-backend";
+import { unfold } from "./ux-helpers";
 
 // Final completion (17 Nov plan, D2): the last five actions that confirmed in their own way now use the one
 // confirmation dialog – Keep it first and focused, Esc keeps, nothing happens until the red button is pressed.
@@ -41,6 +42,7 @@ test("delete a customer payment: one dialog naming amount and receipt; Keep it c
   await useFakeBackend(page, be);
   await page.goto("/admin#invoices");
   await page.getByText("Hamza Ali").first().click(FIRST);
+  await unfold(page, "Payments received");
   const open = async () => { await page.getByRole("button", { name: "Receipt", exact: true }).first().click(); await page.getByRole("menuitem", { name: "Delete payment" }).click(); };
   await open();
   await expect(dialog(page)).toContainText("Delete the payment of PKR 300,000 (receipt KH-RC-2026-0025)?");
@@ -56,6 +58,7 @@ test("remove an attached file: one dialog naming the file; Keep it keeps it", as
   await useFakeBackend(page, be);
   await page.goto("/admin#invoices");
   await page.getByText("Hamza Ali").first().click(FIRST);
+  await unfold(page, "Payments received"); // the file is attached to a payment
   const open = () => page.getByRole("button", { name: "Remove file: slip.jpg" }).click();
   await open();
   await expect(dialog(page)).toContainText("The file is deleted from storage. Nothing else changes.");
@@ -101,6 +104,7 @@ test("cancelled invoice with nothing received shows no money note", async ({ pag
   be.db.invoice_payments = [];
   await useFakeBackend(page, be);
   await page.goto("/admin#invoices");
+  await page.getByRole("button", { name: /^Cancelled/ }).click(FIRST); // the list opens on "To collect"
   await page.getByText("Hamza Ali").first().click(FIRST);
   await expect(page.getByText("This invoice is cancelled and is not counted in sales.").first()).toBeVisible();
   await expect(page.getByRole("note")).toHaveCount(0);
@@ -121,6 +125,7 @@ test("cancelled invoice, two payments: '2 receipts'; amount, received and status
   await expect(main.getByText("Cancelled").first()).toBeVisible();          // status
   await expect(main.getByText("PKR 707,500").first()).toBeVisible();        // invoice amount
   await expect(main.getByText("PKR 400,000").first()).toBeVisible();        // received
+  await unfold(page, "Payments received");
   await expect(main.getByText("KH-RC-2026-0025")).toBeVisible();            // both receipts listed
   await expect(main.getByText("KH-RC-2026-0026")).toBeVisible();
   // Display only (owner's decision 16 Nov): the figure stays, labelled as not payable.
@@ -139,6 +144,7 @@ test("email sending is off: emailing a receipt sends nothing and says so; the vo
   await useFakeBackend(page, be);
   await page.goto("/admin#invoices");
   await page.getByText("Hamza Ali").first().click(FIRST);
+  await unfold(page, "Payments received");
   await page.getByRole("button", { name: "Receipt", exact: true }).first().click();
   await page.getByRole("menuitem", { name: "Email receipt" }).click();
   await page.getByPlaceholder("Send to").first().fill("customer@example.com");

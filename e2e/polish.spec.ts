@@ -68,7 +68,7 @@ test("agency payment: Save waits for an agency (unchanged); no amount is shown a
   const writes = watchWrites(page);
   await page.getByRole("button", { name: "Record payment" }).first().click();
   const agency = page.locator("#agpay-agency");
-  const savePay = page.getByRole("button", { name: "Save payment" });
+  const savePay = page.getByRole("button", { name: "Record payment" }).last();
   // As before, Save payment stays off until an agency is chosen; the agency message is the safeguard behind it.
   await expect(agency).toHaveValue("");
   await expect(savePay).toBeDisabled();
@@ -193,11 +193,10 @@ test("ticket form: the back arrow and the browser Back both ask when changed; Cl
   await leaveDialog(page).getByRole("button", { name: "Keep editing" }).click();
   await expect(page.getByRole("textbox", { name: "Customer name" })).toHaveValue("Unsaved Traveller (polish)");
 
-  // Browser Back from the form's section goes to the previous section only after asking.
-  await page.goto("/admin#tickets"); // same hash: no navigation
+  // Browser Back from the form goes elsewhere only after asking; the form keeps its own address (#tickets/new).
   await page.evaluate(() => { location.hash = "#invoices"; });
   await expect(leaveDialog(page)).toBeVisible();
-  await expect(page).toHaveURL(/#tickets$/);
+  await expect(page).toHaveURL(/#tickets\/new$/);
   await leaveDialog(page).getByRole("button", { name: "Keep editing" }).click();
   await expect(page.getByRole("textbox", { name: "Customer name" })).toHaveValue("Unsaved Traveller (polish)");
 
@@ -258,13 +257,13 @@ test("quote: a new quote asks only after a change; opening another quote asks; L
   const writes = watchWrites(page);
 
   // A new quote that is untouched: other sections open without a question.
-  await page.getByRole("button", { name: "New package" }).first().click();
+  await page.getByRole("button", { name: "New quote" }).first().click();
   await page.getByRole("button", { name: "Tickets" }).first().click();
   await expect(page.locator("#admin-main h1")).toHaveText("Tickets");
   await expect(leaveDialog(page)).toHaveCount(0);
 
   await page.getByRole("button", { name: "Package builder" }).first().click();
-  await page.getByRole("button", { name: "New package" }).first().click();
+  await page.getByRole("button", { name: "New quote" }).first().click();
   await page.getByRole("textbox", { name: /Customer name/ }).first().fill("Unsaved Customer (polish)");
   // Opening a saved quote would replace the form: asks first.
   await page.getByRole("tab", { name: /^Quotes/ }).click();

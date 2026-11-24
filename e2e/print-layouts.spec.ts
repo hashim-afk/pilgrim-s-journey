@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { FakeBackend, useFakeBackend } from "./fake-backend";
+import { unfold } from "./ux-helpers";
 
 // Printed documents (Stage 7): each opens, carries the right numbers, fits an A4 page width, and prints with
 // the screen-only buttons hidden. Test records only. Set SHOTS_DIR to save an A4-width picture of each.
@@ -35,6 +36,7 @@ test("invoice and receipt print on one A4 width with the right figures", async (
   const logo = await page.request.get(src);
   expect(logo.status()).toBe(200);
   expect(logo.headers()["content-type"]).toMatch(/^image\//);
+  await unfold(page, "Payments received");
   await page.getByRole("button", { name: "Receipt", exact: true }).first().click();
   const [rc] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: /Print/ }).first().click()]);
   await check(rc, "receipt", ["KH-RC-2026-0025", "Hamza Ali", "300,000"]);
@@ -44,6 +46,7 @@ test("agency statement prints with its balance on one A4 width", async ({ page }
   await useFakeBackend(page, new FakeBackend());
   await page.goto("/admin#agency");
   await page.getByText("Al-Noor Hotels & Visa").first().click(FIRST);
+  await unfold(page, /Statement of account/);
   const [st] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Print / save PDF" }).click()]);
   await check(st, "statement", ["Al-Noor Hotels & Visa", "520,000"]);
 });
@@ -53,6 +56,7 @@ test("a cancelled invoice prints its remaining balance as not payable, without H
   be.db.invoices!.find((i) => i.id === "i1")!.cancelled = true;
   await useFakeBackend(page, be);
   await page.goto("/admin#invoices");
+  await page.getByRole("button", { name: /^Cancelled/ }).click(FIRST); // the list opens on "To collect"
   await page.getByText("Hamza Ali").first().click(FIRST);
   await page.getByRole("button", { name: "More" }).click();
   const [inv] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: /Print/ }).first().click()]);

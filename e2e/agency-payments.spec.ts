@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { FakeBackend, useFakeBackend as connectFakeBackend } from "./fake-backend";
+import { unfold } from "./ux-helpers";
 import { expect, test } from "./test";
 
 // Agency payments saved in one step (migration 20261014), against the fake backend only.
@@ -20,7 +21,8 @@ async function openPayForm(
     .click();
 }
 const amountBox = (page: Page) => page.getByLabel("Amount (PKR)").last();
-const save = (page: Page) => page.getByRole("button", { name: "Save payment" });
+// The form's button now reads "Record payment", like every payment form (UX audit); it is the last one on the page.
+const save = (page: Page) => page.getByRole("button", { name: "Record payment" }).last();
 const addBill = (
   be: FakeBackend,
   id: string,
@@ -67,6 +69,7 @@ test("partial payment against the bill chosen: voucher number, voucher printed; 
   // Email sending is switched off at launch (EMAIL_SENDING_ENABLED, owner's decision 16 Nov): nothing is sent.
   expect(be.log.filter((l) => l.includes("/functions/v1/send-voucher"))).toHaveLength(0);
   expect(be.db.agency_payments!.at(-1)!.emailed_at ?? null).toBeNull();
+  await unfold(page, "Payments made");
   const [voucher] = await Promise.all([
     page.waitForEvent("popup"),
     page
@@ -99,6 +102,7 @@ test("split over two bills plus an advance; the advance is allocated later witho
     ["b1", 100000],
     ["b2", 50000],
   ]);
+  await unfold(page, "Payments made");
   await expect(
     page.getByText("Unallocated advance: PKR 50,000 (not tied to any amount due yet)"),
   ).toBeVisible();
@@ -185,7 +189,7 @@ test("lost answer and nothing saved: says so, and pressing again reuses the same
   await save(page).click();
   await expect(
     page.getByText(
-      "The payment was not saved. You can press Save payment again – it won’t be recorded twice.",
+      "The payment was not saved. You can press Record payment again – it won’t be recorded twice.",
     ),
   ).toBeVisible();
   expect(be.db.agency_payments).toHaveLength(0);
@@ -274,7 +278,7 @@ test("Urdu: right to left, the summary and the outcome in Urdu", async ({ page }
   await expect(page.getByTestId("pay-summary")).toHaveText(
     "واجب رقوم کی ادائیگی: PKR 30,000 · پیشگی (کسی واجب رقم سے منسلک نہیں): PKR 0",
   );
-  await page.getByRole("button", { name: "ادائیگی محفوظ کریں" }).click();
+  await page.getByRole("button", { name: "ادائیگی درج کریں" }).last().click();
   await expect(page.getByText(/KH-PV-/).first()).toBeVisible();
   expect(be.db.agency_payments).toHaveLength(1);
 });
@@ -351,6 +355,7 @@ test("older payments are labelled and still pay the oldest amounts first; a new 
   await page.goto("/admin#agency");
   await page.getByText("Al-Noor Hotels & Visa").first().click();
 
+  await unfold(page, "Payments made");
   const older = page.getByRole("listitem").filter({ hasText: "KH-PV-2026-0001" });
   await expect(older.getByText("Older payment", { exact: true })).toBeVisible();
   await expect(older.getByText(/counts against the oldest amounts due/)).toBeVisible();

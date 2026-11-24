@@ -49,7 +49,7 @@ function dbError(t: AdminDict, msg: string) {
 /* Small UI pieces                                                     */
 /* ------------------------------------------------------------------ */
 function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <section className={`kh-card p-5 sm:p-6 ${className}`}>{children}</section>;
+  return <section className={`kh-card p-5 @xl:p-6 ${className}`}>{children}</section>;
 }
 function Field({ label, hint, error, children, className = "" }: { label: string; hint?: string | undefined; error?: boolean | undefined; children: ReactNode; className?: string }) {
   return (
@@ -230,7 +230,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
   const addButton = <Button variant="gold" onClick={() => go("new")}><Plus /> {t.tkAdd}</Button>;
 
   const cardList = (
-    <ul className={`space-y-3 ${compact ? "" : "md:hidden"}`}>
+    <ul className={`space-y-3 ${compact ? "" : "@2xl:hidden"}`}>
       {pg.items.map((r) => {
         const x = r.ticket;
         const selected = selectedId === x.id;
@@ -287,7 +287,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
 
       {filtersOpen && (
         <div id="ticket-filters" className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @xl:grid-cols-2">
             <Field label={t.acAgSort}>
               <select className="field" value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
                 {(["purchase", "travel", "name", "tickets", "sell", "buy", "custRemaining", "agRemaining", "profit"] as SortKey[]).map((k) => <option key={k} value={k}>{t[`tiSort_${k}`]}</option>)}
@@ -300,7 +300,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
               </select>
             </Field>
           </div>
-          <div className={`grid gap-3 sm:grid-cols-2 ${compact ? "" : "xl:grid-cols-4"}`}>
+          <div className={`grid gap-3 @xl:grid-cols-2 ${compact ? "" : "@4xl:grid-cols-4"}`}>
             <Field label={t.tiBoughtFrom}><input type="date" dir="ltr" className="field text-start" value={filters.boughtFrom} onChange={(e) => setF({ boughtFrom: e.target.value })} /></Field>
             <Field label={t.tiBoughtTo}><input type="date" dir="ltr" className="field text-start" value={filters.boughtTo} onChange={(e) => setF({ boughtTo: e.target.value })} /></Field>
             <Field label={t.tiTravelFrom}><input type="date" dir="ltr" className="field text-start" value={filters.travelFrom} onChange={(e) => setF({ travelFrom: e.target.value })} /></Field>
@@ -337,7 +337,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
         <p className="text-xs text-muted-foreground">{fill(t.tiBookingsCount, { a: filtered.length, b: s.tickets })}</p>
         {/* Computer: the full table, scrolls sideways; the customer column stays put. Beside an open ticket: cards. */}
         {!compact && (
-        <div className="hidden rounded-xl border border-border bg-card shadow-sm md:block">
+        <div className="hidden rounded-xl border border-border bg-card shadow-sm @2xl:block">
           <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiScrollHint}</p>
           <div tabIndex={0} role="region" aria-label={t.tkTitle} className="relative overflow-x-auto focus-visible:ring-2 focus-visible:ring-secondary">
             <table className="w-full min-w-[2300px] text-sm">
@@ -515,7 +515,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 @3xl:grid-cols-3">
         <Panel>
           <h3 className="kh-h3">{t.tiSecTicketDetails}</h3>
           <dl className="mt-2 divide-y divide-border text-sm">
@@ -531,8 +531,8 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
           </dl>
         </Panel>
         {/* One place for the prices and the profit; paid and remaining are in the two payment boxes below. */}
-        <Panel className="lg:col-span-2">
-          <div className="grid gap-x-8 sm:grid-cols-2">
+        <Panel className="@3xl:col-span-2">
+          <div className="grid gap-x-8 @xl:grid-cols-2">
             <div>
               <h3 className="kh-h3">{t.tiSecSellingDetails}</h3>
               <dl className="mt-2 divide-y divide-border text-sm">
@@ -553,7 +553,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
         </Panel>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 @3xl:grid-cols-2">
         <PaymentsPanel side="customer" title={t.tiSecCustPayments} totalLabel={t.tiTotalSell} total={row.totalSell} paid={row.custPaid} state={row.custStatus} defaultMethod="cash"
           items={payments.map((p) => ({ id: p.id, date: p.paid_on, amount: p.amount, method: p.method, note: p.note, editable: true }))}
           blocked={x.invoice_id ? fill(t.tiCustInBooking, { n: invoiceNo }) : null}
@@ -632,7 +632,7 @@ function PaymentsPanel({ side, title, totalLabel, total, paid, state, items, adv
 
         {blocked ? <p className="rounded-md bg-muted/60 p-3 text-sm">{blocked}</p>
           : editing === "new" ? <PaymentForm id={formId} side={side} total={total} others={paid} start={null} defaultMethod={defaultMethod} onCancel={() => setEditing(null)} onSave={async (v) => { const e = await onSave(null, v); if (!e) { setEditing(null); toast.success(t.tiPaySaved); } return e; }} />
-          : remaining > 0 ? <Button variant={side === "customer" ? "gold" : "navy"} className="w-full sm:w-auto" onClick={() => { setEditing("new"); setConfirmDel(null); }}><Banknote /> {side === "customer" ? t.tiAddCustPay : t.tiAddAgPay}</Button>
+          : remaining > 0 ? <Button variant={side === "customer" ? "gold" : "navy"} className="w-full @xl:w-auto" onClick={() => { setEditing("new"); setConfirmDel(null); }}><Banknote /> {side === "customer" ? t.tiAddCustPay : t.tiAddAgPay}</Button>
           : <p className="text-sm font-semibold text-success">{side === "customer" ? t.tiCustDone : t.tiAgDone}</p>}
       </>}
     </Panel>
@@ -665,7 +665,7 @@ function PaymentForm({ id, side, total, others, start, defaultMethod, onSave, on
   return (
     <form id={id} className="mt-3 space-y-3 rounded-md border border-dashed border-border p-3" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <p className="text-sm font-semibold">{start ? t.tiEditPayment : side === "customer" ? t.tiAddCustPay : t.tiAddAgPay}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @xl:grid-cols-2">
         {/* Same words as the invoice payment form (UX audit). The amount starts empty: no grey number that looks filled. */}
         <Field label={t.acPayDate}><input type="date" required dir="ltr" className="field text-start" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
         <Field label={t.acPayAmount} hint={fill(t.acPayUpTo, { amount: rs(left) })}>
@@ -761,12 +761,12 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
 
       <Panel>
         <h3 className="kh-h3">{t.tiSecTicketDetails}</h3>
-        <div className="mt-3 grid gap-4 md:grid-cols-3">
+        <div className="mt-3 grid gap-4 @2xl:grid-cols-3">
           <Field label={t.acCustomer} error={bad("customer_name")}><input dir="auto" required className={inputCls("customer_name")} aria-invalid={bad("customer_name")} value={f.customer_name} onChange={(e) => set({ customer_name: e.target.value })} /></Field>
           <Field label={t.acPhone} error={bad("customer_phone")} hint={bad("customer_phone") ? t.tiPhoneHint : undefined}><input dir="ltr" required inputMode="tel" className={inputCls("customer_phone", "text-start")} aria-invalid={bad("customer_phone")} placeholder="03xx-xxxxxxx" value={f.customer_phone} onChange={(e) => set({ customer_phone: e.target.value })} /></Field>
           <Field label={t.tkNumber} error={bad("tickets")} hint={bad("tickets") ? t.tkNeedCount : undefined}><input type="number" inputMode="numeric" min={1} step={1} required dir="ltr" className={inputCls("tickets", "text-start")} aria-invalid={bad("tickets")} value={f.tickets} onChange={(e) => set({ tickets: e.target.value })} /></Field>
           <Field label={t.tkPurchaseDate} error={bad("purchase_date")}><input type="date" required dir="ltr" className={inputCls("purchase_date", "text-start")} aria-invalid={bad("purchase_date")} value={f.purchase_date} onChange={(e) => set({ purchase_date: e.target.value })} /></Field>
-          <Field label={t.notesOpt} className="md:col-span-2"><input dir="auto" className="field" placeholder={t.tkNotesPh} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+          <Field label={t.notesOpt} className="@2xl:col-span-2"><input dir="auto" className="field" placeholder={t.tkNotesPh} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
         </div>
       </Panel>
 
@@ -784,7 +784,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
         </div>
         <div className="mt-4 space-y-3">
           <p className="text-sm font-semibold text-muted-foreground">{t.tiOutbound} <span className="font-normal">· {t.tiCodeHint}</span></p>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 @2xl:grid-cols-3">
             <Field label={t.tkFlightFrom} error={bad("flight_from")}><input dir="auto" required className={inputCls("flight_from")} aria-invalid={bad("flight_from")} placeholder={t.tkFromPh} value={f.flight_from} onChange={(e) => set({ flight_from: e.target.value })} /></Field>
             <Field label={t.tkFlightTo} error={bad("flight_to")}><input dir="auto" required className={inputCls("flight_to")} aria-invalid={bad("flight_to")} placeholder={t.tkToPh} value={f.flight_to} onChange={(e) => set({ flight_to: e.target.value })} /></Field>
             <Field label={t.tkTravelDate} error={bad("travel_date")}><input type="date" required dir="ltr" className={inputCls("travel_date", "text-start")} aria-invalid={bad("travel_date")} value={f.travel_date} onChange={(e) => set({ travel_date: e.target.value })} /></Field>
@@ -797,7 +797,7 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
               <p className="text-sm font-semibold text-muted-foreground">{t.tiReturnFlight}</p>
               <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => set({ return_from: f.flight_to, return_to: f.flight_from, return_stops: [...f.stops].reverse() })}><ArrowLeftRight /> {t.tiReverseOutbound}</Button>
             </div>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 @2xl:grid-cols-3">
               <Field label={t.tkFlightFrom} error={bad("return_from")}><input dir="auto" required className={inputCls("return_from")} aria-invalid={bad("return_from")} placeholder={t.tkToPh} value={f.return_from} onChange={(e) => set({ return_from: e.target.value })} /></Field>
               <Field label={t.tkFlightTo} error={bad("return_to")}><input dir="auto" required className={inputCls("return_to")} aria-invalid={bad("return_to")} placeholder={t.tkFromPh} value={f.return_to} onChange={(e) => set({ return_to: e.target.value })} /></Field>
               <Field label={t.tiReturnDate} error={bad("return_date")} hint={bad("return_date") && f.return_date ? t.tiReturnBefore : undefined}><input type="date" required dir="ltr" min={f.travel_date || undefined} className={inputCls("return_date", "text-start")} aria-invalid={bad("return_date")} value={f.return_date} onChange={(e) => set({ return_date: e.target.value })} /></Field>
@@ -807,17 +807,17 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
         )}
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 @3xl:grid-cols-2">
         <Panel>
           <h3 className="kh-h3">{t.tiSecSellingDetails}</h3>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid gap-4 @xl:grid-cols-2">
             <Field label={t.tiSellPer} error={bad("sell_price")}><input type="number" inputMode="decimal" min={0} step="any" required dir="ltr" className={inputCls("sell_price", "text-start")} aria-invalid={bad("sell_price")} placeholder="0" value={f.sell_price} onChange={(e) => set({ sell_price: e.target.value })} /></Field>
             <div className="self-end rounded-md bg-muted/60 p-3 text-sm" aria-live="polite"><span className="block text-muted-foreground">{t.tiTotalSell}</span><bdi dir="ltr" className="font-bold">{count || 0} × {rs(sell)} = {rs(totalSell)}</bdi></div>
           </div>
         </Panel>
         <Panel>
           <h3 className="kh-h3">{t.tiSecPurchasingDetails}</h3>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid gap-4 @xl:grid-cols-2">
             <Field label={t.tiAgency} error={bad("agency_id")} hint={row && row.agPaid > 0 ? t.tiAgencyLocked : undefined}>
               <select required className={inputCls("agency_id")} aria-invalid={bad("agency_id")} value={f.agency_id} disabled={!!row && row.agPaid > 0} onChange={(e) => set({ agency_id: e.target.value })}>
                 <option value="">{t.tiChooseAgency}</option>
@@ -827,18 +827,18 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
             </Field>
             <Field label={t.tiBuyPer} error={bad("buy_price")}><input type="number" inputMode="decimal" min={0} step="any" required dir="ltr" className={inputCls("buy_price", "text-start")} aria-invalid={bad("buy_price")} placeholder="0" value={f.buy_price} onChange={(e) => set({ buy_price: e.target.value })} /></Field>
             {f.agency_id === "__new" && (
-              <div className="grid gap-2 rounded-md border border-dashed border-border p-3 sm:col-span-2 sm:grid-cols-[1fr_auto]">
+              <div className="grid gap-2 rounded-md border border-dashed border-border p-3 @xl:col-span-2 @xl:grid-cols-[1fr_auto]">
                 <Field label={t.tkAgencyNewName}><input dir="auto" className={inputCls("agency_id")} value={newAgency.name} onChange={(e) => setNewAgency({ ...newAgency, name: e.target.value })} /></Field>
                 <Field label={t.agKind}><select className="field" value={newAgency.kind} onChange={(e) => setNewAgency({ ...newAgency, kind: e.target.value as AgencyKind })}><option value="ticketing">{t.agKind_ticketing}</option><option value="package">{t.agKind_package}</option></select></Field>
               </div>
             )}
-            <div className="rounded-md bg-muted/60 p-3 text-sm sm:col-span-2" aria-live="polite"><span className="block text-muted-foreground">{t.tiTotalBuy}</span><bdi dir="ltr" className="font-bold">{count || 0} × {rs(buy)} = {rs(totalBuy)}</bdi></div>
+            <div className="rounded-md bg-muted/60 p-3 text-sm @xl:col-span-2" aria-live="polite"><span className="block text-muted-foreground">{t.tiTotalBuy}</span><bdi dir="ltr" className="font-bold">{count || 0} × {rs(buy)} = {rs(totalBuy)}</bdi></div>
           </div>
         </Panel>
       </div>
 
       <Panel className={totalSell - totalBuy < 0 ? "border-destructive/40" : ""}>
-        <dl className="grid gap-3 text-sm sm:grid-cols-3" aria-live="polite">
+        <dl className="grid gap-3 text-sm @xl:grid-cols-3" aria-live="polite">
           <div><dt className="text-muted-foreground">{t.tiTotalSell}</dt><dd className="text-lg font-bold"><Amount n={totalSell} /></dd></div>
           <div><dt className="text-muted-foreground">{t.tiTotalBuy}</dt><dd className="text-lg font-bold"><Amount n={totalBuy} /></dd></div>
           <div><dt className="text-muted-foreground">{t.tiGrossProfit}</dt><dd className={`text-lg font-bold ${totalSell - totalBuy < 0 ? "text-destructive" : "text-success"}`}><Amount n={totalSell - totalBuy} /></dd></div>
@@ -897,7 +897,7 @@ function StopsEditor({ id, label, stops, onChange, from, to }: { id: string; lab
     <div className="space-y-2">
       {stops.map((st, i) => (
         <div key={`${id}-${i}`} className="flex items-end gap-1">
-          <Field label={fill(t.tiStopN, { n: i + 1 })} className="flex-1 md:max-w-sm"><input dir="auto" className="field" placeholder={t.tiStopPh} value={st} autoFocus={!st} onChange={(e) => onChange(stops.map((x, j) => (j === i ? e.target.value : x)))} /></Field>
+          <Field label={fill(t.tiStopN, { n: i + 1 })} className="flex-1 @2xl:max-w-sm"><input dir="auto" className="field" placeholder={t.tiStopPh} value={st} autoFocus={!st} onChange={(e) => onChange(stops.map((x, j) => (j === i ? e.target.value : x)))} /></Field>
           {i > 0 && <Button type="button" variant="ghost" size="icon" aria-label={fill(t.tiMoveStopUp, { n: i + 1 })} onClick={() => move(i)}><ArrowUp /></Button>}
           <Button type="button" variant="ghost" size="icon" aria-label={fill(t.tiRemoveStop, { n: i + 1 })} onClick={() => onChange(stops.filter((_, j) => j !== i))}><X /></Button>
         </div>

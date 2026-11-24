@@ -154,7 +154,7 @@ test("a new hotel with a picked photo survives a section switch and the browser'
 
   // Leaving now names the photo that would be lost.
   await page.getByRole("button", { name: "Back to hotels" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("including 1 new photo(s)");
+  await expect(page.getByRole("alertdialog")).toContainText("including 1 new photo");
   await page.getByRole("button", { name: "Keep editing" }).click();
 
   await page.getByRole("button", { name: "Save hotel" }).click();
@@ -222,7 +222,8 @@ test("signing out with an unsaved hotel asks first, in the page", async ({ page 
 test("deleting a hotel still asks first and removes it", async ({ page }) => {
   const be = new FakeBackend();
   await openHotels(page, be);
-  await page.getByRole("button", { name: "Delete: QILA AJYAD" }).click();
+  await page.getByRole("button", { name: "More: QILA AJYAD" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Yes, delete hotel" }).click();
   await expect(page.getByText("QILA AJYAD deleted.")).toBeVisible();
   expect(be.db.site_hotels!.some((h) => h.id === "sh2")).toBe(false);
@@ -249,7 +250,8 @@ function twoPhotos(be: FakeBackend) {
 }
 
 async function deleteKiswa(page: Page) {
-  await page.getByRole("button", { name: "Delete: KISWA TOWER" }).click();
+  await page.getByRole("button", { name: "More: KISWA TOWER" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Yes, delete hotel" }).click();
 }
 
@@ -344,19 +346,19 @@ test("if storage fails after the delete, the hotel stays deleted, the files are 
   );
   await deleteKiswa(page);
   await expect(
-    page.getByText("KISWA TOWER deleted, but 2 photo file(s) could not be removed."),
+    page.getByText("KISWA TOWER deleted, but 2 photo files could not be removed."),
   ).toBeVisible();
   expect(be.db.site_hotels!.some((h) => h.id === "sh1")).toBe(false);
   const left = page.getByRole("region", { name: "Photo files still to remove" });
-  await expect(left).toContainText("KISWA TOWER: 2 file(s)");
+  await expect(left).toContainText("KISWA TOWER: 2 files");
   expect(files(be)).toEqual(
     expect.arrayContaining(["hotels/sh1/front.jpg", "hotels/sh1/lobby.jpg"]),
   );
 
   // Still failing: nothing is lost and the list stays.
   await left.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText(/2 photo file\(s\) still could not be removed/)).toBeVisible();
-  await expect(left).toContainText("KISWA TOWER: 2 file(s)");
+  await expect(page.getByText(/2 photo files still could not be removed/)).toBeVisible();
+  await expect(left).toContainText("KISWA TOWER: 2 files");
 
   storageDown = false;
   await left.getByRole("button", { name: "Try again" }).click();
@@ -374,7 +376,7 @@ test("a partial removal reports exactly the files left; the list survives switch
   await openHotels(page, be);
   await deleteKiswa(page);
   await expect(
-    page.getByText("KISWA TOWER deleted, but 1 photo file(s) could not be removed."),
+    page.getByText("KISWA TOWER deleted, but 1 photo file could not be removed."),
   ).toBeVisible();
   expect(files(be)).not.toContain("hotels/sh1/front.jpg");
   expect(files(be)).toContain("hotels/sh1/lobby.jpg");
@@ -383,7 +385,7 @@ test("a partial removal reports exactly the files left; the list survives switch
   await page.getByRole("button", { name: "Website", exact: true }).first().click();
   await page.getByRole("button", { name: /^Hotels( \(.+\))?$/ }).first().click();
   const left = page.getByRole("region", { name: "Photo files still to remove" });
-  await expect(left).toContainText("KISWA TOWER: 1 file(s)");
+  await expect(left).toContainText("KISWA TOWER: 1 file");
   be.opts.keepFiles!.clear();
   await left.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Leftover photo files removed.")).toBeVisible();
@@ -432,14 +434,14 @@ test("replacing a photo: the old file goes only after the save, and a failed rem
     ]);
   await page.getByRole("button", { name: "Save hotel" }).click();
   await expect(
-    page.getByText("KISWA TOWER saved, but 1 old photo file(s) could not be removed."),
+    page.getByText("KISWA TOWER saved, but 1 old photo file could not be removed."),
   ).toBeVisible();
   const images = hotel(be, "sh1").images as Array<{ path: string }>;
   expect(images).toHaveLength(1);
   expect(images[0]!.path).toMatch(/^hotels\/sh1\/\d+-new\.(png|jpg)$/);
   expect(files(be)).toContain(images[0]!.path);
   const left = page.getByRole("region", { name: "Photo files still to remove" });
-  await expect(left).toContainText("KISWA TOWER: 1 file(s)");
+  await expect(left).toContainText("KISWA TOWER: 1 file");
   be.opts.keepFiles!.clear();
   await left.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Leftover photo files removed.")).toBeVisible();
@@ -453,7 +455,7 @@ test("Try again never removes a file the hotel uses again by then", async ({ pag
   await editKiswa(page);
   await page.getByRole("button", { name: "Remove 1" }).click();
   await page.getByRole("button", { name: "Save hotel" }).click();
-  await expect(page.getByText(/1 old photo file\(s\) could not be removed/)).toBeVisible();
+  await expect(page.getByText(/1 old photo file could not be removed/)).toBeVisible();
   // Meanwhile the photo is put back on the hotel (e.g. from another device).
   hotel(be, "sh1").images = [{ path: "hotels/sh1/front.jpg", url: "x" }];
   be.opts.keepFiles!.clear();
@@ -462,7 +464,7 @@ test("Try again never removes a file the hotel uses again by then", async ({ pag
     .getByRole("button", { name: "Try again" })
     .click();
   await expect(
-    page.getByText("Nothing left to remove: 1 file(s) were kept because the hotel uses them."),
+    page.getByText("Nothing left to remove: 1 file was kept because the hotel uses them."),
   ).toBeVisible();
   expect(files(be)).toContain("hotels/sh1/front.jpg");
 });
@@ -507,7 +509,7 @@ test("a failed save removes the photos it had just uploaded; any it can't are re
   });
   await page.getByRole("button", { name: "Save hotel" }).click();
   await expect(
-    page.getByText("1 photo file(s) uploaded before the failed save could not be removed."),
+    page.getByText("1 photo file uploaded before the failed save could not be removed."),
   ).toBeVisible();
 });
 
@@ -633,12 +635,12 @@ test("after a save, old photos are removed only once the current record confirms
   );
   await page.getByRole("button", { name: "Save hotel" }).click();
   await expect(
-    page.getByText("KISWA TOWER saved, but 1 old photo file(s) could not be removed."),
+    page.getByText("KISWA TOWER saved, but 1 old photo file could not be removed."),
   ).toBeVisible();
   expect(hotel(be, "sh1").images).toEqual([]);
   expect(files(be)).toContain("hotels/sh1/front.jpg"); // not removed without the check
   const left = page.getByRole("region", { name: "Photo files still to remove" });
-  await expect(left).toContainText("KISWA TOWER: 1 file(s)");
+  await expect(left).toContainText("KISWA TOWER: 1 file");
   checkDown = false;
   await left.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Leftover photo files removed.")).toBeVisible();
@@ -664,14 +666,14 @@ test("a save whose answer never arrives: nothing is assumed, and its fresh uploa
   expect(upload).toBeTruthy();
   // Not removed straight away: the save may still have gone through and be using it.
   const left = page.getByRole("region", { name: "Photo files still to remove" });
-  await expect(left).toContainText("KISWA TOWER: 1 file(s)");
+  await expect(left).toContainText("KISWA TOWER: 1 file");
   expect(files(be)).toContain(upload);
   await expect(page.getByRole("button", { name: "Save hotel" })).toBeDisabled();
   // While the connection is still failing, the clean-up's own fence gets no answer either: nothing is removed.
   await left.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText(/1 photo file\(s\) still could not be removed/)).toBeVisible();
+  await expect(page.getByText(/1 photo file still could not be removed/)).toBeVisible();
   expect(files(be)).toContain(upload);
-  await expect(left).toContainText("KISWA TOWER: 1 file(s)");
+  await expect(left).toContainText("KISWA TOWER: 1 file");
   // Connection back. Here the save did not go through: the fence finds the upload unused and it is removed.
   await page.unroute("**/rest/v1/site_hotels?*");
   await left.getByRole("button", { name: "Try again" }).click();
@@ -934,18 +936,18 @@ test("F1: a save applied while Try again is running (after its check, before its
   await leftList(page).getByRole("button", { name: "Try again" }).click();
   await expect(
     page.getByText(
-      /1 photo file\(s\) still could not be removed.*the hotel changed while it was being checked/,
+      /1 photo file still could not be removed.*the hotel changed while it was being checked/,
     ),
   ).toBeVisible();
   expect(landed).toBe(true);
   expect(referenced(be, "sh1")).toContain(upload);
   expect(files(be)).toContain(upload); // still there: the hotel now uses it
-  await expect(leftList(page)).toContainText("KISWA TOWER: 1 file(s)");
+  await expect(leftList(page)).toContainText("KISWA TOWER: 1 file");
 
   // Next Try again: the fence succeeds, sees the photo in use, keeps it and drops it from the list.
   await leftList(page).getByRole("button", { name: "Try again" }).click();
   await expect(
-    page.getByText("Nothing left to remove: 1 file(s) were kept because the hotel uses them."),
+    page.getByText("Nothing left to remove: 1 file was kept because the hotel uses them."),
   ).toBeVisible();
   expect(files(be)).toContain(upload);
 });
@@ -971,16 +973,16 @@ test("F1: a new hotel's uploads stay while its unanswered save may still arrive,
 
   await leftList(page).getByRole("button", { name: "Try again" }).click();
   await expect(
-    page.getByText(/1 photo file\(s\) were kept: it isn't confirmed yet whether the new hotel/),
+    page.getByText(/1 photo file was kept: it isn't confirmed yet whether the new hotel/),
   ).toBeVisible();
   expect(files(be)).toContain(upload);
-  await expect(leftList(page)).toContainText("SAFWA ORCHID: 1 file(s)");
+  await expect(leftList(page)).toContainText("SAFWA ORCHID: 1 file");
 
   // The original save arrives late and uses the photo: Try again now sees it in use and keeps it.
   insertLate(be, held[0]!);
   await leftList(page).getByRole("button", { name: "Try again" }).click();
   await expect(
-    page.getByText("Nothing left to remove: 1 file(s) were kept because the hotel uses them."),
+    page.getByText("Nothing left to remove: 1 file was kept because the hotel uses them."),
   ).toBeVisible();
   expect(files(be)).toContain(upload);
   expect(be.db.site_hotels!.find((h) => h.id === id)!.images).toEqual(held[0]!.body.images);
@@ -1035,7 +1037,7 @@ for (const [label, status, body] of [
     await expect(page.getByRole("alert").filter({ hasText: SAVE_UNKNOWN })).toBeVisible();
     const upload = files(be).find((f) => /-extra\.(png|jpg)$/.test(f))!;
     expect(upload).toBeTruthy();
-    await expect(leftList(page)).toContainText("KISWA TOWER: 1 file(s)");
+    await expect(leftList(page)).toContainText("KISWA TOWER: 1 file");
   });
 }
 
@@ -1203,7 +1205,7 @@ test("N1: a save answered 200 with an unreadable body is treated as unknown: its
   await expect(page.getByText(/^Not saved:/)).toHaveCount(0);
   const upload = files(be).find((f) => /-extra\.(png|jpg)$/.test(f))!;
   expect(upload).toBeTruthy();
-  await expect(leftList(page)).toContainText("KISWA TOWER: 1 file(s)");
+  await expect(leftList(page)).toContainText("KISWA TOWER: 1 file");
   expect(files(be)).toContain(upload);
   expect(removals).toBe(0); // no clean-up was attempted
   await expect(page.getByRole("button", { name: "Save hotel" })).toBeDisabled();

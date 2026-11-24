@@ -151,7 +151,7 @@ export function AgencyTab({ data, reload, addSignal = 0, record = null, onRecord
 
   const list = (
     <div className="space-y-4">
-      <PageHead title={t.agTitle} sub={compact ? undefined : t.agHelp} actions={<>
+      <PageHead title={t.agTitle} sub={compact ? undefined : t.agHelp} actions={compact ? undefined : <>
         <Button variant="outline" onClick={() => { setAddingAgency((v) => !v); setPaying(null); }} aria-expanded={addingAgency}><Plus /> {t.agAddAgency}</Button>
         <Button variant="gold" onClick={() => { setPaying(paying === null ? "" : null); setAddingAgency(false); }} aria-expanded={paying !== null}><HandCoins /> {t.agRecordPay}</Button>
       </>} />
@@ -187,7 +187,7 @@ export function AgencyTab({ data, reload, addSignal = 0, record = null, onRecord
             {[{ key: "owe", title: t.agToPay, list: rows.filter((l) => l.balance > 0) }, { key: "settled", title: t.agSettled, list: rows.filter((l) => l.balance <= 0) }].filter((g) => g.list.length).map((g) => (
               <section key={g.key} className="space-y-2">
                 <h2 className="px-1 font-display text-lg">{g.title} <span className="font-sans text-sm text-muted-foreground">({g.list.length})</span></h2>
-                <div className={`grid gap-3 ${compact ? "" : "md:grid-cols-2 xl:grid-cols-3"}`}>
+                <div className={`grid gap-3 ${compact ? "" : "@2xl:grid-cols-2 @4xl:grid-cols-3"}`}>
                   {g.list.map((l) => {
                     const openBills = l.bills.filter((b) => b.balance > 0);
                     const oldest = openBills.reduce<string | null>((m, b) => (!m || b.bill.bill_date < m ? b.bill.bill_date : m), null);
@@ -253,13 +253,13 @@ function AgencyForm({ agency, onSaved, onCancel }: { agency?: Agency; onSaved: (
   return (
     <Panel>
       <h2 className="kh-h2 text-[22px]">{agency ? t.agFormTitleEdit : t.agFormTitleNew}</h2>
-      <div className="mt-4 grid gap-4 md:grid-cols-3">
-        <Lbl label={t.agName} className="md:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => { set({ name: e.target.value }); fe.clear("name"); }} {...fe.props("name")} />{fe.msg("name")}</Lbl>
+      <div className="mt-4 grid gap-4 @2xl:grid-cols-3">
+        <Lbl label={t.agName} className="@2xl:col-span-2"><input dir="auto" className="field" value={f.name} onChange={(e) => { set({ name: e.target.value }); fe.clear("name"); }} {...fe.props("name")} />{fe.msg("name")}</Lbl>
         <Lbl label={t.agKind}><select className="field" value={f.kind} onChange={(e) => set({ kind: e.target.value as AgencyKind })}><option value="package">{t.agKind_package}</option><option value="ticketing">{t.agKind_ticketing}</option></select></Lbl>
         <Lbl label={t.acAgContact}><input dir="auto" className="field" value={f.contact} onChange={(e) => set({ contact: e.target.value })} /></Lbl>
         <Lbl label={t.acAgPhone}><input dir="ltr" inputMode="tel" className="field text-start" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Lbl>
         <Lbl label={t.acAgEmail}><input type="email" dir="ltr" className="field text-start" value={f.email} onChange={(e) => { set({ email: e.target.value }); fe.clear("email"); }} {...fe.props("email")} />{fe.msg("email")}</Lbl>
-        <Lbl label={t.acAgAddress} className="md:col-span-2"><input dir="auto" className="field" value={f.address} onChange={(e) => set({ address: e.target.value })} /></Lbl>
+        <Lbl label={t.acAgAddress} className="@2xl:col-span-2"><input dir="auto" className="field" value={f.address} onChange={(e) => set({ address: e.target.value })} /></Lbl>
         <Lbl label={t.agNotes}><input dir="auto" className="field" value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Lbl>
       </div>
       <div className="mt-4 flex justify-end gap-2">
@@ -337,7 +337,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
               <p className="mt-1 text-sm">{[a.contact, a.phone && <bdi key="p" dir="ltr">{a.phone}</bdi>, a.email && <bdi key="e" dir="ltr">{a.email}</bdi>, a.address].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
               {a.notes && <p className="mt-1 text-xs text-muted-foreground">{a.notes}</p>}
             </div>
-            <div className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm sm:gap-4">
+            <div className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm @xl:gap-4">
               <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={ledger.owed} className="text-base font-semibold" /></span>
               <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={ledger.paid} className="text-base font-semibold" /></span>
               <BalanceWords balance={ledger.balance} className="text-base min-[400px]:text-lg" />
@@ -359,7 +359,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
         {!ledger.bills.length ? <p className="p-5 text-muted-foreground">{t.agNoBills}</p> : (
           <ul className="divide-y divide-border">
             {[...ledger.bills].reverse().map((s) => (
-              <li key={s.bill.id} className="grid gap-2 px-5 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <li key={s.bill.id} className="grid gap-2 px-5 py-3 text-sm @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center">
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2 font-semibold"><span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{sourceLabel(t, s.bill.source)}</span><bdi dir="auto">{routeText(s.bill.description) || "—"}</bdi></span>
                   <span className="block text-xs text-muted-foreground">{date(s.bill.bill_date)}{s.bill.invoice_id && invoiceNo(s.bill.invoice_id) && <> · {t.agInvoice} <bdi dir="ltr">{invoiceNo(s.bill.invoice_id)}</bdi></>}{s.bill.source !== "manual" && <> · {t.agBillAuto}</>}</span>
@@ -482,11 +482,11 @@ function ManualBillForm({ agencyId, data, reload, onDone }: { agencyId: string; 
   return (
     <Panel>
       <h2 className="kh-h2 text-[22px]">{t.agAddBill}</h2>
-      <div className="mt-4 grid gap-4 md:grid-cols-4">
-        <Lbl label={t.agBillDesc} className="md:col-span-2"><input dir="auto" className="field" placeholder={t.agBillDescPh} value={desc} onChange={(e) => { setDesc(e.target.value); fe.clear("desc"); }} {...fe.props("desc")} />{fe.msg("desc")}</Lbl>
+      <div className="mt-4 grid gap-4 @2xl:grid-cols-4">
+        <Lbl label={t.agBillDesc} className="@2xl:col-span-2"><input dir="auto" className="field" placeholder={t.agBillDescPh} value={desc} onChange={(e) => { setDesc(e.target.value); fe.clear("desc"); }} {...fe.props("desc")} />{fe.msg("desc")}</Lbl>
         <Lbl label={t.agBillAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => { setAmount(e.target.value); fe.clear("amount"); }} {...fe.props("amount")} />{fe.msg("amount")}</Lbl>
         <Lbl label={t.agBillDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
-        <Lbl label={t.acAgFor} className="md:col-span-2"><select className="field" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}><option value="">{t.acAgNotLinked}</option>{data.invoices.filter((i) => !i.cancelled).map((i) => <option key={i.id} value={i.id}>{i.number} · {i.customer_name}</option>)}</select></Lbl>
+        <Lbl label={t.acAgFor} className="@2xl:col-span-2"><select className="field" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}><option value="">{t.acAgNotLinked}</option>{data.invoices.filter((i) => !i.cancelled).map((i) => <option key={i.id} value={i.id}>{i.number} · {i.customer_name}</option>)}</select></Lbl>
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>{t.close}</Button>
@@ -589,7 +589,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
     <Panel>
       <h2 className="kh-h2 text-[22px]">{t.agPayTitle}</h2>
       {!data.agencies.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agNeedAgencyFirst}</p> : <>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div className="mt-4 grid gap-4 @2xl:grid-cols-3">
           <Lbl label={t.agPayAgency}>
             <select className="field" value={aid} onChange={(e) => { setAid(e.target.value); fe.clear("agency"); }} {...fe.props("agency")}>
               <option value="">{t.agChoose}</option>
@@ -611,7 +611,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
                   const on = (alloc[s.bill.id] ?? 0) > 0;
                   const cancelledInv = cancelledInvoiceOf(data, s);
                   return (
-                    <li key={s.bill.id} className="grid gap-2 p-3 text-sm sm:grid-cols-[auto_1fr_10rem] sm:items-center">
+                    <li key={s.bill.id} className="grid gap-2 p-3 text-sm @xl:grid-cols-[auto_1fr_10rem] @xl:items-center">
                       <input type="checkbox" aria-label={billName(t, s)} checked={on} onChange={(e) => toggle(s.bill.id, e.target.checked)} className="h-5 w-5" />
                       <span className="min-w-0">
                         <span className="block font-semibold"><bdi dir="auto">{routeText(s.bill.description) || sourceLabel(t, s.bill.source)}</bdi></span>
@@ -629,7 +629,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
           </div>
         )}
 
-        <div className="mt-5 grid gap-4 md:grid-cols-3">
+        <div className="mt-5 grid gap-4 @2xl:grid-cols-3">
           <Lbl label={t.acPayAmount}><input type="number" min={0} step="100" dir="ltr" className="field text-start" value={amount} onChange={(e) => onAmount(e.target.value)} {...fe.props("amount")} />{fe.msg("amount")}</Lbl>
           <Lbl label={t.acPayDate}><input type="date" dir="ltr" className="field text-start" value={date} onChange={(e) => setDate(e.target.value)} /></Lbl>
           <Lbl label={t.acPayMethod}><select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select></Lbl>
@@ -698,7 +698,7 @@ function AllocateForm({ data, ledger, payment, reload, onDone }: { data: Account
           {bills.map((s) => {
             const cancelledInv = cancelledInvoiceOf(data, s);
             return (
-              <li key={s.bill.id} className="grid gap-2 p-2 text-sm sm:grid-cols-[1fr_9rem] sm:items-center">
+              <li key={s.bill.id} className="grid gap-2 p-2 text-sm @xl:grid-cols-[1fr_9rem] @xl:items-center">
                 <span className="min-w-0"><bdi dir="auto" className="font-semibold">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi> · {t.agBalance}: <Money n={s.balance} />
                   {cancelledInv && <span className="block text-xs font-semibold text-destructive">{fill(t.agBillCancelledInvoice, { n: cancelledInv })}</span>}</span>
                 <input type="number" min={0} step="100" dir="ltr" aria-label={fill(t.agAmountFor, { bill: billName(t, s) })} className="field h-10 text-start" placeholder="0" value={alloc[s.bill.id] ?? ""}
@@ -756,7 +756,7 @@ function PaymentsList({ data, reload, locale }: { data: Accounts; reload: () => 
 
   return (
     <Panel className="p-0">
-      <div className="grid gap-3 border-b border-border p-4 md:grid-cols-[1fr_12rem_auto_auto_auto] md:items-end">
+      <div className="grid gap-3 border-b border-border p-4 @2xl:grid-cols-[1fr_12rem_auto_auto_auto] @2xl:items-end">
         <Lbl label={t.acAgSearch}><input type="search" dir="auto" className="field" placeholder={t.acAgSearchPh} value={query} onChange={(e) => setQuery(e.target.value)} /></Lbl>
         <Lbl label={t.acAgName}><select className="field" value={agencyFilter} onChange={(e) => setAgencyFilter(e.target.value)}><option value="">{t.acAgAll}</option>{data.agencies.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></Lbl>
         <Lbl label={t.acAgFrom}><input type="date" dir="ltr" className="field text-start" value={from} onChange={(e) => setFrom(e.target.value)} /></Lbl>

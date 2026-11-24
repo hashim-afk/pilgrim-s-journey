@@ -30,7 +30,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import logo from "@/assets/logo.png";
 import { DATE_TIME } from "@/lib/admin-format";
 import { adminHash, parseAdminHash, type AdminRoute, type AdminTab } from "@/lib/admin-route";
-import { RecordSplit, useSplitView } from "@/components/admin-layout";
+import { RecordSplit, SPLIT_QUERY, useSplitView } from "@/components/admin-layout";
 // The redesign's stylesheet: linked from this route only, so the public website never loads it.
 import khCss from "@/styles/admin-kh.css?url";
 
@@ -302,6 +302,9 @@ function Dashboard({ email }: { email: string }) {
   const applyRoute = useCallback((r: AdminRoute, scroll: boolean) => {
     setTabState(r.tab); setRecordState(r.record);
     if (scroll) window.scrollTo({ top: 0 });
+    // When the record replaces the list (not side by side), keyboard and screen-reader users start at the page again.
+    const split = typeof window.matchMedia === "function" && window.matchMedia(SPLIT_QUERY).matches;
+    if (scroll && !split) requestAnimationFrame(() => document.getElementById("admin-main")?.focus({ preventScroll: true }));
   }, []);
   useEffect(() => {
     applyRoute(readRoute(), false);
@@ -702,7 +705,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote, record
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[r.status] ?? "bg-muted"}`} aria-hidden="true" />
                   <button type="button" onClick={() => onRecord(open ? null : r.id)} aria-current={open ? "true" : undefined} className="min-w-0 flex-1 cursor-pointer text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
                     <span className="flex flex-wrap items-baseline gap-x-2">
-                      <span className={`truncate ${r.status === "new" ? "font-bold" : "font-semibold"}`}><bdi dir="auto">{r.name}</bdi></span>
+                      <span dir="auto" className={`truncate ${r.status === "new" ? "font-bold" : "font-semibold"}`}>{r.name}</span>
                       <span className="text-xs text-muted-foreground">{ago(r.created_at, lang)}{r.language === "ur" ? ` · ${t.sentInUrdu}` : ""}</span>
                     </span>
                     <span className="block truncate text-sm text-muted-foreground">{facts || t.enqNoDetails}{r.message ? ` — ${r.message}` : ""}</span>
