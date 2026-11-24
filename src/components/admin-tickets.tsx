@@ -49,7 +49,8 @@ function dbError(t: AdminDict, msg: string) {
 /* Small UI pieces                                                     */
 /* ------------------------------------------------------------------ */
 function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <section className={`kh-card p-5 @xl:p-6 ${className}`}>{children}</section>;
+  // Each box sizes its own contents (container queries), so two boxes side by side never squeeze a two-column grid.
+  return <section className={`@container kh-card p-5 @xl:p-6 ${className}`}>{children}</section>;
 }
 function Field({ label, hint, error, children, className = "" }: { label: string; hint?: string | undefined; error?: boolean | undefined; children: ReactNode; className?: string }) {
   return (
@@ -515,7 +516,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
         </p>
       </div>
 
-      <div className="grid gap-4 @3xl:grid-cols-3">
+      <div className="grid gap-4 @2xl:grid-cols-2">
         <Panel>
           <h3 className="kh-h3">{t.tiSecTicketDetails}</h3>
           <dl className="mt-2 divide-y divide-border text-sm">
@@ -531,8 +532,8 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
           </dl>
         </Panel>
         {/* One place for the prices and the profit; paid and remaining are in the two payment boxes below. */}
-        <Panel className="@3xl:col-span-2">
-          <div className="grid gap-x-8 @xl:grid-cols-2">
+        <Panel>
+          <div className="grid gap-x-8 @md:grid-cols-2">
             <div>
               <h3 className="kh-h3">{t.tiSecSellingDetails}</h3>
               <dl className="mt-2 divide-y divide-border text-sm">
@@ -541,7 +542,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
               </dl>
             </div>
             <div>
-              <h3 className="kh-h3 max-sm:mt-4">{t.tiSecPurchasingDetails}</h3>
+              <h3 className="kh-h3 max-@md:mt-4">{t.tiSecPurchasingDetails}</h3>
               <dl className="mt-2 divide-y divide-border text-sm">
                 {info(t.tiAgency, row.agencyName || <span className="font-semibold text-destructive">{t.tkNoAgencyShort}</span>)}
                 {info(t.tiBuyPer, <Amount n={x.buy_price} />)}
@@ -553,7 +554,7 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
         </Panel>
       </div>
 
-      <div className="grid gap-4 @3xl:grid-cols-2">
+      <div className="grid gap-4 @2xl:grid-cols-2">
         <PaymentsPanel side="customer" title={t.tiSecCustPayments} totalLabel={t.tiTotalSell} total={row.totalSell} paid={row.custPaid} state={row.custStatus} defaultMethod="cash"
           items={payments.map((p) => ({ id: p.id, date: p.paid_on, amount: p.amount, method: p.method, note: p.note, editable: true }))}
           blocked={x.invoice_id ? fill(t.tiCustInBooking, { n: invoiceNo }) : null}

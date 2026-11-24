@@ -325,7 +325,8 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
               <Row label={`× ${inp.riyal_rate || 0} (${t.pbRiyalShort})`} value={pkr(b.subtotalPkr)} />
               <Row label={`+ ${t.pbTicketShort}`} value={pkr(b.ticketPkr)} />
               {b.extraPkr > 0 && <Row label={`+ ${t.pbExtraShort}`} value={pkr(b.extraPkr)} />}
-              <div className="mt-2 flex justify-between border-t border-primary-foreground/20 pt-2 text-base font-bold"><span>= {t.pbPerPersonShort}</span><span>{hasHotels ? pkr(b.perPersonPkr) : "—"}</span></div>
+              {/* dt/dd, so the list is a valid description list for screen readers (axe "definition-list"). */}
+              <div className="mt-2 flex justify-between border-t border-primary-foreground/20 pt-2 text-base font-bold"><dt>= {t.pbPerPersonShort}</dt><dd>{hasHotels ? pkr(b.perPersonPkr) : "—"}</dd></div>
             </dl>
             <p className="px-5 pb-4 pt-3 text-xs text-primary-foreground/60">{t.pbFormula}</p>
           </div>
@@ -350,7 +351,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
 }
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return <div className={`flex justify-between gap-3 ${strong ? "border-t border-primary-foreground/15 pt-1.5 font-semibold" : "text-primary-foreground/85"}`}><span>{label}</span><span>{value}</span></div>;
+  return <div className={`flex justify-between gap-3 ${strong ? "border-t border-primary-foreground/15 pt-1.5 font-semibold" : "text-primary-foreground/85"}`}><dt>{label}</dt><dd>{value}</dd></div>;
 }
 
 const ROOM_UR: Record<RoomType, string> = { sharing: "شیئرنگ", quint: "پانچ بیڈ", quad: "چار بیڈ", triple: "تین بیڈ", double: "دو بیڈ" };

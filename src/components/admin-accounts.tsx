@@ -144,7 +144,8 @@ const sumItems = (items: InvoiceItem[]) => items.reduce((s, i) => s + i.qty * i.
 /* Small UI helpers                                                    */
 /* ------------------------------------------------------------------ */
 export function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`kh-card p-5 @xl:p-6 ${className}`}>{children}</div>;
+  // Each box sizes its own contents (container queries).
+  return <div className={`@container kh-card p-5 @xl:p-6 ${className}`}>{children}</div>;
 }
 export function Lbl({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return <label className={`grid gap-1.5 text-sm font-semibold ${className}`}>{label}{children}</label>;
@@ -795,8 +796,8 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
             <p role="alert" className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{errors.invoice ? t.acPayCancelled : serverMsg}</p>
           )}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            {balanceLeft > 0 ? <Button variant="link" size="sm" className="h-auto px-0" onClick={() => { setAmount(String(balanceLeft)); setErrors((x) => ({ ...x, amount: undefined })); }}>{fill(t.acPayFull, { amount: money(balanceLeft) })}</Button> : <span />}
-            <span className="flex gap-2">
+            {balanceLeft > 0 ? <Button variant="link" size="sm" className="h-auto whitespace-normal px-0 text-start" onClick={() => { setAmount(String(balanceLeft)); setErrors((x) => ({ ...x, amount: undefined })); }}>{fill(t.acPayFull, { amount: money(balanceLeft) })}</Button> : <span />}
+            <span className="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" onClick={() => { setFormOpen(false); setErrors({}); setServerMsg(""); }}>{t.close}</Button>
               <Button variant="navy" disabled={busy || invoice.cancelled} aria-busy={busy || undefined} onClick={() => void add()}><Plus /> {busy ? t.acSaving : t.acPayAdd}</Button>
             </span>

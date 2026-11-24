@@ -6,6 +6,12 @@ import { FakeBackend, useFakeBackend } from "./fake-backend";
 // and the list sits beside the open record on a wide screen. Fake backend only (never the live database).
 
 const hash = (page: Page) => page.evaluate(() => decodeURIComponent(window.location.hash));
+/** One ticket with a customer part payment, so the ticket page has every box filled. */
+function seedTicket(be: FakeBackend) {
+  be.db.tickets!.push({ id: "t1", customer_name: "Ayesha Noor", customer_phone: "0300-1112223", tickets: 2, purchase_date: "2026-11-05", flight_from: "ISB", flight_to: "JED", travel_date: "2026-12-11", trip_type: "oneway", stops: [], return_date: null, return_stops: [], return_from: "", return_to: "", sell_price: 180000, buy_price: 165000, total_sell: 360000, total_buy: 330000, agency_id: "ag2", agency: "Fly Jinnah Desk", notes: "", invoice_id: null, created_at: "" } as never);
+  be.db.agency_bills!.push({ id: "bt-t1", agency_id: "ag2", source: "ticket", ticket_id: "t1", quote_id: null, invoice_id: null, bill_date: "2026-11-05", description: "2 ticket(s) · isb → jed", amount: 330000, created_at: "" } as never);
+  be.db.ticket_payments!.push({ id: "tp1", ticket_id: "t1", paid_on: "2026-11-06", amount: 150000, method: "cash", note: "", created_at: "" } as never);
+}
 
 test.describe("record addresses", () => {
   test("an invoice has its own address: direct link, refresh, Back and Forward", async ({ page }) => {
@@ -46,6 +52,19 @@ test.describe("record addresses", () => {
     await useFakeBackend(page, be);
     await page.goto("/admin#invoices/KH-2099-0001");
     await expect(page.getByText("Invoice KH-2099-0001 can't be found")).toBeVisible();
+  });
+
+  test("a ticket opens from its address; its agency bill shows airport codes in capitals", async ({ page }) => {
+    const be = new FakeBackend();
+    seedTicket(be);
+    await useFakeBackend(page, be);
+    await page.goto("/admin#tickets/t1");
+    await expect(page.getByRole("heading", { name: "Ayesha Noor", level: 1 })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Ayesha Noor", level: 1 })).toBeVisible();
+    await page.goto("/admin#agency/ag2");
+    await expect(page.getByText("2 ticket(s) · ISB → JED")).toBeVisible();
+    expect(be.db.agency_bills!.find((b) => b.id === "bt-t1")!.description).toBe("2 ticket(s) · isb → jed"); // stored text untouched
   });
 
   test("an agency and an enquiry open from their addresses and survive a refresh", async ({ page }) => {
@@ -156,18 +175,25 @@ test.describe("layout", () => {
     await expect(list.getByRole("button", { name: /Hamza Ali/ })).toHaveAttribute("aria-current", "true");
   });
 
-  for (const width of [320, 375, 390]) {
-    test(`no sideways page scrolling on a ${width} px phone (invoices, invoice, tickets, agencies)`, async ({ page }) => {
+  for (const width of [320, 375, 390, 768]) {
+    test(`no sideways page scrolling at ${width} px (invoices, invoice, tickets, ticket, agencies)`, async ({ page }) => {
       const be = new FakeBackend();
+      seedTicket(be);
       await useFakeBackend(page, be);
       await page.setViewportSize({ width, height: 800 });
-      for (const h of ["#invoices", "#invoices/KH-2026-0015", "#tickets", "#agency", "#agency/ag1", "#enquiries/e1"]) {
+      for (const h of ["#invoices", "#invoices/KH-2026-0015", "#tickets", "#tickets/t1", "#agency", "#agency/ag1", "#enquiries/e1"]) {
         await page.goto(`/admin${h}`);
         await expect(page.getByRole("main")).toBeVisible();
         await page.waitForTimeout(150);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(over, h).toBeLessThanOrEqual(1);
       }
+      // The invoice with its payment form open (at 320 px it used to scroll sideways before this project too).
+      await page.goto("/admin#invoices/KH-2026-0015");
+      await page.getByRole("main").getByRole("button", { name: "Record payment" }).first().click();
+      await expect(page.locator("#pay-amount")).toBeVisible();
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(over, "payment form").toBeLessThanOrEqual(1);
     });
   }
 
