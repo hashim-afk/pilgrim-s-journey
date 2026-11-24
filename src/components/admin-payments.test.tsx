@@ -225,6 +225,8 @@ describe("recording a payment on an invoice", () => {
         ctx={ctx}
       />,
     );
+    // The list opens on "To collect"; a cancelled invoice is under "All invoices".
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${adminDicts.en.acFilterAll}`) }));
     fireEvent.click(screen.getByText("Cancelled Person"));
     expect(screen.getAllByText(t.acSt_cancelled).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: new RegExp(t.acPayAdd) })).toBeNull();

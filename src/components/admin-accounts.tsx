@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, ArrowLeft, Ban, Banknote, BellRing, Building2, FileText, HandCoins, Mail, MessageCircle, Pencil, Plus, Printer, Receipt, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
+import { AlarmClock, ArrowLeft, ChevronDown, Ban, Banknote, BellRing, Building2, FileText, HandCoins, Mail, MessageCircle, Pencil, Plus, Printer, Receipt, RotateCcw, Trash2, TrendingUp, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { isRequestReused, isUnknownOutcome, newRequestId, recordInvoicePayment, 
 import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/admin-ui";
 import { ConfirmDialog, DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
 import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
+import { Collapsible, FieldWarning, Pager, RecordSplit, pageOf, usePhone } from "@/components/admin-layout";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
 
@@ -263,118 +264,177 @@ function RemindersCard({ data, ctx, reload, lang, onOpen }: { data: Accounts; ct
   );
 }
 
+function reminderText(invoice: Invoice, paid: number, ctx: AccountsCtx, l: "en" | "ur") {
+  return reminderMessage({ customer_name: invoice.customer_name, invoice_number: invoice.number, total: invoice.total, paid, due_date: invoice.due_date }, ctx.payment, voucherBusiness(), l);
+}
+function noteReminded(invoice: Invoice, reload: () => Promise<void>) {
+  void getSupabase().from("invoices").update({ last_reminded_at: new Date().toISOString() }).eq("id", invoice.id).then(() => reload());
+}
+/** The reminder as two actions (English, Urdu), for menus. Same message and same "last reminded" note as the button. */
+function remindLinks(invoice: Invoice, paid: number, ctx: AccountsCtx, reload: () => Promise<void>) {
+  const send = (l: "en" | "ur") => () => { window.open(whatsappReplyUrl(invoice.customer_phone, reminderText(invoice, paid, ctx, l)), "_blank", "noopener"); noteReminded(invoice, reload); };
+  return { en: send("en"), ur: send("ur") };
+}
+
 export function RemindButton({ invoice, paid, ctx, reload }: { invoice: Invoice; paid: number; ctx: AccountsCtx; reload: () => Promise<void> }) {
   const { t } = useAdminI18n();
   if (!invoice.customer_phone) return <span className="text-xs text-muted-foreground">{t.acRemNoPhone}</span>;
-  const text = (l: "en" | "ur") => reminderMessage({ customer_name: invoice.customer_name, invoice_number: invoice.number, total: invoice.total, paid, due_date: invoice.due_date }, ctx.payment, voucherBusiness(), l);
   return (
-    <WhatsAppMenu label={t.acRemSend} link={(l) => whatsappReplyUrl(invoice.customer_phone, text(l))}
-      onSent={() => { void getSupabase().from("invoices").update({ last_reminded_at: new Date().toISOString() }).eq("id", invoice.id).then(() => reload()); }} />
+    <WhatsAppMenu label={t.acRemSend} link={(l) => whatsappReplyUrl(invoice.customer_phone, reminderText(invoice, paid, ctx, l))}
+      onSent={() => noteReminded(invoice, reload)} />
   );
 }
 
 /* ------------------------------------------------------------------ */
 /* Invoices tab                                                        */
 /* ------------------------------------------------------------------ */
-export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, newSignal = 0 }: { data: Accounts | null; reload: () => Promise<void>; prefill: InvoicePrefill | null; clearPrefill: () => void; ctx: AccountsCtx; newSignal?: number }) {
-  const { t, lang } = useAdminI18n();
-  const [open, setOpen] = useState<string | "new" | null>(null);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<PayStatus | "all" | "owing" | "overdue" | "soon">("all");
+type InvoiceFilter = PayStatus | "all" | "owing" | "overdue" | "soon";
 
-  useEffect(() => { if (prefill) setOpen("new"); }, [prefill]);
-  useEffect(() => { if (newSignal) setOpen("new"); }, [newSignal]);
+/** Status words for an invoice, the same in the list, the invoice itself and the reminder: paid state + lateness. */
+export function InvoiceStatus({ status, due }: { status: PayStatus; due: DueState | null }) {
+  const { t } = useAdminI18n();
+  return (
+    <>
+      <StatusBadge status={status} />
+      {due === "overdue" && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold text-destructive-foreground"><AlarmClock className="h-3 w-3" aria-hidden="true" />{t.acFilterOverdue}</span>}
+      {due === "soon" && <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/60 px-2 py-0.5 text-[11px] font-bold text-primary"><AlarmClock className="h-3 w-3" aria-hidden="true" />{t.acFilterSoon}</span>}
+    </>
+  );
+}
+
+export function InvoicesTab({ data, reload, prefill, clearPrefill, ctx, record = null, onRecord, newSignal = 0 }: {
+  data: Accounts | null; reload: () => Promise<void>; prefill: InvoicePrefill | null; clearPrefill: () => void; ctx: AccountsCtx;
+  /** The open invoice from the address (#invoices/KH-2026-0018), "new", or null for the list. */
+  record?: string | null; onRecord?: (rec: string | null, opts?: { replace?: boolean }) => void; newSignal?: number;
+}) {
+  const { t, lang } = useAdminI18n();
+  // The open record is normally the address; without onRecord (older callers) it is kept here.
+  const [localOpen, setLocalOpen] = useState<string | null>(null);
+  const open = onRecord ? record : localOpen;
+  const setOpen = useCallback((rec: string | null, opts?: { replace?: boolean }) => { if (onRecord) onRecord(rec, opts); else setLocalOpen(rec); }, [onRecord]);
+  const [query, setQuery] = useState("");
+  // Opens on the work to do: invoices with money still to collect (UX audit). "All" is one tap away.
+  const [filter, setFilterState] = useState<InvoiceFilter>("owing");
+  const [page, setPage] = useState(0);
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const setFilter = (f: InvoiceFilter) => { setFilterState(f); setPage(0); };
+
+  useEffect(() => { if (prefill && open !== "new") setOpen("new"); }, [prefill]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (newSignal) setOpen("new"); }, [newSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
 
-  if (open) {
-    const inv = open === "new" ? null : data.invoices.find((i) => i.id === open) ?? null;
-    return (
+  const inv = open && open !== "new" ? data.invoices.find((i) => i.number === open || i.id === open) ?? null : null;
+  let recordView: ReactNode = null;
+  if (open === "new" || inv) {
+    recordView = (
       <InvoiceEditor
-        key={open}
+        key={open === "new" ? "new" : inv!.id}
         invoice={inv}
         prefill={open === "new" ? prefill : null}
         data={data}
         ctx={ctx}
         reload={reload}
-        onSaved={(id) => { clearPrefill(); setOpen(id); }}
+        onSaved={(number, isNew) => { clearPrefill(); if (isNew) setOpen(number, { replace: true }); }}
         onClose={() => { clearPrefill(); setOpen(null); }}
       />
+    );
+  } else if (open) {
+    recordView = (
+      <div className="space-y-3">
+        <Button variant="ghost" onClick={() => setOpen(null)}><ArrowLeft className="rtl:-scale-x-100" /> {t.acBack}</Button>
+        <EmptyState title={fill(t.acNotFound, { n: open })} />
+      </div>
     );
   }
 
   const q = query.trim().toLowerCase();
   const all = data.invoices.map((i) => { const paid = paidFor(i.id, data.payments); return { i, paid, status: statusOf(i, paid), due: dueStateOf(i, paid) }; });
-  const match = (r: (typeof all)[number], f: typeof filter) => f === "all" || (f === "owing" ? r.status === "unpaid" || r.status === "partly" : f === "overdue" || f === "soon" ? r.due === f : r.status === f);
+  const match = (r: (typeof all)[number], f: InvoiceFilter) => f === "all" || (f === "owing" ? r.status === "unpaid" || r.status === "partly" : f === "overdue" || f === "soon" ? r.due === f : r.status === f);
   const rows = all
     .filter(({ i }) => !q || [i.number, i.customer_name, i.customer_phone, i.group_name].some((v) => v.toLowerCase().includes(q)))
     .filter((r) => match(r, filter))
     .sort((x, y) => (y.i.issue_date + y.i.created_at).localeCompare(x.i.issue_date + x.i.created_at));
   const locale = lang === "ur" ? "ur-PK" : "en-GB";
-  const count = (f: typeof filter) => all.filter((r) => match(r, f)).length;
-  const chips: Array<Chip<typeof filter>> = [
-    { value: "all", label: t.acFilterAll, count: all.length },
+  const count = (f: InvoiceFilter) => all.filter((r) => match(r, f)).length;
+  const chips: Array<Chip<InvoiceFilter>> = [
     { value: "owing", label: t.acChipCollect, count: count("owing"), tone: "gold" },
     { value: "overdue", label: t.acFilterOverdue, count: count("overdue"), tone: "red" },
     { value: "soon", label: t.acFilterSoon, count: count("soon"), tone: "gold" },
     { value: "paid", label: t.acSt_paid, count: count("paid"), tone: "green" },
     { value: "cancelled", label: t.acSt_cancelled, count: count("cancelled") },
+    { value: "all", label: t.acFilterAll, count: all.length },
   ];
-  // Group by the month the invoice was issued, newest first.
+  const pg = pageOf(rows, page);
+  // Group the page by the month the invoice was issued, newest first. The two newest months start open; older months
+  // are folded (a tap opens them). While searching, everything found is shown.
   const months: Array<{ key: string; items: typeof rows }> = [];
-  for (const r of rows) {
+  for (const r of pg.items) {
     const key = r.i.issue_date.slice(0, 7);
     const last = months[months.length - 1];
     if (last && last.key === key) last.items.push(r); else months.push({ key, items: [r] });
   }
+  const compact = !!recordView;
+  const isFolded = (key: string, idx: number) => !q && (folded[key] ?? (pg.page > 0 ? false : idx >= 2));
 
-  return (
+  const list = (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="kh-h1">{t.acInvTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.acInvHelp}</p></div>
+        <div className="max-w-3xl"><h1 className="kh-h1">{t.acInvTitle}</h1>{!compact && <p className="mt-1 text-sm text-muted-foreground">{t.acInvHelp}</p>}</div>
         <Button variant="gold" onClick={() => setOpen("new")}><Plus /> {t.acNew}</Button>
       </div>
       <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
-      <input type="search" dir="auto" className="field h-11" placeholder={t.acSearch} aria-label={t.acSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
-      {!rows.length ? (all.length ? <NoMatch text={t.acNoMatch} onClear={() => { setQuery(""); setFilter("all"); }} /> : <EmptyState title={t.acEmpty} />) : months.map((m) => {
+      <input type="search" dir="auto" className="field h-11" placeholder={t.acSearch} aria-label={t.acSearch} value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }} />
+      {!rows.length ? (all.length ? <NoMatch text={t.acNoMatch} onClear={() => { setQuery(""); setFilter("all"); }} /> : <EmptyState title={t.acEmpty} />) : months.map((m, idx) => {
         const sales = m.items.filter((r) => !r.i.cancelled).reduce((sum, r) => sum + r.i.total, 0);
+        const shut = isFolded(m.key, idx);
+        const monthLabel = new Date(m.key + "-01T00:00:00").toLocaleDateString(locale, { month: "long", year: "numeric" });
         return (
           <section key={m.key} className="space-y-2">
-            <h2 className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-              <span className="font-display text-lg">{new Date(m.key + "-01T00:00:00").toLocaleDateString(locale, { month: "long", year: "numeric" })}</span>
-              <span className="text-sm text-muted-foreground">{fill(t.acMonthSummary, { n: m.items.length })} · <Money n={sales} className="font-semibold text-foreground" /></span>
+            <h2 className="px-1">
+              <button type="button" className="flex w-full cursor-pointer flex-wrap items-baseline justify-between gap-2 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary" aria-expanded={!shut} onClick={() => setFolded((f) => ({ ...f, [m.key]: !shut }))}>
+                <span className="flex items-center gap-1.5 font-display text-lg"><ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${shut ? "-rotate-90 rtl:rotate-90" : ""}`} aria-hidden="true" />{monthLabel}</span>
+                <span className="text-sm text-muted-foreground">{fill(t.acMonthSummary, { n: m.items.length })} · <Money n={sales} className="font-semibold text-foreground" /></span>
+              </button>
             </h2>
-            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-              {m.items.map(({ i, paid, status, due }) => (
-                <li key={i.id}>
-                  <button type="button" onClick={() => setOpen(i.id)} className="grid w-full cursor-pointer gap-2 px-4 py-3 text-start hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center sm:px-5">
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{i.customer_name}</span><StatusBadge status={status} />
-                        {due === "overdue" && <span className="inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold text-destructive-foreground"><AlarmClock className="h-3 w-3" />{t.acFilterOverdue}</span>}
-                        {due === "soon" && <span className="inline-flex items-center gap-1 rounded-full border border-accent/60 px-2 py-0.5 text-[11px] font-bold text-primary"><AlarmClock className="h-3 w-3" />{t.acFilterSoon}</span>}</span>
-                      <span className="block truncate text-xs text-muted-foreground"><bdi dir="ltr" className="font-mono">{i.number}</bdi> · {new Date(i.issue_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" })}{i.group_name && <> · {i.group_name}</>}{i.due_date && !i.cancelled && status !== "paid" && <> · {fill(t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" }) })}</>}</span>
-                    </span>
-                    <span className="text-sm sm:text-end">
-                      {i.cancelled ? <><span className="text-muted-foreground line-through"><Money n={i.total} /></span>{paid > 0 && <span className="block text-xs font-semibold text-[var(--kh-amber-ink)]">{fill(t.acCancelledPaidShort, { amount: money(paid) })}</span>}</>
-                        : status === "paid" ? <span className="text-success"><span className="font-semibold">{t.acPaidInFull}</span> · <Money n={i.total} /></span>
-                        : <><Money n={i.total - paid} className="font-bold text-destructive" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(i.total) })}</span>
-                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.round((paid / Math.max(1, i.total)) * 100))}%` }} /></span></>}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {!shut && (
+              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                {m.items.map(({ i, paid, status, due }) => {
+                  const selected = inv?.id === i.id;
+                  return (
+                    <li key={i.id}>
+                      <button type="button" onClick={() => setOpen(i.number || i.id)} aria-current={selected ? "true" : undefined}
+                        className={`grid w-full cursor-pointer gap-2 px-4 py-3 text-start hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary ${compact ? "" : "sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center sm:px-5"} ${selected ? "kh-row-selected" : ""}`}>
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold"><bdi dir="auto">{i.customer_name}</bdi></span><InvoiceStatus status={status} due={due} /></span>
+                          <span className="block truncate text-xs text-muted-foreground"><bdi dir="ltr" className="font-mono">{i.number}</bdi> · {new Date(i.issue_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" })}{i.group_name && <> · {i.group_name}</>}{i.due_date && !i.cancelled && status !== "paid" && <> · {fill(t.acRemDue, { date: new Date(i.due_date + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" }) })}</>}</span>
+                        </span>
+                        <span className={`text-sm ${compact ? "" : "sm:text-end"}`}>
+                          {i.cancelled ? <><span className="text-muted-foreground line-through"><Money n={i.total} /></span>{paid > 0 && <span className="block text-xs font-semibold text-[var(--kh-amber-ink)]">{fill(t.acCancelledPaidShort, { amount: money(paid) })}</span>}</>
+                            : status === "paid" ? <span className="text-success"><span className="font-semibold">{t.acPaidInFull}</span> · <Money n={i.total} /></span>
+                            : <><span className="block"><Money n={i.total - paid} className="font-bold text-destructive" /> <span className="text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(i.total) })}</span></span>
+                                <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.round((paid / Math.max(1, i.total)) * 100))}%` }} /></span></>}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
         );
       })}
+      <Pager page={pg.page} pages={pg.pages} total={rows.length} onPage={(p) => { setPage(p); window.scrollTo({ top: 0 }); }} />
     </div>
   );
+
+  return <RecordSplit list={list} record={recordView} label={t.acInvTitle} />;
 }
 
 type InvoiceFieldErrors = { name?: string | undefined; items?: string | undefined; email?: string | undefined };
 
 function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }: {
-  invoice: Invoice | null; prefill: InvoicePrefill | null; data: Accounts; ctx: AccountsCtx; reload: () => Promise<void>; onSaved: (id: string) => void; onClose: () => void;
+  invoice: Invoice | null; prefill: InvoicePrefill | null; data: Accounts; ctx: AccountsCtx; reload: () => Promise<void>; onSaved: (number: string, isNew: boolean) => void; onClose: () => void;
 }) {
   const { t, lang } = useAdminI18n();
   const [name, setName] = useState(invoice?.customer_name ?? prefill?.customer_name ?? "");
@@ -390,7 +450,11 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(!invoice);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const isPhone = usePhone();
+  // A ref, not only state: two quick clicks on Save must not create two invoices.
+  const savingRef = useRef(false);
 
   // Unsaved changes: what the form held when editing started, compared with what it holds now.
   const snapshot = JSON.stringify({ name, phone, email, group, issue, due, items, discount, notes });
@@ -428,27 +492,37 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       requestAnimationFrame(() => document.getElementById(first)?.focus());
       return null;
     }
+    if (savingRef.current) return null;
+    savingRef.current = true;
     setBusy(true);
     const row = { customer_name: name.trim(), customer_phone: phone.trim(), customer_email: email.trim(), group_name: group.trim(), issue_date: issue || today(), due_date: due || null, items: clean, discount: Math.max(0, num(discount)), notes: notes.trim(), ...(invoice ? {} : { enquiry_id: prefill?.enquiry_id ?? null }) };
     const sb = getSupabase();
     const res = invoice
-      ? await sb.from("invoices").update(row).eq("id", invoice.id).select("id").single()
-      : await sb.from("invoices").insert(row).select("id").single();
+      ? await sb.from("invoices").update(row).eq("id", invoice.id).select("id, number").single()
+      : await sb.from("invoices").insert(row).select("id, number").single();
+    savingRef.current = false;
     setBusy(false);
     if (res.error) { toast.error(fill(t.notSaved, { msg: res.error.message })); return null; }
     await reload();
-    toast.success(t.acSaved);
+    // A pay-by date before the invoice date is allowed (it may be intended), but said once more after saving.
+    if (row.due_date && row.due_date < row.issue_date) toast.warning(t.acSavedDueWarn, { duration: 8000 });
+    else toast.success(t.acSaved);
     setEditing(false);
-    const id = String((res.data as { id: string }).id);
-    onSaved(id);
+    const saved = res.data as { id: string; number?: string | null };
+    const id = String(saved.id);
+    onSaved(String(saved.number || id), !invoice);
     return id;
   }
 
-  async function setCancelled(cancelled: boolean) {
-    if (!invoice) return;
+  /** Cancel or restore: the same single update as before; now asked first (cancel) and confirmed with a message. */
+  async function setCancelled(cancelled: boolean): Promise<boolean> {
+    if (!invoice) return false;
     const { error } = await getSupabase().from("invoices").update({ cancelled }).eq("id", invoice.id);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return false; }
     await reload();
+    if (cancelled) toast.success(fill(t.acCancelledToast, { n: invoice.number }), { duration: 10000, action: { label: t.uiUndo, onClick: () => { void setCancelled(false); } } });
+    else toast.success(fill(t.acRestoredToast, { n: invoice.number }));
+    return true;
   }
   async function remove() {
     if (!invoice) return false;
@@ -468,26 +542,43 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
     ? `السلام علیکم ${invoice.customer_name}،\n\nکاروانِ حسنات ٹریول اینڈ ٹورز کی انوائس ${invoice.number}\nکل رقم: ${money(invoice.total)}\nادا شدہ: ${money(paid)}\nباقی: ${money(Math.max(0, invoice.total - paid))}\n\nجزاک اللہ خیر\n${business.phone}`
     : `Assalam-o-Alaikum ${invoice.customer_name},\n\nInvoice ${invoice.number} from Karwan-e-Hasnat Travel & Tours\nTotal: ${money(invoice.total)}\nPaid: ${money(paid)}\nBalance due: ${money(Math.max(0, invoice.total - paid))}\n\nJazakAllah khair\n${business.phone}`) : "";
 
+  const canPay = !!invoice && !invoice.cancelled && invoice.total - paid > 0;
+  const openPayForm = () => { setPayOpen(true); setTimeout(() => { document.getElementById("pay-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); document.getElementById("pay-amount")?.focus({ preventScroll: true }); }, 50); };
+  const reminder = invoice && dueStateOf(invoice, paid) && invoice.customer_phone ? remindLinks(invoice, paid, ctx, reload) : null;
+  const dueBeforeIssue = !!due && !!issue && due < issue;
+
   return (
     <div className="space-y-4 pb-24">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" onClick={() => leave(onClose)}><ArrowLeft className="rtl:-scale-x-100" /> {t.acBack}</Button>
         {invoice && (
           <div className="flex flex-wrap items-center gap-2">
-            {!invoice.cancelled && invoice.total - paid > 0 && <Button variant="navy" onClick={() => { setPayOpen(true); setTimeout(() => { document.getElementById("pay-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); document.getElementById("pay-amount")?.focus({ preventScroll: true }); }, 50); }}><Plus /> {t.acPayAdd}</Button>}
-            {dueStateOf(invoice, paid) && <RemindButton invoice={invoice} paid={paid} ctx={ctx} reload={reload} />}
+            {canPay && <Button variant="navy" onClick={openPayForm}><Plus /> {t.acPayAdd}</Button>}
+            {/* On a phone the reminder moves into More, so the header stays one row. */}
+            {dueStateOf(invoice, paid) && !isPhone && <RemindButton invoice={invoice} paid={paid} ctx={ctx} reload={reload} />}
             <MoreMenu actions={[
               { label: t.acEditDetails, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing(true), disabled: editing },
               { label: t.acPrint, icon: <Printer className="h-4 w-4" />, onSelect: () => printInvoice(invoice, payments, ctx.payment), disabled: dirty },
+              ...(isPhone && reminder ? [
+                { label: `${t.acRemindMenu} – ${t.uiMsgEnglish}`, icon: <BellRing className="h-4 w-4" />, onSelect: reminder.en },
+                { label: `${t.acRemindMenu} – ${t.uiMsgUrdu}`, icon: <BellRing className="h-4 w-4" />, onSelect: reminder.ur },
+              ] : []),
               ...(invoice.customer_phone ? [{ label: t.acWhatsApp, icon: <MessageCircle className="h-4 w-4" />, onSelect: () => { window.open(whatsappReplyUrl(invoice.customer_phone, waText), "_blank", "noopener"); } }] : []),
               invoice.cancelled
                 ? { label: t.acUncancel, icon: <RotateCcw className="h-4 w-4" />, onSelect: () => void setCancelled(false), separatorBefore: true }
-                : { label: t.acCancel, icon: <Ban className="h-4 w-4" />, onSelect: () => void setCancelled(true), separatorBefore: true },
+                : { label: t.acCancel, icon: <Ban className="h-4 w-4" />, onSelect: () => setConfirmingCancel(true), separatorBefore: true },
               { label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setConfirmingDelete(true), danger: true },
             ]} />
           </div>
         )}
       </div>
+
+      {/* Cancelling takes the invoice out of sales, so it asks first (UX audit P1). Restore is in More. */}
+      {invoice && (
+        <ConfirmDialog open={confirmingCancel} onOpenChange={setConfirmingCancel}
+          title={fill(t.acCancelTitle, { n: invoice.number })} body={t.acCancelBody}
+          keepLabel={t.acCancelKeep} confirmLabel={t.acCancelYes} onConfirm={() => setCancelled(true)} />
+      )}
 
       {/* D2: the one confirmation dialog. */}
       {invoice && (
@@ -500,10 +591,11 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
         <Panel>
           <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="font-mono text-sm text-muted-foreground">{invoice.number}</bdi><StatusBadge status={statusOf(invoice, paid)} /></div>
+              <div className="flex flex-wrap items-center gap-2"><bdi dir="ltr" className="font-mono text-sm text-muted-foreground">{invoice.number}</bdi><InvoiceStatus status={statusOf(invoice, paid)} due={dueStateOf(invoice, paid)} /></div>
               <h1 className="mt-1 font-display text-3xl">{invoice.customer_name}</h1>
               <p className="mt-1 text-sm text-muted-foreground">{[invoice.customer_phone && <bdi key="p" dir="ltr">{invoice.customer_phone}</bdi>, invoice.customer_email && <bdi key="e" dir="ltr">{invoice.customer_email}</bdi>, invoice.group_name].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}</p>
               <p className="mt-1 text-sm text-muted-foreground">{t.acIssue}: {new Date(invoice.issue_date + "T00:00:00").toLocaleDateString(locale, DATE)}{invoice.due_date && <> · {t.acDueShort}: {new Date(invoice.due_date + "T00:00:00").toLocaleDateString(locale, DATE)}</>}</p>
+              {invoice.due_date && invoice.due_date < invoice.issue_date && <p className="kh-warn mt-2 text-sm" role="note">{t.acDueBeforeIssue}</p>}
               {invoice.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
               {/* Display only: money already received on a cancelled invoice stays visible (no refund rule is applied). */}
               {invoice.cancelled && paid > 0 && <p className="kh-warn mt-2 text-sm" role="note">{fill(t.acCancelledPaid, { amount: money(paid), receipts: payments.length === 1 ? t.acReceiptsOne : fill(t.acReceiptsMany, { n: payments.length }) })}</p>}
@@ -529,7 +621,7 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="kh-h1">{invoice ? <bdi dir="ltr">{invoice.number}</bdi> : t.acNew}</h1>
-          {invoice ? <StatusBadge status={statusOf(invoice, paid)} /> : <span className="text-sm text-muted-foreground">{t.acNewNumber}</span>}
+          {invoice ? <span className="flex flex-wrap gap-2"><InvoiceStatus status={statusOf(invoice, paid)} due={dueStateOf(invoice, paid)} /></span> : <span className="text-sm text-muted-foreground">{t.acNewNumber}</span>}
         </div>
         {invoice?.cancelled && <p className="mt-3 rounded-md bg-muted p-3 text-sm">{t.acCancelledNote}</p>}
         {invoice?.last_reminded_at && <p className="mt-2 text-xs text-muted-foreground">{fill(t.acRemLast, { when: new Date(invoice.last_reminded_at).toLocaleString(locale, DATE_TIME) })}</p>}
@@ -539,7 +631,8 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
           <Lbl label={t.acCustEmail}><input id="inv-email" type="email" dir="ltr" className="field text-start" value={email} onChange={(e) => { setEmail(e.target.value); if (fieldErrs.email) setFieldErrs((x) => ({ ...x, email: undefined })); }} {...errProps("email", "inv-email")} />{errLine("email", "inv-email")}</Lbl>
           <Lbl label={t.acGroup}><input dir="auto" list="invoice-groups" className="field" placeholder={t.acGroupPh} value={group} onChange={(e) => setGroup(e.target.value)} /><datalist id="invoice-groups">{groupOptions.map((g) => <option key={g} value={g} />)}</datalist></Lbl>
           <Lbl label={t.acIssue}><input type="date" dir="ltr" className="field text-start" value={issue} onChange={(e) => setIssue(e.target.value)} /></Lbl>
-          <Lbl label={t.acDue}><input type="date" dir="ltr" className="field text-start" value={due} onChange={(e) => setDue(e.target.value)} /></Lbl>
+          <Lbl label={t.acDue}><input type="date" dir="ltr" className="field text-start" value={due} onChange={(e) => setDue(e.target.value)} aria-describedby={dueBeforeIssue ? "inv-due-warn" : undefined} />
+            {dueBeforeIssue && <FieldWarning id="inv-due-warn">{t.acDueBeforeIssue}</FieldWarning>}</Lbl>
         </div>
 
         <h3 className="mt-6 font-display text-lg">{t.acItems}</h3>
@@ -574,9 +667,9 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
       {invoice ? (
         <>
           <PaymentsPanel invoice={invoice} payments={payments} attachments={data.attachments} reload={reload} locale={locale} formOpen={payOpen} setFormOpen={setPayOpen} />
-          <Panel>
-            <h2 className="kh-h2 text-[22px]">{t.acAgOnInvoice}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{t.agOnInvoiceHelp}</p>
+          {/* Secondary sections stay folded until asked for; the heading row already shows the count and the total. */}
+          <Collapsible title={t.acAgOnInvoice} storageKey="invoice-costs" summary={fill(t.acCostsSummaryN, { n: costs.length, amount: money(invoice.total - agencyTotal) })}>
+            <p className="text-sm text-muted-foreground">{t.agOnInvoiceHelp}</p>
             {!costs.length ? <p className="mt-2 text-sm text-muted-foreground">{t.agOnInvoiceNone}</p> : (
               <ul className="mt-2 divide-y divide-border text-sm">
                 {costs.map((c) => (
@@ -588,12 +681,15 @@ function InvoiceEditor({ invoice, prefill, data, ctx, reload, onSaved, onClose }
               </ul>
             )}
             <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-border pt-3 text-sm font-semibold"><span>{t.acAgLeft}</span><Money n={invoice.total - agencyTotal} /></div>
-          </Panel>
-          <Panel>
-            <h2 className="kh-h2 text-[22px]">{t.acDocs}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{t.acDocsHelp}</p>
+          </Collapsible>
+          <Collapsible title={t.acDocs} storageKey="invoice-docs" summary={fill(t.acDocsSummaryN, { n: attachmentsFor(data.attachments, { invoice_id: invoice.id }).length })}>
+            <p className="text-sm text-muted-foreground">{t.acDocsHelp}</p>
             <Attachments owner={{ invoice_id: invoice.id }} all={data.attachments} reload={reload} />
-          </Panel>
+          </Collapsible>
+          {/* Phone: the main action stays in reach above the bottom bar. */}
+          {canPay && isPhone && !editing && !payOpen && (
+            <div className="kh-phone-action"><Button variant="navy" className="w-full" onClick={openPayForm}><Plus /> {t.acPayAdd}</Button></div>
+          )}
         </>
       ) : <p className="text-sm text-muted-foreground">{t.acSaveFirst}</p>}
 
@@ -671,23 +767,18 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
     if (error) { toast.error(error.message); return; }
     await removeStoredFiles(attachmentsFor(attachments, { invoice_payment_id: id }));
     await reload();
+    toast.success(t.tiPayDeleted);
   }
   const amountError = errors.amount === "bad" ? t.acPayBadAmount
     : errors.amount === "too_much" ? (serverMsg || fill(t.acPayTooMuch, { amount: money(balanceLeft) })) : "";
 
+  const received = payments.reduce((x, p) => x + p.amount, 0);
   return (
-    <Panel>
-      <h2 className="kh-h2 text-[22px]">{t.acPayments}</h2>
-      {!!payments.length && <p className="mt-1 text-sm text-muted-foreground">{t.acReceiptHelp}</p>}
-      {!payments.length ? <p className="mt-2 text-sm text-muted-foreground">{t.acPayNone}</p> : (
-        <ul className="mt-2 divide-y divide-border text-sm">
-          {[...payments].sort((a, b) => (a.paid_on + a.created_at).localeCompare(b.paid_on + b.created_at)).map((p) => (
-            <PaymentItem key={p.id} invoice={invoice} payment={p} payments={payments} attachments={attachments} reload={reload} onDelete={() => void remove(p.id)} />
-          ))}
-        </ul>
-      )}
-      {formOpen ? (
-        <div id="pay-form" className="mt-4 rounded-md border border-dashed border-border p-3">
+    <>
+    {formOpen && (
+      <Panel>
+        <h2 className="kh-h2 text-[22px]">{t.acPayAdd}</h2>
+        <div id="pay-form" className="mt-3 rounded-md border border-dashed border-border p-3">
           <div className="grid gap-3 sm:grid-cols-2 sm:items-start xl:grid-cols-[minmax(10.5rem,1fr)_minmax(10.5rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.6fr)]">
             <Lbl label={t.acPayDate}><input id="pay-date" type="date" dir="ltr" required className="field text-start" value={date} onChange={(e) => setDate(e.target.value)}
               aria-invalid={errors.date ? true : undefined} aria-describedby={errors.date ? "pay-date-err" : undefined} />
@@ -711,10 +802,21 @@ function PaymentsPanel({ invoice, payments, attachments, reload, locale, formOpe
             </span>
           </div>
         </div>
-      ) : !invoice.cancelled && balanceLeft > 0 && (
-        <Button variant="outline" className="mt-4" onClick={() => { setFormOpen(true); setTimeout(() => document.getElementById("pay-amount")?.focus(), 50); }}><Plus /> {t.acPayAdd}</Button>
+      </Panel>
+    )}
+    {/* Payment history: folded until asked for (the heading shows how many and how much). Record payment is the one
+        button at the top of the invoice. */}
+    <Collapsible title={t.acPayments} storageKey="invoice-payments" summary={payments.length ? fill(t.acPaySummaryN, { n: payments.length, amount: money(received) }) : t.acPayNone}>
+      {!!payments.length && <p className="text-sm text-muted-foreground">{t.acReceiptHelp}</p>}
+      {!payments.length ? <p className="text-sm text-muted-foreground">{t.acPayNone}</p> : (
+        <ul className="mt-2 divide-y divide-border text-sm">
+          {[...payments].sort((a, b) => (a.paid_on + a.created_at).localeCompare(b.paid_on + b.created_at)).map((p) => (
+            <PaymentItem key={p.id} invoice={invoice} payment={p} payments={payments} attachments={attachments} reload={reload} onDelete={() => void remove(p.id)} />
+          ))}
+        </ul>
       )}
-    </Panel>
+    </Collapsible>
+    </>
   );
 }
 

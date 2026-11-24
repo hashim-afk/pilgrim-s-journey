@@ -354,3 +354,49 @@
 /* ---------- 20. A form check's message under its field (D3) ---------- */
 .kh-field-err { display: block; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: var(--kh-red); }
 [data-admin-ui] [aria-invalid="true"]:is(input, select, textarea) { border-color: var(--kh-red); }
+
+/* ---------- 21. List and record side by side (UX audit, Nov 2026) ----------
+   On a wide screen the open record sits beside its list, so staff move between records without going back.
+   The page gets wider only while a record is open beside its list. */
+.kh-wrap:has(.kh-split) { max-width: 1600px; }
+.kh-split { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.kh-split-list { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 6px 16px 2px; }
+.kh-split-list .kh-h1 { font-size: 30px; }
+.kh-split-list .kh-head { align-items: flex-start; }
+.kh-split-record { min-width: 0; }
+.kh-row-selected { background: var(--kh-paper-2) !important; box-shadow: inset 4px 0 0 var(--kh-gold); }
+[dir="rtl"] .kh-row-selected { box-shadow: inset -4px 0 0 var(--kh-gold); }
+
+/* Sections folded until asked for: the heading row shows what is inside. */
+.kh-fold { padding: 0; }
+.kh-fold-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 14px 20px; }
+.kh-fold-title { margin: 0; flex: 1 1 220px; min-width: 0; font-family: var(--kh-display); font-weight: 400; font-size: 22px; line-height: 1.3; }
+[dir="rtl"] .kh-fold-title { font-family: var(--kh-urdu); }
+.kh-fold-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--kh-tap); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.kh-fold-sum { font-size: 14.5px; font-weight: 600; color: var(--kh-muted); }
+.kh-fold-body { padding: 0 20px 20px; }
+.kh-fold--flush .kh-fold-body { padding: 0 0 8px; }
+.kh-fold--flush[data-open] .kh-fold-head { border-bottom: 1px solid var(--kh-line-2); }
+
+.kh-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px; }
+.kh-field-warn { display: block; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: var(--kh-amber-ink, #7A4E0C); }
+
+/* Phone: the record's main action stays in reach just above the bottom bar. */
+.kh-phone-action { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 10; padding: 10px; border: 1px solid var(--kh-line); border-radius: var(--kh-r-lg); background: rgba(255,255,255,.96); box-shadow: 0 6px 24px rgba(11, 27, 51, .12); }
+
+/* Disabled buttons read as "not available yet" rather than faded text (UX audit: Save note was hard to read). */
+[data-admin-ui] button:is(:disabled, [aria-disabled="true"]):not(.kh-chipon, .kh-chipoff, .kh-nav-link) {
+  opacity: 1; background: var(--kh-paper-2); color: var(--kh-muted); border-color: var(--kh-line); box-shadow: none; cursor: not-allowed;
+}
+[data-admin-ui] button:is(:disabled, [aria-disabled="true"]):is([data-variant="ghost"], [data-variant="link"]) { background: transparent; }
+
+/* Phones: filter chips scroll sideways with a fade that says there is more; comfortable touch targets. */
+@media (max-width: 720px) {
+  [data-admin-ui] [role="group"].overflow-x-auto { mask-image: linear-gradient(to right, #000 85%, transparent); -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); }
+  [dir="rtl"][data-admin-ui] [role="group"].overflow-x-auto { mask-image: linear-gradient(to left, #000 85%, transparent); -webkit-mask-image: linear-gradient(to left, #000 85%, transparent); }
+  [data-admin-ui] :is(button, a)[data-size="sm"] { min-height: 40px; }
+  [data-admin-ui] :is(button)[data-size="icon"] { min-width: 44px; min-height: 44px; }
+  .kh-fold-head { padding: 12px 16px; }
+  .kh-fold-body { padding: 0 16px 16px; }
+  .kh-fold-title { font-size: 20px; }
+}

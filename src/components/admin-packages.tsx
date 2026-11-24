@@ -99,7 +99,7 @@ const roomLabel = (t: AdminDict, r: RoomType) => ({ sharing: t.rt_sharing, quint
 export type QuotePrefill = { customer_name: string; customer_phone: string; travellers: number; title: string; key: number };
 type BuilderView = "quotes" | "edit" | "hotels";
 
-export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency, prefill }: { data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void>; onInvoice: (q: QuoteToInvoice) => void; onOpenAgency?: () => void; prefill?: QuotePrefill | null }) {
+export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency, onOpenInvoice, prefill }: { data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void>; onInvoice: (q: QuoteToInvoice) => void; onOpenAgency?: () => void; onOpenInvoice?: (number: string) => void; prefill?: QuotePrefill | null }) {
   const { t, lang } = useAdminI18n();
   const [inp, setInp] = useState<PackageInputs>(emptyPackage);
   const [quoteId, setQuoteId] = useState<string | null>(null);
@@ -264,7 +264,7 @@ export function PackageBuilder({ data, accounts, reload, onInvoice, onOpenAgency
         ))}
       </div>
 
-      {approvingQuote && accounts && <ApprovePanel key={approvingQuote.id} quote={approvingQuote} data={data} accounts={accounts} reload={reload} onClose={() => setApproving(null)} />}
+      {approvingQuote && accounts && <ApprovePanel key={approvingQuote.id} quote={approvingQuote} data={data} accounts={accounts} reload={reload} onClose={() => setApproving(null)} onOpenInvoice={onOpenInvoice} />}
 
       {view === "hotels" && <HotelRates hotels={data.hotels} reload={reload} />}
       {view === "quotes" && <SavedQuotes quotes={data.quotes} accounts={accounts} activeId={quoteId} onLoad={(q, asCopy) => leave(() => load(q, asCopy))} reload={reload} onApprove={startApprove} />}
@@ -530,7 +530,7 @@ function HotelRates({ hotels, reload, onClose }: { hotels: HotelRate[]; reload: 
 /* ------------------------------------------------------------------ */
 type TicketMode = "none" | "agency" | "ticket";
 
-function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: PackageQuote; data: PackagesData; accounts: Accounts; reload: () => Promise<void>; onClose: () => void }) {
+function ApprovePanel({ quote, data, accounts, reload, onClose, onOpenInvoice }: { quote: PackageQuote; data: PackagesData; accounts: Accounts; reload: () => Promise<void>; onClose: () => void; onOpenInvoice?: ((number: string) => void) | undefined }) {
   const { t } = useAdminI18n();
   const inp = quote.inputs;
   const n = Math.max(1, quote.travellers);
@@ -545,6 +545,7 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
   const [group, setGroup] = useState("");
   const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
+  const approving = useRef(false);
 
   const b = calculatePackage({ ...inp, riyal_rate: riyal }, n);
   const hotelOwed = Math.round(b.subtotalSar * riyal * n);
@@ -559,9 +560,11 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
     if (!agencyId && (hotelOwed > 0 || ticketOwed > 0)) return fe.show("agency", t.paNeedAgency);
     if (makeInvoice && !quote.customer_name.trim()) return fe.show("customer", t.paNeedCustomer);
     if (mode === "ticket" && !sale) { toast.error(t.paTicketPickNone); return; }
+    if (approving.current) return; // a double click can't approve twice
+    approving.current = true;
     setBusy(true);
     const stay = (label: string, h: HotelStay) => (h.nights ? `${label}: ${h.hotel_name || "hotel"} ${h.nights}N` : "");
-    const desc = [quote.quote_number, quote.customer_name, stay("Makkah", inp.makkah), stay("Madinah", inp.madinah), "visa", `${n} person(s)`].filter(Boolean).join(" · ");
+    const desc = [quote.quote_number, quote.customer_name, stay("Makkah", inp.makkah), stay("Madinah", inp.madinah), "visa", `${n} ${n === 1 ? "person" : "people"}`].filter(Boolean).join(" · ");
     const invoice = makeInvoice ? {
       customer_name: quote.customer_name.trim(), customer_phone: quote.customer_phone.trim(), group_name: group.trim(), due_date: due,
       items: [{ description: title, qty: n, unit_price: quote.per_person_pkr }], notes: `${t.paInvoiceNote} ${quote.quote_number}`,
@@ -570,10 +573,12 @@ function ApprovePanel({ quote, data, accounts, reload, onClose }: { quote: Packa
       p_quote_id: quote.id, p_agency_id: agencyId || null, p_riyal: riyal, p_hotel_amount: hotelOwed, p_hotel_desc: desc,
       p_ticket_mode: mode, p_ticket_amount: ticketOwed, p_ticket_id: mode === "ticket" ? ticketId || null : null, p_invoice: invoice,
     });
+    approving.current = false;
     setBusy(false);
     if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return; }
     const invNo = (res as { invoice_number?: string } | null)?.invoice_number;
-    toast.success(invNo ? fill(t.paDoneInvoice, { n: invNo }) : t.paDone);
+    // The message now also opens the new invoice (UX audit: the invoice was named but had no link).
+    toast.success(invNo ? fill(t.paDoneInvoice, { n: invNo }) : t.paDone, invNo && onOpenInvoice ? { duration: 10000, action: { label: t.pbOpenInvoice, onClick: () => onOpenInvoice(invNo) } } : undefined);
     await reload();
     onClose();
   }

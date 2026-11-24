@@ -12,6 +12,7 @@ import {
 import { HOTEL_DRAFT_KEY, initialHotelDraft, isHotelDraftDirty, newPhotoCount, type DraftPhoto, type HotelDraft } from "@/lib/hotel-draft";
 import { DraftStore } from "@/components/admin-drafts";
 import { ConfirmDialog } from "@/components/admin-kit";
+import { MoreMenu } from "@/components/admin-ui";
 import { evaluateRemoval, splitOwned, stillUnused, type RemovalOutcome } from "@/lib/hotel-files";
 import { writeOutcomeUnknown, type WriteReply } from "@/lib/write-outcome";
 import { duplicateKind, planRetry, sameVersion, type FenceResult } from "@/lib/hotel-cleanup";
@@ -400,7 +401,8 @@ function RowActions({ hotel, onEdit, onAsk }: { hotel: SiteHotel; confirming?: b
   return (
     <div className="flex flex-wrap justify-end gap-1">
       <Button variant="outline" size="sm" onClick={onEdit} aria-label={`${t.htEdit}: ${hotel.name}`}><Pencil /> {t.htEdit}</Button>
-      <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onAsk} aria-label={`${t.htDelete}: ${hotel.name}`}><Trash2 /> {t.htDelete}</Button>
+      {/* Delete sits in its own menu, away from Edit (UX audit); it still asks first. */}
+      <MoreMenu size="icon" label={`${t.uiMore}: ${hotel.name}`} actions={[{ label: t.htDelete, icon: <Trash2 className="h-4 w-4" />, onSelect: onAsk, danger: true }]} />
     </div>
   );
 }

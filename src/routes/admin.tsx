@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowDown, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
+  ArrowDown, ArrowLeft, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
   Globe, Info, Landmark, LayoutDashboard, Lock, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
@@ -20,7 +20,7 @@ import { buildReply, formatMonth, REPLY_KINDS, whatsappReplyUrl, type ReplyKind,
 import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
 import { DemoBanner } from "@/components/admin-demo";
-import { FilterChips, LoadError, Loading, SectionBoundary, StaleBanner, ago, sectionLoadFailed, type Chip } from "@/components/admin-ui";
+import { FilterChips, LoadError, Loading, MoreMenu, SectionBoundary, StaleBanner, ago, sectionLoadFailed, type Chip } from "@/components/admin-ui";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
 import { DraftStore } from "@/components/admin-drafts";
 import { ConfirmDialog, DeleteButton, EmptyState, NoMatch, PageHead, Pill } from "@/components/admin-kit";
@@ -29,6 +29,8 @@ import { HOTEL_DRAFT_KEY } from "@/lib/hotel-draft";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
 import { DATE_TIME } from "@/lib/admin-format";
+import { adminHash, parseAdminHash, type AdminRoute, type AdminTab } from "@/lib/admin-route";
+import { RecordSplit, useSplitView } from "@/components/admin-layout";
 // The redesign's stylesheet: linked from this route only, so the public website never loads it.
 import khCss from "@/styles/admin-kh.css?url";
 
@@ -53,7 +55,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type TabId = "overview" | "enquiries" | "invoices" | "agency" | "reports" | "builder" | "tickets" | "hotels" | ContentKey;
+type TabId = AdminTab;
 
 /* ------------------------------------------------------------------ */
 /* Shell: language → login → admin check → dashboard                   */
@@ -243,11 +245,9 @@ function LoginForm({ langSwitch }: { langSwitch: ReactNode }) {
 type Enquiry = { id: string; created_at: string; name: string; phone: string; package: string | null; travellers: number | null; preferred_month: string | null; message: string | null; language: string | null; status: string; admin_note: string | null };
 const ENQUIRY_STATUSES = ["new", "contacted", "booked", "closed"] as const;
 
-const TAB_IDS: TabId[] = ["overview", "enquiries", "invoices", "agency", "reports", "builder", "tickets", "packages", "departures", "estimator", "payment", "gallery", "hotels"];
-function readHash(): TabId {
-  if (typeof window === "undefined") return "overview";
-  const h = window.location.hash.replace("#", "") as TabId;
-  return TAB_IDS.includes(h) ? h : "overview";
+function readRoute(): AdminRoute {
+  if (typeof window === "undefined") return { tab: "overview", record: null };
+  return parseAdminHash(window.location.hash);
 }
 
 type NavItem = { id: TabId; label: string; icon: LucideIcon; badge?: number; badgeTone?: "gold" | "red" };
@@ -255,8 +255,9 @@ type NavItem = { id: TabId; label: string; icon: LucideIcon; badge?: number; bad
 function Dashboard({ email }: { email: string }) {
   const { t, lang, setLang } = useAdminI18n();
   const [tab, setTabState] = useState<TabId>("overview");
+  // The open record (invoice number, ticket or agency id…), also kept in the address: #invoices/KH-2026-0018.
+  const [record, setRecordState] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [newInvoiceSignal, setNewInvoiceSignal] = useState(0);
   const [addAgencySignal, setAddAgencySignal] = useState(0);
   const site = useSiteContent();
   const { content, savedAt } = site;
@@ -293,37 +294,51 @@ function Dashboard({ email }: { email: string }) {
   const reloadAll = useCallback(async () => { await Promise.all([reloadAccounts(), reloadPkg()]); }, [reloadAccounts, reloadPkg]);
   const reloadAccountsOnly = useCallback(async () => { await reloadAccounts(); }, [reloadAccounts]);
 
-  // The open section lives in the address (#invoices) so refresh and the back button keep your place.
+  // The open section and record live in the address (#invoices/KH-2026-0018) so Refresh, Back, Forward and a link sent
+  // to a colleague all keep your place.
   const shownTab = useRef<TabId>("overview");
-  useEffect(() => { shownTab.current = tab; }, [tab]);
+  const shownHash = useRef<string>("#overview");
+  useEffect(() => { shownTab.current = tab; shownHash.current = adminHash(tab, record); }, [tab, record]);
+  const applyRoute = useCallback((r: AdminRoute, scroll: boolean) => {
+    setTabState(r.tab); setRecordState(r.record);
+    if (scroll) window.scrollTo({ top: 0 });
+  }, []);
   useEffect(() => {
-    setTabState(readHash());
+    applyRoute(readRoute(), false);
     // The browser's Back/Forward changes the address first; with an unsaved form open, the address is put back and
     // the question asked. "Leave without saving" then goes where the browser was going.
     const onHash = () => {
-      const next = readHash();
-      if (next === shownTab.current) return;
+      const next = readRoute();
+      const nextHash = adminHash(next.tab, next.record);
+      if (nextHash === shownHash.current) return;
       if (dirtyForms.size) {
-        history.replaceState(history.state, "", `#${shownTab.current}`);
-        setPendingLeave({ go: () => { history.replaceState(history.state, "", `#${next}`); setTabState(next); } });
+        history.replaceState(history.state, "", shownHash.current);
+        setPendingLeave({ go: () => { history.replaceState(history.state, "", nextHash); applyRoute(next, true); } });
         return;
       }
-      setTabState(next);
+      applyRoute(next, true);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [dirtyForms]);
-  const setTabNow = useCallback((next: TabId) => {
+  }, [dirtyForms, applyRoute]);
+  const go = useCallback((next: TabId, rec: string | null = null, opts: { replace?: boolean } = {}) => {
     setMenuOpen(false);
-    if (window.location.hash !== `#${next}`) window.location.hash = next;
-    else setTabState(next);
-    window.scrollTo({ top: 0 });
-  }, []);
+    const h = adminHash(next, rec);
+    if (window.location.hash === h) { applyRoute({ tab: next, record: rec }, true); return; }
+    if (opts.replace) { history.replaceState(history.state, "", h); applyRoute({ tab: next, record: rec }, true); return; }
+    window.location.hash = h; // the hashchange listener updates the screen and scrolls up
+  }, [applyRoute]);
+  const setTabNow = useCallback((next: TabId) => { go(next, null); }, [go]);
   // Every way of changing section (menu, Website tabs, bottom bar, Today's links) asks first if a form is unsaved.
   const setTab = useCallback((next: TabId) => {
-    if (next === shownTab.current) { setMenuOpen(false); return; }
+    if (next === shownTab.current && !record) { setMenuOpen(false); return; }
     leaveGuard.attempt(() => { dirtyForms.clear(); setTabNow(next); });
-  }, [leaveGuard, dirtyForms, setTabNow]);
+  }, [leaveGuard, dirtyForms, setTabNow, record]);
+  /** Open (or close, with null) a record in the current section. Unsaved forms are guarded by the hashchange listener. */
+  const goRecord = useCallback((next: TabId, rec: string) => {
+    leaveGuard.attempt(() => { dirtyForms.clear(); go(next, rec); });
+  }, [leaveGuard, dirtyForms, go]);
+  const openRecord = useCallback((rec: string | null, opts: { replace?: boolean } = {}) => { go(shownTab.current, rec, opts); }, [go]);
 
   const loadEnquiries = useCallback(async () => {
     const { data, error } = await getSupabase().from("enquiries").select("*").order("created_at", { ascending: false }).limit(500);
@@ -406,15 +421,16 @@ function Dashboard({ email }: { email: string }) {
     };
     switch (tab) {
       case "overview": body = <Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccountsOnly} ctx={ctx} go={setTab}
-        quick={(a) => { if (a === "invoice") { setNewInvoiceSignal((n) => n + 1); setTab("invoices"); } else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} />; break;
+        quick={(a) => { if (a === "invoice") goRecord("invoices", "new"); else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} openInvoice={(n) => goRecord("invoices", n)} />; break;
       case "enquiries": body = <Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
         onQuote={(e) => { setQuotePrefill({ customer_name: e.name, customer_phone: e.phone, travellers: e.travellers && e.travellers > 0 ? e.travellers : 1, title: [e.package && e.package !== "Not sure yet" ? e.package : "", formatMonth(e.preferred_month, "en")].filter(Boolean).join(" – "), key: Date.now() }); setTab("builder"); }}
-        onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${formatMonth(e.preferred_month, "en")})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); setTab("invoices"); }} />; break;
-      case "invoices": body = <InvoicesTab data={accounts} reload={reloadAll} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} newSignal={newInvoiceSignal} />; break;
-      case "agency": body = <AgencyTab data={accounts} reload={reloadAll} addSignal={addAgencySignal} />; break;
+        onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${formatMonth(e.preferred_month, "en")})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); goRecord("invoices", "new"); }}
+        record={record} onRecord={openRecord} />; break;
+      case "invoices": body = <InvoicesTab data={accounts} reload={reloadAll} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} record={record} onRecord={openRecord} />; break;
+      case "agency": body = <AgencyTab data={accounts} reload={reloadAll} addSignal={addAgencySignal} record={record} onRecord={openRecord} />; break;
       case "reports": body = <ProfitReport data={accounts} />; break;
-      case "builder": body = <PackageBuilder data={pkgData} accounts={accounts} prefill={quotePrefill} reload={reloadAll} onOpenAgency={() => setTab("agency")} onInvoice={(q) => { setPrefill({ enquiry_id: null, customer_name: q.customer_name, customer_phone: q.customer_phone, description: q.description, qty: q.qty, unit_price: q.unit_price }); setTab("invoices"); }} />; break;
-      case "tickets": body = <TicketsTab data={pkgData} accounts={accounts} reload={reloadAll} />; break;
+      case "builder": body = <PackageBuilder data={pkgData} accounts={accounts} prefill={quotePrefill} reload={reloadAll} onOpenAgency={() => setTab("agency")} onInvoice={(q) => { setPrefill({ enquiry_id: null, customer_name: q.customer_name, customer_phone: q.customer_phone, description: q.description, qty: q.qty, unit_price: q.unit_price }); goRecord("invoices", "new"); }} onOpenInvoice={(n) => goRecord("invoices", n)} />; break;
+      case "tickets": body = <TicketsTab data={pkgData} accounts={accounts} reload={reloadAll} record={record} onRecord={openRecord} onOpenInvoice={(n) => goRecord("invoices", n)} />; break;
       case "packages": body = <PackagesEditor value={content.packages} note={stamp("packages")} onSave={(v) => save("packages", v)} />; break;
       case "departures": body = <DeparturesEditor value={content.departures} note={stamp("departures")} onSave={(v) => save("departures", v)} />; break;
       case "estimator": body = <EstimatorEditor value={content.estimator} note={stamp("estimator")} onSave={(v) => save("estimator", v)} />; break;
@@ -562,7 +578,7 @@ function Dashboard({ email }: { email: string }) {
 /* ------------------------------------------------------------------ */
 /* 1. Overview                                                         */
 /* ------------------------------------------------------------------ */
-function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; reloadAccounts: () => Promise<void>; ctx: AccountsCtx; go: (t: TabId) => void; quick: (a: "invoice" | "agency") => void }) {
+function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick, openInvoice }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; reloadAccounts: () => Promise<void>; ctx: AccountsCtx; go: (t: TabId) => void; quick: (a: "invoice" | "agency") => void; openInvoice: (number: string) => void }) {
   const { t, lang } = useAdminI18n();
   const l = (v: Localized) => (lang === "ur" ? v.ur || v.en : v.en);
   const count = (s: string) => enquiries?.filter((e) => e.status === s).length ?? 0;
@@ -600,20 +616,21 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
         <Button variant="gold" onClick={() => quick("invoice")}><FileText /> {t.qaInvoice}</Button>
       </>} />
 
-      <DemoBanner data={accounts} reload={reloadAccounts} />
-      <OverviewDashboard data={accounts} ctx={ctx} reload={reloadAccounts} strip={strip} go={go} />
+      {/* The day's work first (enquiries, money to collect and to pay), then website to-dos; charts stay folded. */}
+      <OverviewDashboard data={accounts} ctx={ctx} reload={reloadAccounts} strip={strip} go={go} openInvoice={openInvoice}
+        beforeCharts={todos.length > 0 && (
+          <section aria-labelledby="ov-todo" className="flex flex-col gap-3">
+            <h2 className="kh-h2" id="ov-todo">{fill(t.dbWebsiteTodo, { n: todos.length })}</h2>
+            <ul className="kh-list">{todos.map((td) => (
+              <li key={td.text} className="kh-row flex flex-wrap items-center justify-between gap-3">
+                <span className="flex items-center gap-2.5"><Pill tone="amber">{t.navWebsiteOne}</Pill>{td.text}</span>
+                <Button variant="outline" size="sm" onClick={() => go(td.tab)}>{t.fixThis}</Button>
+              </li>))}</ul>
+          </section>
+        )} />
 
-      {/* Website to-dos (canvas "Today – computer"): what is still missing on the public website, each with its fix. */}
-      {todos.length > 0 && (
-        <section aria-labelledby="ov-todo" className="flex flex-col gap-3">
-          <h2 className="kh-h2" id="ov-todo">{fill(t.dbWebsiteTodo, { n: todos.length })}</h2>
-          <ul className="kh-list">{todos.map((td) => (
-            <li key={td.text} className="kh-row flex flex-wrap items-center justify-between gap-3">
-              <span className="flex items-center gap-2.5"><Pill tone="amber">{t.navWebsiteOne}</Pill>{td.text}</span>
-              <Button variant="outline" size="sm" onClick={() => go(td.tab)}>{t.fixThis}</Button>
-            </li>))}</ul>
-        </section>
-      )}
+      {/* Demo records: a one-time clean-up, so it sits at the bottom, away from the day's work. */}
+      <DemoBanner data={accounts} reload={reloadAccounts} />
     </div>
   );
 }
@@ -625,22 +642,27 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
 type EnquiryFilter = "open" | "new" | "contacted" | "booked" | "closed" | "all";
 const STATUS_DOT: Record<string, string> = { new: "bg-accent", contacted: "bg-secondary", booked: "bg-success", closed: "bg-muted-foreground/40" };
 
-function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { rows: Enquiry[] | null; setRows: (fn: (r: Enquiry[] | null) => Enquiry[] | null) => void; reload: () => Promise<void>; packages: SiteContent["packages"]; onInvoice: (e: Enquiry) => void; onQuote: (e: Enquiry) => void }) {
+function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote, record, onRecord }: { rows: Enquiry[] | null; setRows: (fn: (r: Enquiry[] | null) => Enquiry[] | null) => void; reload: () => Promise<void>; packages: SiteContent["packages"]; onInvoice: (e: Enquiry) => void; onQuote: (e: Enquiry) => void; record: string | null; onRecord: (id: string | null) => void }) {
   const { t, lang } = useAdminI18n();
   const [filter, setFilter] = useState<EnquiryFilter>("open");
   const [query, setQuery] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The open enquiry is in the address (#enquiries/<id>): Back closes it, Refresh keeps it open.
+  const openId = record;
+  const split = useSplitView();
 
-  async function update(id: string, patch: Partial<Enquiry>) {
+  async function update(id: string, patch: Partial<Enquiry>, done?: string) {
     const { error } = await getSupabase().from("enquiries").update(patch).eq("id", id);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(fill(t.notSaved, { msg: error.message })); return; }
     setRows((r) => r?.map((x) => (x.id === id ? { ...x, ...patch } : x)) ?? r);
+    if (done) toast.success(done);
   }
   async function remove(id: string) {
     const { error } = await getSupabase().from("enquiries").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(error.message); return false; }
     setRows((r) => r?.filter((x) => x.id !== id) ?? r);
     toast.success(t.deleted);
+    onRecord(null);
+    return true;
   }
 
   if (!rows) return <p className="text-muted-foreground">{t.loading}</p>;
@@ -659,13 +681,14 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
     { value: "all", label: t.filterAll, count: rows.length },
   ];
 
-  return (
+  const current = openId ? rows.find((r) => r.id === openId) ?? null : null;
+  const list = (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl"><h1 className="kh-h1">{t.enqTitle}</h1><p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p></div>
+        <div className="max-w-3xl"><h1 className="kh-h1">{t.enqTitle}</h1>{!(split && openId) && <p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p>}</div>
         <Button variant="outline" onClick={() => void reload()}><RefreshCw /> {t.refresh}</Button>
       </div>
-      <FilterChips chips={chips} value={filter} onChange={(v) => { setFilter(v); setOpenId(null); }} label={t.filterLabel} />
+      <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
       <input type="search" dir="auto" className="field h-11" placeholder={t.enqSearch} aria-label={t.enqSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
 
       {!visible.length ? (q ? <NoMatch text={t.enqNoMatch} onClear={() => setQuery("")} /> : <EmptyState title={t.enqEmpty} />) : (
@@ -674,10 +697,10 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
             const open = openId === r.id;
             const facts = [r.package && r.package !== "Not sure yet" ? r.package : null, r.travellers ? fill(t.enqPeople, { n: r.travellers }) : null, formatMonth(r.preferred_month, lang)].filter(Boolean).join(" · ");
             return (
-              <li key={r.id} className={open ? "bg-muted/30" : ""}>
+              <li key={r.id} className={open ? "bg-muted/40" : ""}>
                 <div className="flex items-center gap-3 px-4 py-3">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[r.status] ?? "bg-muted"}`} aria-hidden="true" />
-                  <button type="button" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open} className="min-w-0 flex-1 cursor-pointer text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
+                  <button type="button" onClick={() => onRecord(open ? null : r.id)} aria-current={open ? "true" : undefined} className="min-w-0 flex-1 cursor-pointer text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
                     <span className="flex flex-wrap items-baseline gap-x-2">
                       <span className={`truncate ${r.status === "new" ? "font-bold" : "font-semibold"}`}><bdi dir="auto">{r.name}</bdi></span>
                       <span className="text-xs text-muted-foreground">{ago(r.created_at, lang)}{r.language === "ur" ? ` · ${t.sentInUrdu}` : ""}</span>
@@ -685,10 +708,8 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
                     <span className="block truncate text-sm text-muted-foreground">{facts || t.enqNoDetails}{r.message ? ` — ${r.message}` : ""}</span>
                   </button>
                   <span className="hidden shrink-0 rounded-full border border-border px-2.5 py-0.5 text-xs font-bold text-muted-foreground sm:inline">{statusLabel(r.status)}</span>
-                  {r.phone && <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0" aria-label={fill(t.enqCall, { name: r.name })}><a href={`tel:${r.phone.replace(/[^+0-9]/g, "")}`}><Phone /></a></Button>}
-                  <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+                  {r.phone && !(split && openId) && <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0" aria-label={fill(t.enqCall, { name: r.name })}><a href={`tel:${r.phone.replace(/[^+0-9]/g, "")}`}><Phone /></a></Button>}
                 </div>
-                {open && <EnquiryDetail r={r} packages={packages} statusLabel={statusLabel} update={update} remove={remove} onInvoice={onInvoice} onQuote={onQuote} />}
               </li>
             );
           })}
@@ -696,16 +717,32 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote }: { ro
       )}
     </div>
   );
+  const detail = openId ? (
+    <div className="space-y-4">
+      <Button variant="ghost" onClick={() => onRecord(null)}><ArrowLeft className="rtl:-scale-x-100" /> {t.uiBackToList}</Button>
+      {current ? (
+        <div className="kh-card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <h2 className="kh-h2 text-[22px]"><bdi dir="auto">{current.name}</bdi></h2>
+            <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-bold text-muted-foreground">{statusLabel(current.status)}</span>
+          </div>
+          <EnquiryDetail key={current.id} r={current} packages={packages} statusLabel={statusLabel} update={update} remove={remove} onInvoice={onInvoice} onQuote={onQuote} />
+        </div>
+      ) : <EmptyState title={t.uiNotFoundRecord} />}
+    </div>
+  ) : null;
+  return <RecordSplit list={list} record={detail} label={t.enqTitle} />;
 }
 
 function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, onQuote }: {
-  r: Enquiry; packages: SiteContent["packages"]; statusLabel: (s: string) => string; update: (id: string, p: Partial<Enquiry>) => Promise<void>; remove: (id: string) => Promise<void>;
+  r: Enquiry; packages: SiteContent["packages"]; statusLabel: (s: string) => string; update: (id: string, p: Partial<Enquiry>, done?: string) => Promise<void>; remove: (id: string) => Promise<boolean>;
   onInvoice: (e: Enquiry) => void; onQuote: (e: Enquiry) => void;
 }) {
   const { t, lang } = useAdminI18n();
   const [replying, setReplying] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
   return (
-    <div className="space-y-4 border-t border-border px-4 pb-4 pt-3 sm:ps-10">
+    <div className="space-y-4 px-4 pb-4 pt-3">
       <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
         <div><dt className="text-xs text-muted-foreground">{t.acPhone}</dt><dd><bdi dir="ltr">{r.phone || "—"}</bdi></dd></div>
         <div><dt className="text-xs text-muted-foreground">{t.package}</dt><dd>{r.package || "—"}</dd></div>
@@ -719,7 +756,7 @@ function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, on
         <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.statusLabel}</p>
         <div role="group" aria-label={t.statusLabel} className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-background p-1">
           {ENQUIRY_STATUSES.map((s) => (
-            <button key={s} type="button" aria-pressed={r.status === s} onClick={() => void update(r.id, { status: s })}
+            <button key={s} type="button" aria-pressed={r.status === s} onClick={() => { if (r.status !== s) void update(r.id, { status: s }, fill(t.enqStatusSaved, { status: statusLabel(s) })); }}
               className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${r.status === s ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
               <span className={`h-2 w-2 rounded-full ${STATUS_DOT[s]}`} aria-hidden="true" />{statusLabel(s)}
             </button>
@@ -731,10 +768,12 @@ function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, on
         {r.phone && <Button variant="whatsapp" onClick={() => setReplying((v) => !v)} aria-expanded={replying}><MessageCircle /> {t.enqReply}</Button>}
         <Button variant="gold" onClick={() => onQuote(r)}><Calculator /> {t.enqMakeQuote}</Button>
         <Button variant="outline" onClick={() => onInvoice(r)}><FileText /> {t.acFromEnquiry}</Button>
-        <ConfirmDelete onConfirm={() => void remove(r.id)} />
+        {/* Delete sits in its own menu, away from the everyday buttons; it still asks first. */}
+        <MoreMenu label={t.enqMore} actions={[{ label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setConfirmDel(true), danger: true }]} />
       </div>
+      <ConfirmDialog open={confirmDel} onOpenChange={setConfirmDel} title={`${t.del}?`} body={t.uiCantUndo} confirmLabel={t.del} onConfirm={() => remove(r.id)} />
       {replying && <ReplyBar enquiry={r} packages={packages} onSent={() => { if (r.status === "new") void update(r.id, { status: "contacted" }); }} />}
-      <NoteField initial={r.admin_note ?? ""} onSave={(admin_note) => update(r.id, { admin_note: admin_note || null })} />
+      <NoteField initial={r.admin_note ?? ""} onSave={(admin_note) => update(r.id, { admin_note: admin_note || null }, t.enqNoteSaved)} />
     </div>
   );
 }
@@ -768,10 +807,11 @@ function ReplyBar({ enquiry, packages, onSent }: { enquiry: Enquiry; packages: S
 function NoteField({ initial, onSave }: { initial: string; onSave: (v: string) => Promise<void> }) {
   const { t } = useAdminI18n();
   const [v, setV] = useState(initial);
+  const [busy, setBusy] = useState(false);
   return (
     <div className="flex gap-2">
-      <input aria-label={t.notePh} dir="auto" className="field h-9 py-0 text-sm" placeholder={t.notePh} value={v} onChange={(e) => setV(e.target.value)} />
-      <Button variant="outline" size="sm" disabled={v === initial} onClick={() => void onSave(v.trim())}>{t.saveNote}</Button>
+      <input aria-label={t.notePh} dir="auto" className="field h-11 py-0 text-sm" placeholder={t.notePh} value={v} onChange={(e) => setV(e.target.value)} />
+      <Button variant="outline" disabled={v === initial || busy} aria-busy={busy || undefined} onClick={async () => { setBusy(true); try { await onSave(v.trim()); } finally { setBusy(false); } }}>{busy ? t.acSaving : t.saveNote}</Button>
     </div>
   );
 }

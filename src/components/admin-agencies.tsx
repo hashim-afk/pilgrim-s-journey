@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Building2, HandCoins, Mail, Pencil, Plane, Plus, Printer, Save, ScrollText, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Building2, HandCoins, Mail, Pencil, Plane, Plus, Printer, Save, ScrollText, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
@@ -9,7 +9,9 @@ import { agencyLedger, suggestAllocation, totalOwed, unallocatedOf, type Agency,
 import { allocateAdvance, newRequestId, recordAgencyPayment, type AgencyPayClient, type AllocationLine } from "@/lib/agency-payment";
 import { Attachments, ProofBadge, attachmentsFor, removeStoredFiles } from "@/components/admin-attachments";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
-import { EmptyState, NoMatch, PageHead, StatStrip, useFieldErrors } from "@/components/admin-kit";
+import { ConfirmDialog, EmptyState, NoMatch, PageHead, StatStrip, useFieldErrors } from "@/components/admin-kit";
+import { MoreMenu } from "@/components/admin-ui";
+import { Collapsible, RecordSplit, useSplitView } from "@/components/admin-layout";
 import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import {
   ArmedDelete, BillStatusBadge, EMAIL_RE, EMAIL_SENDING_ENABLED, EmailVoucher, Lbl, METHODS, Money, Panel, methodLabel, num, printVoucher, sendEmail, sendVoucher, today, voucherBusiness,
@@ -48,6 +50,25 @@ function OlderPaymentBadge() {
     </span>
   );
 }
+/**
+ * The "shared payment" label: payments saved without choosing bills (any part not tied to a bill counts against the
+ * oldest bills). A payment recorded on a ticket is tied to that ticket's bill, so it doesn't get the label (UX audit:
+ * a ticket payment made today was labelled "Older payment"). Display only.
+ */
+const showOlderBadge = (p: AgencyPayment) => !p.legacy && !p.explicit_allocation && !p.ticket_id;
+
+/** Delete for one agency payment, in its own small menu next to Voucher; asks first. */
+function PaymentMore({ onDelete, amount, voucher }: { onDelete: () => Promise<boolean>; amount: number; voucher: string }) {
+  const { t } = useAdminI18n();
+  const [ask, setAsk] = useState(false);
+  return (
+    <>
+      <MoreMenu size="icon" label={t.agMoreActions} actions={[{ label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setAsk(true), danger: true }]} />
+      <ConfirmDialog open={ask} onOpenChange={setAsk} title={`${t.del} ${voucher}?`} body={`${money(amount)} · ${t.uiCantUndo}`} confirmLabel={t.del} onConfirm={() => onDelete()} />
+    </>
+  );
+}
+
 /** Bills linked to a customer invoice that has been cancelled: still payable (the agency is still owed), with a warning. */
 const cancelledInvoiceOf = (data: Accounts, s: BillState) => {
   const inv = s.bill.invoice_id ? data.invoices.find((i) => i.id === s.bill.invoice_id) : null;
@@ -77,11 +98,30 @@ export function useLedgers(data: Accounts | null): AgencyLedger[] {
 /* ------------------------------------------------------------------ */
 /* Agency tab                                                          */
 /* ------------------------------------------------------------------ */
-type View = { kind: "list" } | { kind: "agency"; id: string };
+/** Route text in a bill's description with bare airport codes in capitals: "isb → jed" → "ISB → JED". Display only. */
+export function routeText(desc: string): string {
+  return desc.replace(/(^|[\s·(])([a-z]{3})(?=\s*→)|(→\s*)([a-z]{3})(?=$|[\s·),;])/g, (_m, a: string | undefined, b: string | undefined, c: string | undefined, d: string | undefined) =>
+    b !== undefined ? `${a ?? ""}${b.toUpperCase()}` : `${c ?? ""}${(d ?? "").toUpperCase()}`);
+}
 
-export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | null; reload: () => Promise<void>; addSignal?: number }) {
+/** How an agency's balance reads: who owes whom, in words (UX audit). Same figure as before. */
+export function BalanceWords({ balance, className = "" }: { balance: number; className?: string }) {
+  const { t } = useAdminI18n();
+  if (balance > 0) return <span className={className}><span className="block text-muted-foreground">{t.agWeOweLabel}</span><Money n={balance} className="font-bold text-foreground" /></span>;
+  if (balance < 0) return <span className={className}><span className="block text-muted-foreground">{t.agAdvance}</span><Money n={-balance} className="font-bold text-success" /></span>;
+  return <span className={className}><span className="block text-muted-foreground">{t.agWeOweLabel}</span><span className="font-bold text-success">{t.agNothingOwed}</span></span>;
+}
+
+export function AgencyTab({ data, reload, addSignal = 0, record = null, onRecord }: {
+  data: Accounts | null; reload: () => Promise<void>; addSignal?: number;
+  /** The open agency from the address (#agency/<id>), or null for the list. */
+  record?: string | null; onRecord?: (rec: string | null, opts?: { replace?: boolean }) => void;
+}) {
   const { t, lang } = useAdminI18n();
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [localRec, setLocalRec] = useState<string | null>(null);
+  const openId = onRecord ? record : localRec;
+  const go = (r: string | null, opts?: { replace?: boolean }) => { if (onRecord) onRecord(r, opts); else setLocalRec(r); };
+  const split = useSplitView();
   const [mode, setMode] = useState<"agencies" | "payments">("agencies");
   const [paying, setPaying] = useState<string | null>(null); // agency id, or "" for "choose"
   const [addingAgency, setAddingAgency] = useState(false);
@@ -89,14 +129,18 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
   const [kind, setKind] = useState<"" | AgencyKind>("");
   const [owingOnly, setOwingOnly] = useState(false);
   const ledgers = useLedgers(data);
-  useEffect(() => { if (addSignal) { setView({ kind: "list" }); setPaying(""); } }, [addSignal]);
+  useEffect(() => { if (addSignal) { go(null); setPaying(""); } }, [addSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data) return <p className="text-muted-foreground">{t.loading}</p>;
 
-  if (view.kind === "agency") {
-    const l = ledgers.find((x) => x.agency.id === view.id);
-    if (l) return <AgencyDetail ledger={l} data={data} reload={reload} onBack={() => setView({ kind: "list" })} />;
+  let recordView: ReactNode = null;
+  if (openId) {
+    const l = ledgers.find((x) => x.agency.id === openId);
+    recordView = l
+      ? <AgencyDetail key={l.agency.id} ledger={l} data={data} reload={reload} onBack={() => go(null)} />
+      : <div className="space-y-3"><Button variant="ghost" onClick={() => go(null)}><ArrowLeft className="rtl:-scale-x-100" /> {t.agBack}</Button><EmptyState title={t.uiNotFoundRecord} /></div>;
   }
+  const compact = !!recordView && split;
 
   const ym = today().slice(0, 7);
   const paidMonth = data.agency.filter((p) => p.paid_on.startsWith(ym)).reduce((s, p) => s + p.amount, 0);
@@ -105,21 +149,21 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
     .filter((l) => (!kind || l.agency.kind === kind) && (!owingOnly || l.balance > 0) && (!q || [l.agency.name, l.agency.contact, l.agency.phone, l.agency.email].some((v) => v.toLowerCase().includes(q))))
     .sort((a, b) => b.balance - a.balance || a.agency.name.localeCompare(b.agency.name));
 
-  return (
+  const list = (
     <div className="space-y-4">
-      <PageHead title={t.agTitle} sub={t.agHelp} actions={<>
+      <PageHead title={t.agTitle} sub={compact ? undefined : t.agHelp} actions={<>
         <Button variant="outline" onClick={() => { setAddingAgency((v) => !v); setPaying(null); }} aria-expanded={addingAgency}><Plus /> {t.agAddAgency}</Button>
         <Button variant="gold" onClick={() => { setPaying(paying === null ? "" : null); setAddingAgency(false); }} aria-expanded={paying !== null}><HandCoins /> {t.agRecordPay}</Button>
       </>} />
 
-      {addingAgency && <AgencyForm onCancel={() => setAddingAgency(false)} onSaved={async (id) => { setAddingAgency(false); await reload(); setView({ kind: "agency", id }); }} />}
+      {addingAgency && <AgencyForm onCancel={() => setAddingAgency(false)} onSaved={async (id) => { setAddingAgency(false); await reload(); go(id); }} />}
       {paying !== null && <PaymentForm key={paying || "any"} data={data} ledgers={ledgers} agencyId={paying} reload={reload} onDone={() => setPaying(null)} />}
 
-      <StatStrip items={[
+      {!compact && <StatStrip items={[
         { label: t.agWeOwe, value: <Money n={totalOwed(ledgers)} />, tone: totalOwed(ledgers) > 0 ? "amber" : undefined },
         { label: t.agPaidMonth, value: <Money n={paidMonth} /> },
         { label: t.agCount, value: String(ledgers.length) },
-      ]} />
+      ]} />}
 
       <div role="tablist" className="kh-tabs">
         {(["agencies", "payments"] as const).map((m) => (
@@ -143,24 +187,21 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
             {[{ key: "owe", title: t.agToPay, list: rows.filter((l) => l.balance > 0) }, { key: "settled", title: t.agSettled, list: rows.filter((l) => l.balance <= 0) }].filter((g) => g.list.length).map((g) => (
               <section key={g.key} className="space-y-2">
                 <h2 className="px-1 font-display text-lg">{g.title} <span className="font-sans text-sm text-muted-foreground">({g.list.length})</span></h2>
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className={`grid gap-3 ${compact ? "" : "md:grid-cols-2 xl:grid-cols-3"}`}>
                   {g.list.map((l) => {
                     const openBills = l.bills.filter((b) => b.balance > 0);
                     const oldest = openBills.reduce<string | null>((m, b) => (!m || b.bill.bill_date < m ? b.bill.bill_date : m), null);
                     const days = oldest ? Math.max(0, Math.round((Date.parse(today() + "T00:00:00Z") - Date.parse(oldest + "T00:00:00Z")) / 86_400_000)) : 0;
                     return (
-                      <div key={l.agency.id} className="flex flex-col rounded-lg border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-accent hover:shadow-md">
-                        <button type="button" onClick={() => setView({ kind: "agency", id: l.agency.id })} className="flex-1 cursor-pointer p-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary">
+                      <div key={l.agency.id} className={`flex flex-col rounded-lg border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-accent hover:shadow-md ${openId === l.agency.id ? "kh-row-selected" : ""}`}>
+                        <button type="button" onClick={() => go(l.agency.id)} aria-current={openId === l.agency.id ? "true" : undefined} className="flex-1 cursor-pointer p-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary">
                           <span className="flex items-start justify-between gap-2"><span className="min-w-0 font-semibold"><bdi dir="auto">{l.agency.name}</bdi></span><KindBadge kind={l.agency.kind} /></span>
                           {l.agency.contact && <span className="block truncate text-xs text-muted-foreground">{l.agency.contact}</span>}
-                          <span className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                            <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={l.owed} className="font-semibold" /></span>
-                            <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={l.paid} className="font-semibold" /></span>
-                            <span><span className="block text-muted-foreground">{l.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(l.balance)} className={`font-bold ${l.balance > 0 ? "text-foreground" : "text-success"}`} /></span>
-                          </span>
+                          {/* One figure, in words: what we owe them (or have paid in advance). Totals are on the agency's page. */}
+                          <BalanceWords balance={l.balance} className="mt-3 block text-sm" />
                           {openBills.length > 0 && <span className={`mt-2 block text-xs font-semibold ${days >= 14 ? "text-destructive" : "text-muted-foreground"}`}>{fill(t.agOpenBills, { n: openBills.length })} · {fill(t.agOldestDays, { n: days })}</span>}
                         </button>
-                        {l.balance > 0 && (
+                        {l.balance > 0 && !compact && (
                           <div className="border-t border-border p-3">
                             <Button variant="outline" size="sm" className="w-full" onClick={() => { setAddingAgency(false); setPaying(l.agency.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}><HandCoins /> {fill(t.agPayNamed, { amount: money(l.balance) })}</Button>
                           </div>
@@ -176,6 +217,7 @@ export function AgencyTab({ data, reload, addSignal = 0 }: { data: Accounts | nu
       )}
     </div>
   );
+  return <RecordSplit list={list} record={recordView} label={t.agTitle} />;
 }
 
 
@@ -249,6 +291,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
   const billDesc = (id: string) => data.bills.find((b) => b.id === id)?.description ?? "";
   const ledgers = useLedgers(data);
 
+  const [confirmDelete, setConfirmDelete] = useState(false);
   async function removeAgency() {
     if (ledger.bills.length || payments.length) { toast.error(t.agCantDelete); return; }
     const { error } = await getSupabase().from("agencies").delete().eq("id", a.id);
@@ -263,9 +306,11 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
   async function removePayment(p: AgencyPayment) {
     // Delete the payment first; its proof files only go once that has worked (audit P1-2).
     const { error } = await getSupabase().from("agency_payments").delete().eq("id", p.id);
-    if (error) { toast.error(error.message); return; }
+    if (error) { toast.error(error.message); return false; }
     await removeStoredFiles(attachmentsFor(data.attachments, { agency_payment_id: p.id }));
     await reload();
+    toast.success(t.tiPayDeleted);
+    return true;
   }
 
   const statement = (): StatementData => statementFor(data, a, from, to, t);
@@ -277,8 +322,10 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
         <Button variant="ghost" onClick={() => leave(onBack)}><ArrowLeft className="rtl:-scale-x-100" /> {t.agBack}</Button>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setEditing((v) => !v)}><Pencil /> {t.agEdit}</Button>
-          <ArmedDelete label={t.agDelete} onConfirm={() => void removeAgency()} />
+          {/* Delete is kept away from Edit, in More; it still asks first. */}
+          <MoreMenu label={t.agMoreActions} actions={[{ label: t.agDelete, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setConfirmDelete(true), danger: true }]} />
         </div>
+        <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title={`${t.agDelete}?`} body={t.uiCantUndo} confirmLabel={t.agDelete} onConfirm={() => removeAgency()} />
       </div>
 
       {editing ? <AgencyForm agency={a} onCancel={() => setEditing(false)} onSaved={async () => { setEditing(false); await reload(); }} /> : (
@@ -293,7 +340,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
             <div className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm sm:gap-4">
               <span><span className="block text-muted-foreground">{t.agOwed}</span><Money n={ledger.owed} className="text-base font-semibold" /></span>
               <span><span className="block text-muted-foreground">{t.agPaid}</span><Money n={ledger.paid} className="text-base font-semibold" /></span>
-              <span><span className="block text-muted-foreground">{ledger.balance < 0 ? t.agAdvance : t.agBalance}</span><Money n={Math.abs(ledger.balance)} className={`text-base font-bold min-[400px]:text-lg ${ledger.balance > 0 ? "text-foreground" : "text-success"}`} /></span>
+              <BalanceWords balance={ledger.balance} className="text-base min-[400px]:text-lg" />
             </div>
           </div>
           {ledger.advance > 0.5 && <p className="mt-3 rounded-md bg-secondary/10 p-3 text-sm">{fill(t.agUnallocatedTotal, { n: money(ledger.advance) })}</p>}
@@ -314,7 +361,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
             {[...ledger.bills].reverse().map((s) => (
               <li key={s.bill.id} className="grid gap-2 px-5 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-2 font-semibold"><span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{sourceLabel(t, s.bill.source)}</span><bdi dir="auto">{s.bill.description || "—"}</bdi></span>
+                  <span className="flex flex-wrap items-center gap-2 font-semibold"><span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{sourceLabel(t, s.bill.source)}</span><bdi dir="auto">{routeText(s.bill.description) || "—"}</bdi></span>
                   <span className="block text-xs text-muted-foreground">{date(s.bill.bill_date)}{s.bill.invoice_id && invoiceNo(s.bill.invoice_id) && <> · {t.agInvoice} <bdi dir="ltr">{invoiceNo(s.bill.invoice_id)}</bdi></>}{s.bill.source !== "manual" && <> · {t.agBillAuto}</>}</span>
                 </span>
                 <span className="flex flex-wrap items-center gap-3">
@@ -328,8 +375,9 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
         )}
       </Panel>
 
-      <Panel className="p-0">
-        <div className="border-b border-border p-4"><h2 className="kh-h2 text-[22px]">{t.agPayments}</h2></div>
+      {/* Payment history and the statement stay folded until asked for (the heading shows how many and how much). */}
+      <Collapsible title={t.agPayments} storageKey="agency-payments" className="kh-fold--flush"
+        summary={payments.length ? fill(t.agPaymentsSummaryN, { n: payments.length, amount: money(payments.reduce((x, p) => x + p.amount, 0)) }) : t.agNoPayments}>
         {!payments.length ? <p className="p-5 text-muted-foreground">{t.agNoPayments}</p> : (
           <ul className="divide-y divide-border">
             {payments.map((p) => {
@@ -339,8 +387,8 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
                 <li key={p.id} className="px-5 py-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{p.voucher_number}</bdi><ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: p.id }).length} />{!p.legacy && !p.explicit_allocation && <OlderPaymentBadge />}{date(p.paid_on)} · {methodLabel(t, p.method)}{p.reference && <span className="font-normal text-muted-foreground"> · <bdi dir="auto">{p.reference}</bdi></span>}</span>
-                      {allocs.length > 0 && <span className="block text-xs text-muted-foreground">{fill(t.agPaidFor, { list: allocs.map((x) => billDesc(x.bill_id)).filter(Boolean).join("; ") })}</span>}
+                      <span className="flex flex-wrap items-center gap-2 font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{p.voucher_number}</bdi><ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: p.id }).length} />{showOlderBadge(p) && <OlderPaymentBadge />}{date(p.paid_on)} · {methodLabel(t, p.method)}{p.reference && <span className="font-normal text-muted-foreground"> · <bdi dir="auto">{p.reference}</bdi></span>}</span>
+                      {allocs.length > 0 && <span className="block text-xs text-muted-foreground">{fill(t.agPaidFor, { list: allocs.map((x) => routeText(billDesc(x.bill_id))).filter(Boolean).join("; ") })}</span>}
                       {!p.legacy && p.amount - tied > 0.5 && (p.explicit_allocation
                         ? <span className="block text-xs font-semibold text-secondary">{fill(t.agUnallocated, { n: money(r2(p.amount - tied)) })}</span>
                         : <span className="block text-xs text-muted-foreground">{t.agAdvanceNote}</span>)}
@@ -350,7 +398,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
                     <span className="flex flex-wrap items-center gap-2">
                       <Money n={p.amount} className="font-semibold" />
                       <Button variant="outline" size="sm" onClick={() => printVoucher(p, invoiceNo(p.invoice_id) || null)}><Printer /> {t.acVoucher}</Button>
-                      <ArmedDelete label={t.del} onConfirm={() => void removePayment(p)} />
+                      <PaymentMore onDelete={() => removePayment(p)} amount={p.amount} voucher={p.voucher_number} />
                     </span>
                   </div>
                   {p.explicit_allocation && !p.legacy && p.amount - tied > 0.5 && (allocating === p.id
@@ -363,11 +411,10 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
             })}
           </ul>
         )}
-      </Panel>
+      </Collapsible>
 
-      <Panel>
-        <h2 className="flex items-center gap-2 font-display text-xl"><ScrollText className="h-5 w-5 text-secondary" aria-hidden="true" /> {t.agStatement}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t.agStatementHelp}</p>
+      <Collapsible title={<span className="flex items-center gap-2"><ScrollText className="h-5 w-5 text-secondary" aria-hidden="true" /> {t.agStatement}</span>} storageKey="agency-statement">
+        <p className="text-sm text-muted-foreground">{t.agStatementHelp}</p>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <Lbl label={t.acAgFrom}><input type="date" dir="ltr" className="field text-start" value={from} onChange={(e) => setFrom(e.target.value)} /></Lbl>
           <Lbl label={t.acAgTo}><input type="date" dir="ltr" className="field text-start" value={to} onChange={(e) => setTo(e.target.value)} /></Lbl>
@@ -388,7 +435,7 @@ function AgencyDetail({ ledger, data, reload, onBack }: { ledger: AgencyLedger; 
                 <Button variant="ghost" aria-label={t.close} onClick={() => setStatementEmail(null)}><X /></Button>
               </span>}
         </div>
-      </Panel>
+      </Collapsible>
     </div>
   );
 }
@@ -405,7 +452,7 @@ export function statementFor(data: Accounts, a: Agency, from: string, to: string
   return {
     agency: a.name, agency_contact: a.contact, agency_address: a.address, agency_email: a.email, agency_phone: a.phone, from, to, opening,
     entries: [
-      ...bills.filter((b) => inRange(b.bill_date)).map((b) => ({ date: b.bill_date, kind: "bill" as const, ref: src(b.source), description: b.description, booking: invoiceNo(b.invoice_id), amount: b.amount })),
+      ...bills.filter((b) => inRange(b.bill_date)).map((b) => ({ date: b.bill_date, kind: "bill" as const, ref: src(b.source), description: routeText(b.description), booking: invoiceNo(b.invoice_id), amount: b.amount })),
       ...pays.filter((p) => inRange(p.paid_on)).map((p) => ({ date: p.paid_on, kind: "payment" as const, ref: p.voucher_number, description: p.description || "Payment", booking: invoiceNo(p.invoice_id), amount: p.amount, method: p.method, reference: p.reference })),
     ],
   };
@@ -567,7 +614,7 @@ function PaymentForm({ data, ledgers, agencyId, reload, onDone }: { data: Accoun
                     <li key={s.bill.id} className="grid gap-2 p-3 text-sm sm:grid-cols-[auto_1fr_10rem] sm:items-center">
                       <input type="checkbox" aria-label={billName(t, s)} checked={on} onChange={(e) => toggle(s.bill.id, e.target.checked)} className="h-5 w-5" />
                       <span className="min-w-0">
-                        <span className="block font-semibold"><bdi dir="auto">{s.bill.description || sourceLabel(t, s.bill.source)}</bdi></span>
+                        <span className="block font-semibold"><bdi dir="auto">{routeText(s.bill.description) || sourceLabel(t, s.bill.source)}</bdi></span>
                         <span className="block text-xs text-muted-foreground">{sourceLabel(t, s.bill.source)} · {new Date(s.bill.bill_date + "T00:00:00").toLocaleDateString(locale, DATE)} · {t.agBalance}: <Money n={s.balance} /></span>
                         {cancelledInv && <span className="mt-1 block text-xs font-semibold text-destructive">{fill(t.agBillCancelledInvoice, { n: cancelledInv })}</span>}
                       </span>
@@ -734,7 +781,7 @@ function PaymentsList({ data, reload, locale }: { data: Accounts; reload: () => 
               <li key={a.id} className="px-5 py-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0">
-                    <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{a.voucher_number}</bdi> <ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: a.id }).length} /> {!a.legacy && !a.explicit_allocation && <OlderPaymentBadge />} {a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
+                    <span className="block font-semibold"><bdi dir="ltr" className="font-mono text-xs text-muted-foreground">{a.voucher_number}</bdi> <ProofBadge count={attachmentsFor(data.attachments, { agency_payment_id: a.id }).length} /> {showOlderBadge(a) && <OlderPaymentBadge />} {a.agency}{a.description && <span className="font-normal text-muted-foreground"> · {a.description}</span>}</span>
                     <span className="block text-xs text-muted-foreground">{new Date(a.paid_on + "T00:00:00").toLocaleDateString(locale, DATE)} · {methodLabel(t, a.method)}{a.reference && <> · <bdi dir="auto">{a.reference}</bdi></>}{inv && <> · <bdi dir="auto">{inv.number} · {inv.customer_name}</bdi></>}</span>
                     {a.explicit_allocation &&
                       !a.legacy &&

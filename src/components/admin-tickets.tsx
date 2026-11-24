@@ -1,12 +1,13 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowLeftRight, ArrowUp, Banknote, Eye, Pencil, Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowLeftRight, ArrowUp, Banknote, Eye, Pencil, Plus, Printer, Save, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { METHODS, methodLabel, printVoucher, today, type Accounts } from "@/components/admin-accounts";
 import { createAgency, useLedgers } from "@/components/admin-agencies";
-import { FilterChips, LoadError, Loading, MoreMenu, PhoneFilters, StaleBanner } from "@/components/admin-ui";
+import { FilterChips, LoadError, Loading, MoreMenu, StaleBanner } from "@/components/admin-ui";
+import { Pager, RecordSplit, pageOf, useSplitView } from "@/components/admin-layout";
 import { ConfirmDialog, EmptyState, NoMatch, PageHead, StatStrip } from "@/components/admin-kit";
 import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import type { PackagesData, TicketSale } from "@/components/admin-packages";
@@ -17,6 +18,8 @@ import {
 } from "@/lib/ticket-info";
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
+/** An airport typed as a bare 3-letter code is saved in capitals ("isb" → "ISB"); names like "Islamabad (ISB)" stay as typed. */
+export const codeCase = (v: string) => { const x = v.trim(); return /^[A-Za-z]{3}$/.test(x) ? x.toUpperCase() : x; };
 
 /* ------------------------------------------------------------------ */
 /* Data                                                                */
@@ -83,19 +86,38 @@ function Row({ label, children, strong }: { label: string; children: ReactNode; 
 /* ------------------------------------------------------------------ */
 /* The tab                                                             */
 /* ------------------------------------------------------------------ */
-type View = { kind: "list" } | { kind: "details"; id: string } | { kind: "form"; id: string | null; back: View };
+type View = { kind: "list" } | { kind: "details"; id: string } | { kind: "form"; id: string | null };
 type Chip = "all" | "custOwes" | "agencyOwed" | "soon";
 
-export function TicketsTab({ data, accounts, reload }: { data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void> }) {
+/** The ticket screen from the address: #tickets, #tickets/<id>, #tickets/<id>/edit, #tickets/new. */
+function viewOf(record: string | null): View {
+  if (!record) return { kind: "list" };
+  if (record === "new") return { kind: "form", id: null };
+  if (record.endsWith("/edit")) return { kind: "form", id: record.slice(0, -5) };
+  return { kind: "details", id: record };
+}
+
+export function TicketsTab({ data, accounts, reload, record = null, onRecord, onOpenInvoice }: {
+  data: PackagesData | null; accounts: Accounts | null; reload: () => Promise<void>;
+  record?: string | null; onRecord?: (rec: string | null, opts?: { replace?: boolean }) => void; onOpenInvoice?: (number: string) => void;
+}) {
   const { t, lang } = useAdminI18n();
   const pays = useTicketPayments();
-  const [view, setView] = useState<View>({ kind: "list" });
+  // The open ticket lives in the address when the dashboard gives onRecord; otherwise it is kept here.
+  const [localRec, setLocalRec] = useState<string | null>(null);
+  const rec = onRecord ? record : localRec;
+  const go = useCallback((r: string | null, opts?: { replace?: boolean }) => { if (onRecord) onRecord(r, opts); else setLocalRec(r); }, [onRecord]);
+  const view = viewOf(rec);
   const [filters, setFilters] = useState<TicketFilters>(emptyFilters());
   const [sortKey, setSortKey] = useState<SortKey>("purchase");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [chip, setChip] = useState<Chip>("all");
+  // Opens on the work to do: tickets where the customer still owes money (UX audit). "All" is one tap away.
+  const [chip, setChipState] = useState<Chip>("custOwes");
+  const [page, setPage] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [allTotals, setAllTotals] = useState(false);
   const [deleting, setDeleting] = useState<TicketRow | null>(null);
-  useEffect(() => { window.scrollTo({ top: 0, behavior: "smooth" }); }, [view]);
+  const split = useSplitView();
 
   const ledgers = useLedgers(accounts);
   const agencyPaid = useMemo(() => {
@@ -119,15 +141,15 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
   const todayIso = today();
   const in14 = new Date(Date.now() + 14 * 86_400_000).toLocaleDateString("en-CA");
   const flyingSoon = (r: TicketRow) => travelDates(r.ticket).some((d) => d >= todayIso && d <= in14);
-  const via = (stops: string[]) => (stops.length ? fill(t.tiVia, { cities: stops.join(", ") }) : "");
   const chipTest: Record<Chip, (r: TicketRow) => boolean> = { all: () => true, custOwes: (r) => r.custRemaining > 0, agencyOwed: (r) => r.agRemaining > 0, soon: flyingSoon };
+  const setChip = (v: Chip) => { setChipState(v); setPage(0); if (v === "soon") { setSortKey("travel"); setSortDir("asc"); } };
 
   async function removeTicket(r: TicketRow) {
     const { error } = await getSupabase().from("tickets").delete().eq("id", r.ticket.id);
     if (error) { toast.error(error.message); return; }
     toast.success(t.tiDeleted);
     setDeleting(null);
-    setView({ kind: "list" });
+    go(null, { replace: true });
     await reloadAll();
   }
   const paymentCounts = (r: TicketRow) => {
@@ -146,76 +168,126 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
       confirmLabel={t.tiDeleteYes} keepLabel={t.tiKeep} onConfirm={() => (deleting ? removeTicket(deleting) : undefined)} />
   );
 
-  /* ---------- form ---------- */
+  /* ---------- the open record (form or details) ---------- */
+  let recordView: ReactNode = null;
   if (view.kind === "form") {
     const ticket = view.id ? data.tickets.find((x) => x.id === view.id) ?? null : null;
     const row = ticket ? rows.find((r) => r.ticket.id === ticket.id) ?? null : null;
-    return <TicketForm key={view.id ?? "new"} ticket={ticket} row={row} accounts={accounts} reload={reloadAll} onCancel={() => setView(view.back)} onSaved={(id) => setView({ kind: "details", id })} />;
-  }
-
-  /* ---------- details ---------- */
-  if (view.kind === "details") {
+    recordView = view.id && !ticket
+      ? <div className="space-y-3"><Button variant="ghost" onClick={() => go(null)}><ArrowLeft className="rtl:rotate-180" /> {t.tiAll}</Button><EmptyState title={t.tiGone} /></div>
+      : <TicketForm key={view.id ?? "new"} ticket={ticket} row={row} accounts={accounts} reload={reloadAll}
+          onCancel={() => go(view.id ? view.id : null, { replace: true })} onSaved={(id) => go(id, { replace: true })} />;
+  } else if (view.kind === "details") {
     const row = rows.find((r) => r.ticket.id === view.id);
-    if (!row) return <div className="space-y-3"><Button variant="ghost" onClick={() => setView({ kind: "list" })}><ArrowLeft className="rtl:rotate-180" /> {t.tiAll}</Button><p className="text-muted-foreground">{t.tiGone}</p></div>;
-    return (
-      <div className="space-y-4">
-        {deleteBanner}
-        <TicketDetails row={row} accounts={accounts} payments={(pays.rows ?? []).filter((p) => p.ticket_id === row.ticket.id)} date={date} reload={reloadAll}
-          onBack={() => setView({ kind: "list" })} onEdit={() => setView({ kind: "form", id: row.ticket.id, back: view })} onDelete={() => setDeleting(row)} />
-      </div>
-    );
+    recordView = !row
+      ? <div className="space-y-3"><Button variant="ghost" onClick={() => go(null)}><ArrowLeft className="rtl:rotate-180" /> {t.tiAll}</Button><EmptyState title={t.tiGone} /></div>
+      : (
+        <div className="space-y-4">
+          {deleteBanner}
+          <TicketDetails row={row} accounts={accounts} payments={(pays.rows ?? []).filter((p) => p.ticket_id === row.ticket.id)} date={date} reload={reloadAll}
+            onBack={() => go(null)} onEdit={() => go(`${row.ticket.id}/edit`)} onDelete={() => setDeleting(row)} onOpenInvoice={onOpenInvoice} />
+        </div>
+      );
   }
+  const compact = !!recordView && split;
 
   /* ---------- list ---------- */
   const filtered = sortRows(filterRows(rows, filters), sortKey, sortDir).filter(chipTest[chip]);
   const s = summarize(filtered);
+  // Display only: the selling total of tickets paid through a booking invoice, so the three figures visibly add up.
+  const viaBooking = filtered.filter((r) => r.custStatus === "booking").reduce((sum, r) => sum + r.totalSell, 0);
   const narrowed = chip !== "all" || JSON.stringify(filters) !== JSON.stringify(emptyFilters());
+  const filtersOn = (Object.keys(filters) as Array<keyof TicketFilters>).filter((k) => k !== "query" && filters[k] !== emptyFilters()[k]).length + (sortKey !== "purchase" || sortDir !== "desc" ? 1 : 0);
   const routes = [...new Set(rows.map((r) => routeOf(r.ticket)))].sort();
   const agencies = [...(accounts?.agencies ?? [])].filter((a) => rows.some((r) => r.ticket.agency_id === a.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const setF = (p: Partial<TicketFilters>) => setFilters((f) => ({ ...f, ...p }));
-  const open = (r: TicketRow) => setView({ kind: "details", id: r.ticket.id });
+  const setF = (p: Partial<TicketFilters>) => { setFilters((f) => ({ ...f, ...p })); setPage(0); };
+  const clearAll = () => { setFilters(emptyFilters()); setChipState("all"); setPage(0); };
+  const open = (r: TicketRow) => go(r.ticket.id);
+  const selectedId = view.kind === "details" || view.kind === "form" ? view.id : null;
   const actions = (r: TicketRow) => [
     { label: t.tiView, icon: <Eye className="h-4 w-4" />, onSelect: () => open(r) },
-    { label: t.tiEdit, icon: <Pencil className="h-4 w-4" />, onSelect: () => setView({ kind: "form", id: r.ticket.id, back: { kind: "list" } }) },
+    { label: t.tiEdit, icon: <Pencil className="h-4 w-4" />, onSelect: () => go(`${r.ticket.id}/edit`) },
     { label: t.del, icon: <Trash2 className="h-4 w-4" />, onSelect: () => setDeleting(r), danger: true, separatorBefore: true },
   ];
-  const cards: Array<[string, string, ("red" | "amber" | "green" | undefined)?]> = [
-    [t.tiCardTickets, String(s.tickets)],
+  const keyCards: Array<[string, string, ("red" | "amber" | "green" | undefined)?]> = [
     [t.tiCardSales, rs(s.sales)],
+    [t.tiCardCustOut, rs(s.customerOutstanding), s.customerOutstanding > 0 ? "red" : undefined],
+    [t.tiCardAgOut, rs(s.agencyOutstanding), s.agencyOutstanding > 0 ? "amber" : undefined],
+  ];
+  const moreCards: Array<[string, string, ("red" | "amber" | "green" | undefined)?]> = [
+    [t.tiCardTickets, String(s.tickets)],
     [t.tiCardPurchases, rs(s.purchases)],
     [t.tiCardProfit, rs(s.profit), s.profit < 0 ? "red" : "green"],
     [t.tiCardCustPaid, rs(s.customerPaid)],
-    [t.tiCardCustOut, rs(s.customerOutstanding), s.customerOutstanding > 0 ? "red" : undefined],
+    ...(viaBooking > 0 ? [[t.tiPaidViaBooking, rs(viaBooking)] as [string, string]] : []),
     [t.tiCardAgPaid, rs(s.agencyPaid)],
-    [t.tiCardAgOut, rs(s.agencyOutstanding), s.agencyOutstanding > 0 ? "amber" : undefined],
   ];
+  const pg = pageOf(filtered, page);
   const th = "px-3 py-2.5 text-start font-semibold whitespace-nowrap";
   const thEnd = "px-3 py-2.5 text-end font-semibold whitespace-nowrap";
   const td = "px-3 py-3 whitespace-nowrap";
   const tdEnd = "px-3 py-3 whitespace-nowrap text-end tabular-nums";
+  const addButton = <Button variant="gold" onClick={() => go("new")}><Plus /> {t.tkAdd}</Button>;
 
-  return (
+  const cardList = (
+    <ul className={`space-y-3 ${compact ? "" : "md:hidden"}`}>
+      {pg.items.map((r) => {
+        const x = r.ticket;
+        const selected = selectedId === x.id;
+        return (
+          <li key={x.id} className={`rounded-xl border border-border bg-card p-4 text-sm shadow-sm ${selected ? "kh-row-selected" : ""}`}>
+            <div className="flex items-start justify-between gap-2">
+              <button type="button" onClick={() => open(r)} aria-current={selected ? "true" : undefined} className="min-w-0 cursor-pointer text-start">
+                <span className="block font-semibold"><bdi dir="auto">{x.customer_name}</bdi> <span className="text-xs font-normal text-muted-foreground">· {fill(t.tkTicketsN, { n: x.tickets })}</span></span>
+                {flyingSoon(r) && <span className="block text-xs font-bold text-[#8a5a12]">{t.tkSoonLabel}</span>}
+              </button>
+              <MoreMenu size="icon" actions={actions(r)} />
+            </div>
+            <button type="button" onClick={() => open(r)} tabIndex={-1} className="mt-1.5 block w-full cursor-pointer text-start text-sm"><RouteLines x={x} date={date} /></button>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
+              <div className="space-y-1"><span className="block text-muted-foreground">{t.tiSecCustomer}</span><StateBadge state={r.custStatus} />{r.custRemaining > 0 && <span className="block">{t.tiRemaining}: <Amount n={r.custRemaining} className="font-semibold text-destructive" /></span>}</div>
+              <div className="space-y-1"><span className="block text-muted-foreground">{t.tiSecAgency}{r.agencyName ? ` · ${r.agencyName}` : ""}</span><StateBadge state={r.agStatus} />{r.agRemaining > 0 && <span className="block">{t.tiRemaining}: <Amount n={r.agRemaining} className="font-semibold text-[#8a5a12]" /></span>}</div>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const list = (
     <div className="space-y-4">
       {stale}
-      <PageHead title={t.tkTitle} sub={t.tkHelp}
-        actions={<Button variant="gold" onClick={() => setView({ kind: "form", id: null, back: { kind: "list" } })}><Plus /> {t.tkAdd}</Button>} />
+      <PageHead title={t.tkTitle} sub={compact ? undefined : t.tkHelp} actions={addButton} />
 
-      <div>
-        <StatStrip label={t.tiCardsAll} items={cards.map(([label, value, tone]) => ({ label, value: <bdi dir="ltr">{value}</bdi>, tone }))} />
-        <p className="mt-2 text-xs text-muted-foreground">{narrowed ? t.tiCardsFiltered : t.tiCardsAll}{s.inBookings > 0 && <> {fill(t.tiCardsBookings, { n: s.inBookings })}</>}</p>
-      </div>
+      {!compact && (
+        <div>
+          <StatStrip label={narrowed ? t.tiCardsFiltered : t.tiCardsAll} items={(allTotals ? [...keyCards, ...moreCards] : keyCards).map(([label, value, tone]) => ({ label, value: <bdi dir="ltr">{value}</bdi>, tone }))} />
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>{narrowed ? t.tiCardsFiltered : t.tiCardsAll}</span>
+            {allTotals && viaBooking > 0 && <span>{t.tiTotalsExplain}</span>}
+            <button type="button" className="cursor-pointer font-semibold text-secondary underline" aria-expanded={allTotals} onClick={() => setAllTotals((v) => !v)}>{allTotals ? t.tiTotalsLess : t.tiTotalsMore}</button>
+          </p>
+        </div>
+      )}
 
-      <FilterChips label={t.filterLabel} value={chip} onChange={(v) => { setChip(v); if (v === "soon") { setSortKey("travel"); setSortDir("asc"); } }} chips={[
-        { value: "all", label: t.filterAll, count: rows.length },
+      <FilterChips label={t.filterLabel} value={chip} onChange={setChip} chips={[
         { value: "custOwes", label: t.tiChipCustOwes, count: rows.filter(chipTest.custOwes).length, tone: "red" },
         { value: "agencyOwed", label: t.tiChipAgencyOwed, count: rows.filter(chipTest.agencyOwed).length, tone: "gold" },
         { value: "soon", label: t.tkFlyingSoon, count: rows.filter(flyingSoon).length },
+        { value: "all", label: t.filterAll, count: rows.length },
       ]} />
 
-      <PhoneFilters active={narrowed || sortKey !== "purchase" || sortDir !== "desc"}>
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
-          <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
-            <Field label={t.acAgSearch}><input type="search" dir="auto" className="field" placeholder={t.tkSearchPh} value={filters.query} onChange={(e) => setF({ query: e.target.value })} /></Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="search" dir="auto" className="field h-11 min-w-48 flex-1" placeholder={t.tkSearchPh} aria-label={t.acAgSearch} value={filters.query} onChange={(e) => setF({ query: e.target.value })} />
+        {/* Sort, dates, statuses, agency and route stay behind one button until asked for (UX audit). */}
+        <Button variant="outline" className="h-11" aria-expanded={filtersOpen} aria-controls="ticket-filters" onClick={() => setFiltersOpen((o) => !o)}>
+          <SlidersHorizontal /> {filtersOn ? fill(t.tiFiltersN, { n: filtersOn }) : t.uiFilters}
+        </Button>
+      </div>
+
+      {filtersOpen && (
+        <div id="ticket-filters" className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t.acAgSort}>
               <select className="field" value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
                 {(["purchase", "travel", "name", "tickets", "sell", "buy", "custRemaining", "agRemaining", "profit"] as SortKey[]).map((k) => <option key={k} value={k}>{t[`tiSort_${k}`]}</option>)}
@@ -228,7 +300,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
               </select>
             </Field>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`grid gap-3 sm:grid-cols-2 ${compact ? "" : "xl:grid-cols-4"}`}>
             <Field label={t.tiBoughtFrom}><input type="date" dir="ltr" className="field text-start" value={filters.boughtFrom} onChange={(e) => setF({ boughtFrom: e.target.value })} /></Field>
             <Field label={t.tiBoughtTo}><input type="date" dir="ltr" className="field text-start" value={filters.boughtTo} onChange={(e) => setF({ boughtTo: e.target.value })} /></Field>
             <Field label={t.tiTravelFrom}><input type="date" dir="ltr" className="field text-start" value={filters.travelFrom} onChange={(e) => setF({ travelFrom: e.target.value })} /></Field>
@@ -255,60 +327,63 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
               </select>
             </Field>
           </div>
-          {narrowed && <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={() => { setFilters(emptyFilters()); setChip("all"); }}><X /> {t.tiClear}</Button></div>}
+          {narrowed && <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={clearAll}><X /> {t.tiClear}</Button></div>}
         </div>
-      </PhoneFilters>
+      )}
 
-      {!deleting ? null : deleteBanner}
+      {!deleting || recordView ? null : deleteBanner}
 
-      {!filtered.length ? (narrowed ? <NoMatch text={t.tkNoMatch} onClear={() => { setFilters(emptyFilters()); setChip("all"); }} /> : <EmptyState title={t.tkEmpty} action={<Button variant="gold" className="self-start" onClick={() => setView({ kind: "form", id: null, back: { kind: "list" } })}><Plus /> {t.tkAdd}</Button>} />) : <>
-        {/* Computer: the full table, scrolls sideways; the customer column stays put. */}
+      {!filtered.length ? (narrowed ? <NoMatch text={t.tkNoMatch} onClear={clearAll} /> : <EmptyState title={t.tkEmpty} action={<Button variant="gold" className="self-start" onClick={() => go("new")}><Plus /> {t.tkAdd}</Button>} />) : <>
+        <p className="text-xs text-muted-foreground">{fill(t.tiBookingsCount, { a: filtered.length, b: s.tickets })}</p>
+        {/* Computer: the full table, scrolls sideways; the customer column stays put. Beside an open ticket: cards. */}
+        {!compact && (
         <div className="hidden rounded-xl border border-border bg-card shadow-sm md:block">
           <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiScrollHint}</p>
           <div tabIndex={0} role="region" aria-label={t.tkTitle} className="relative overflow-x-auto focus-visible:ring-2 focus-visible:ring-secondary">
             <table className="w-full min-w-[2300px] text-sm">
+              <caption className="sr-only">{t.tkTitle}</caption>
               <thead className="bg-muted/60 text-xs text-muted-foreground">
                 <tr className="border-b border-border text-[11px] uppercase tracking-wide">
-                  <th className="sticky start-0 z-10 bg-muted px-4 py-2 text-start"><span className="sr-only">{t.tiSecCustomer}</span></th>
-                  <th colSpan={5} className="px-3 py-2 text-start">{t.tiSecTicket}</th>
-                  <th colSpan={2} className="border-s border-border px-3 py-2 text-start">{t.tiSecSelling}</th>
-                  <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecPurchasing}</th>
-                  <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecCustomer}</th>
-                  <th colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecAgency}</th>
-                  <th className="border-s border-border px-3 py-2"><span className="sr-only">{t.tiGrossProfit}</span></th>
-                  <th className="px-3 py-2"><span className="sr-only">{t.tiActions}</span></th>
+                  <td className="sticky start-0 z-10 bg-muted px-4 py-2" />
+                  <th scope="colgroup" colSpan={5} className="px-3 py-2 text-start">{t.tiSecTicket}</th>
+                  <th scope="colgroup" colSpan={2} className="border-s border-border px-3 py-2 text-start">{t.tiSecSelling}</th>
+                  <th scope="colgroup" colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecPurchasing}</th>
+                  <th scope="colgroup" colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecCustomer}</th>
+                  <th scope="colgroup" colSpan={3} className="border-s border-border px-3 py-2 text-start">{t.tiSecAgency}</th>
+                  <td className="border-s border-border px-3 py-2" />
+                  <td className="px-3 py-2" />
                 </tr>
                 <tr>
-                  <th className={`sticky start-0 z-10 bg-muted ${th} px-4`}>{t.acCustomer}</th>
-                  <th className={thEnd}>{t.tiColTickets}</th>
-                  <th className={th}>{t.acPhone}</th>
-                  <th className={th}>{t.tkPurchaseDate}</th>
-                  <th className={th}>{t.tkRoute}</th>
-                  <th className={th}>{t.tkTravelDate}</th>
-                  <th className={`border-s border-border ${thEnd}`}>{t.tiPerTicket}</th>
-                  <th className={thEnd}>{t.tiTotal}</th>
-                  <th className={`border-s border-border ${th}`}>{t.tiAgency}</th>
-                  <th className={thEnd}>{t.tiPerTicket}</th>
-                  <th className={thEnd}>{t.tiTotal}</th>
-                  <th className={`border-s border-border ${thEnd}`}>{t.tiPaid}</th>
-                  <th className={thEnd}>{t.tiRemaining}</th>
-                  <th className={th}>{t.tiStatus}</th>
-                  <th className={`border-s border-border ${thEnd}`}>{t.tiPaid}</th>
-                  <th className={thEnd}>{t.tiRemaining}</th>
-                  <th className={th}>{t.tiStatus}</th>
-                  <th className={`border-s border-border ${thEnd}`}>{t.tiGrossProfit}</th>
-                  <th className={th}><span className="sr-only">{t.tiActions}</span></th>
+                  <th scope="col" className={`sticky start-0 z-10 bg-muted ${th} px-4`}>{t.acCustomer}</th>
+                  <th scope="col" className={thEnd}>{t.tiColTickets}</th>
+                  <th scope="col" className={th}>{t.acPhone}</th>
+                  <th scope="col" className={th}>{t.tkPurchaseDate}</th>
+                  <th scope="col" className={th}>{t.tkRoute}</th>
+                  <th scope="col" className={th}>{t.tkTravelDate}</th>
+                  <th scope="col" className={`border-s border-border ${thEnd}`}>{t.tiPerTicket}</th>
+                  <th scope="col" className={thEnd}>{t.tiTotal}</th>
+                  <th scope="col" className={`border-s border-border ${th}`}>{t.tiAgency}</th>
+                  <th scope="col" className={thEnd}>{t.tiPerTicket}</th>
+                  <th scope="col" className={thEnd}>{t.tiTotal}</th>
+                  <th scope="col" className={`border-s border-border ${thEnd}`}>{t.tiPaid}</th>
+                  <th scope="col" className={thEnd}>{t.tiRemaining}</th>
+                  <th scope="col" className={th}>{t.tiStatus}</th>
+                  <th scope="col" className={`border-s border-border ${thEnd}`}>{t.tiPaid}</th>
+                  <th scope="col" className={thEnd}>{t.tiRemaining}</th>
+                  <th scope="col" className={th}>{t.tiStatus}</th>
+                  <th scope="col" className={`border-s border-border ${thEnd}`}>{t.tiGrossProfit}</th>
+                  <th scope="col" className={th}><span className="sr-only">{t.tiActions}</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filtered.map((r) => {
+                {pg.items.map((r) => {
                   const x = r.ticket;
                   return (
                     <tr key={x.id} className="group align-top hover:bg-muted/30">
-                      <td className="sticky start-0 z-10 bg-card px-4 py-3 group-hover:bg-muted">
-                        <button type="button" onClick={() => open(r)} className="cursor-pointer text-start font-semibold hover:underline">{x.customer_name}</button>
+                      <th scope="row" className="sticky start-0 z-10 bg-card px-4 py-3 text-start font-normal group-hover:bg-muted">
+                        <button type="button" onClick={() => open(r)} className="cursor-pointer text-start font-semibold hover:underline"><bdi dir="auto">{x.customer_name}</bdi></button>
                         {flyingSoon(r) && <span className="block text-xs font-bold text-[#8a5a12]">{t.tkSoonLabel}</span>}
-                      </td>
+                      </th>
                       <td className={tdEnd}>{x.tickets}</td>
                       <td className={td}><bdi dir="ltr">{x.customer_phone || "—"}</bdi></td>
                       <td className={td}>{date(x.purchase_date)}</td>
@@ -338,7 +413,7 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
               </tbody>
               <tfoot className="border-t-2 border-primary font-bold">
                 <tr>
-                  <td className="sticky start-0 z-10 bg-card px-4 py-3 whitespace-nowrap">{fill(t.tiRowsShown, { n: filtered.length })}</td>
+                  <th scope="row" className="sticky start-0 z-10 bg-card px-4 py-3 text-start whitespace-nowrap">{fill(t.tiRowsShown, { n: filtered.length })}</th>
                   <td className={tdEnd}>{s.tickets}</td>
                   <td colSpan={4} />
                   <td className="border-s border-border" />
@@ -358,45 +433,24 @@ export function TicketsTab({ data, accounts, reload }: { data: PackagesData | nu
             </table>
           </div>
         </div>
+        )}
 
-        {/* Phone: one card per ticket; everything else is on View details. */}
-        <ul className="space-y-3 md:hidden">
-          {filtered.map((r) => {
-            const x = r.ticket;
-            return (
-              <li key={x.id} className="rounded-xl border border-border bg-card p-4 text-sm shadow-sm">
-                <div className="flex items-start justify-between gap-2">
-                  <button type="button" onClick={() => open(r)} className="min-w-0 cursor-pointer text-start">
-                    <span className="block font-semibold">{x.customer_name} <span className="text-xs font-normal text-muted-foreground">· {fill(t.tkTicketsN, { n: x.tickets })}</span></span>
-                    {flyingSoon(r) && <span className="block text-xs font-bold text-[#8a5a12]">{t.tkSoonLabel}</span>}
-                  </button>
-                  <MoreMenu size="icon" actions={actions(r)} />
-                </div>
-                <button type="button" onClick={() => open(r)} className="mt-1.5 block w-full cursor-pointer text-start text-sm"><RouteLines x={x} date={date} /></button>
-                <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                  <div><dt className="text-muted-foreground">{t.tiTotalSell}</dt><dd className="font-semibold"><Amount n={r.totalSell} /></dd></div>
-                  <div><dt className="text-muted-foreground">{t.tiTotalBuy}</dt><dd className="font-semibold"><Amount n={r.totalBuy} /></dd></div>
-                  <div><dt className="text-muted-foreground">{t.tiGrossProfit}</dt><dd className={`font-semibold ${r.profit < 0 ? "text-destructive" : "text-success"}`}><Amount n={r.profit} /></dd></div>
-                </dl>
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
-                  <div className="space-y-1"><span className="block text-muted-foreground">{t.tiSecCustomer}</span><StateBadge state={r.custStatus} />{r.custRemaining > 0 && <span className="block">{t.tiRemaining}: <Amount n={r.custRemaining} className="font-semibold text-destructive" /></span>}</div>
-                  <div className="space-y-1"><span className="block text-muted-foreground">{t.tiSecAgency}{r.agencyName ? ` · ${r.agencyName}` : ""}</span><StateBadge state={r.agStatus} />{r.agRemaining > 0 && <span className="block">{t.tiRemaining}: <Amount n={r.agRemaining} className="font-semibold text-[#8a5a12]" /></span>}</div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        {/* Phone (and beside an open ticket): one card per ticket; everything else is on the ticket itself. */}
+        {cardList}
+        <Pager page={pg.page} pages={pg.pages} total={filtered.length} onPage={(p) => { setPage(p); window.scrollTo({ top: 0 }); }} />
       </>}
     </div>
   );
+
+  return <RecordSplit list={list} record={recordView} label={t.tkTitle} />;
 }
 
 /* ------------------------------------------------------------------ */
 /* View details                                                        */
 /* ------------------------------------------------------------------ */
-function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, onDelete }: {
+function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, onDelete, onOpenInvoice }: {
   row: TicketRow; accounts: Accounts | null; payments: TicketPayment[]; date: (d: string | null) => string; reload: () => Promise<void>;
-  onBack: () => void; onEdit: () => void; onDelete: () => void;
+  onBack: () => void; onEdit: () => void; onDelete: () => void; onOpenInvoice?: ((number: string) => void) | undefined;
 }) {
   const { t } = useAdminI18n();
   const x = row.ticket;
@@ -473,23 +527,29 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
             {info(t.tiOutbound, <><RoutePath codes={outboundRoute(x)} full={outboundCities(x)} /><span className="block text-xs text-muted-foreground">{date(x.travel_date)} · {x.stops.length ? fill(t.tiStopsN, { n: x.stops.length }) : t.tiDirectShort}</span></>)}
             {x.trip_type === "return" && info(t.tiReturnFlight, <><RoutePath codes={returnRoute(x)} full={returnCities(x)} /><span className="block text-xs text-muted-foreground">{date(x.return_date)} · {x.return_stops.length ? fill(t.tiStopsN, { n: x.return_stops.length }) : t.tiDirectShort}</span></>)}
             {x.notes && info(t.notesOpt, <bdi dir="auto">{x.notes}</bdi>)}
-            {invoiceNo && info(t.tiBooking, invoiceNo)}
+            {invoiceNo && info(t.tiBooking, onOpenInvoice ? <button type="button" className="cursor-pointer font-semibold text-secondary underline" onClick={() => onOpenInvoice(invoiceNo)}><bdi dir="ltr">{invoiceNo}</bdi></button> : <bdi dir="ltr">{invoiceNo}</bdi>)}
           </dl>
         </Panel>
-        <Panel>
-          <h3 className="kh-h3">{t.tiSecSellingDetails}</h3>
-          <dl className="mt-2 divide-y divide-border text-sm">
-            {info(t.tiSellPer, <Amount n={x.sell_price} />)}
-            <Row label={t.tiTotalSell} strong><Amount n={row.totalSell} /> <span className="block text-xs font-normal text-muted-foreground"><bdi dir="ltr">{x.tickets} × {rs(x.sell_price)}</bdi></span></Row>
-          </dl>
-        </Panel>
-        <Panel>
-          <h3 className="kh-h3">{t.tiSecPurchasingDetails}</h3>
-          <dl className="mt-2 divide-y divide-border text-sm">
-            {info(t.tiAgency, row.agencyName || <span className="font-semibold text-destructive">{t.tkNoAgencyShort}</span>)}
-            {info(t.tiBuyPer, <Amount n={x.buy_price} />)}
-            <Row label={t.tiTotalBuy} strong><Amount n={row.totalBuy} /> <span className="block text-xs font-normal text-muted-foreground"><bdi dir="ltr">{x.tickets} × {rs(x.buy_price)}</bdi></span></Row>
-          </dl>
+        {/* One place for the prices and the profit; paid and remaining are in the two payment boxes below. */}
+        <Panel className="lg:col-span-2">
+          <div className="grid gap-x-8 sm:grid-cols-2">
+            <div>
+              <h3 className="kh-h3">{t.tiSecSellingDetails}</h3>
+              <dl className="mt-2 divide-y divide-border text-sm">
+                {info(t.tiSellPer, <Amount n={x.sell_price} />)}
+                <Row label={t.tiTotalSell} strong><Amount n={row.totalSell} /> <span className="block text-xs font-normal text-muted-foreground"><bdi dir="ltr">{x.tickets} × {rs(x.sell_price)}</bdi></span></Row>
+              </dl>
+            </div>
+            <div>
+              <h3 className="kh-h3 max-sm:mt-4">{t.tiSecPurchasingDetails}</h3>
+              <dl className="mt-2 divide-y divide-border text-sm">
+                {info(t.tiAgency, row.agencyName || <span className="font-semibold text-destructive">{t.tkNoAgencyShort}</span>)}
+                {info(t.tiBuyPer, <Amount n={x.buy_price} />)}
+                <Row label={t.tiTotalBuy} strong><Amount n={row.totalBuy} /> <span className="block text-xs font-normal text-muted-foreground"><bdi dir="ltr">{x.tickets} × {rs(x.buy_price)}</bdi></span></Row>
+              </dl>
+            </div>
+          </div>
+          <dl className="mt-3 border-t border-border pt-2 text-sm"><Row label={t.tiGrossProfit} strong><Amount n={row.profit} className={row.profit < 0 ? "text-destructive" : "text-success"} /></Row></dl>
         </Panel>
       </div>
 
@@ -504,22 +564,6 @@ function TicketDetails({ row, accounts, payments, date, reload, onBack, onEdit, 
           onSave={saveAgency} onDelete={deleteAgency} date={date} />
       </div>
 
-      <Panel>
-        <h3 className="kh-h3">{t.tiSecSummary}</h3>
-        <dl className="mt-2 grid gap-x-8 text-sm sm:grid-cols-2">
-          <div className="divide-y divide-border">
-            {info(t.tiTotalSell, <Amount n={row.totalSell} />)}
-            {info(t.tiTotalBuy, <Amount n={row.totalBuy} />)}
-            <Row label={t.tiGrossProfit} strong><Amount n={row.profit} className={row.profit < 0 ? "text-destructive" : "text-success"} /></Row>
-          </div>
-          <div className="divide-y divide-border">
-            {info(t.tiCustPaid, row.custStatus === "booking" ? fill(t.tiInBookingN, { n: invoiceNo }) : <Amount n={row.custPaid} />)}
-            {info(t.tiCustRemaining, row.custStatus === "booking" ? "—" : <Amount n={row.custRemaining} className={row.custRemaining > 0 ? "font-semibold text-destructive" : ""} />)}
-            {info(t.tiAgPaid, <Amount n={row.agPaid} />)}
-            {info(t.tiAgRemaining, <Amount n={row.agRemaining} className={row.agRemaining > 0 ? "font-semibold text-[#8a5a12]" : ""} />)}
-          </div>
-        </dl>
-      </Panel>
     </div>
   );
 }
@@ -603,16 +647,18 @@ function PaymentForm({ id, side, total, others, start, defaultMethod, onSave, on
   const [f, setF] = useState<{ date: string; amount: string; method: string; note: string }>({ date: start?.date ?? today(), amount: start ? String(start.amount) : "", method: start?.method ?? defaultMethod, note: start?.note ?? "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false); // a double click can't send the payment twice
   const left = Math.max(0, Math.round((total - others) * 100) / 100);
 
   async function submit() {
+    if (saving.current) return;
     const amount = num(f.amount);
     if (!f.date) { setError(t.tiNeedDate); return; }
     const p = checkPayment(total, others, amount);
     if (p) { setError(p.kind === "zero" ? t.tiNeedAmount : fill(side === "customer" ? t.tiOverCustomer : t.tiOverAgency, { amount: rs(p.left) })); return; }
-    setBusy(true); setError(null);
+    saving.current = true; setBusy(true); setError(null);
     const e = await onSave({ date: f.date, amount, method: f.method, note: f.note });
-    setBusy(false);
+    saving.current = false; setBusy(false);
     if (e) setError(e);
   }
 
@@ -620,21 +666,22 @@ function PaymentForm({ id, side, total, others, start, defaultMethod, onSave, on
     <form id={id} className="mt-3 space-y-3 rounded-md border border-dashed border-border p-3" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <p className="text-sm font-semibold">{start ? t.tiEditPayment : side === "customer" ? t.tiAddCustPay : t.tiAddAgPay}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t.tiPayDate}><input type="date" required dir="ltr" className="field text-start" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
-        <Field label={t.tiPayAmount} hint={fill(t.tiMaxHint, { amount: rs(left) })}>
-          <input type="number" inputMode="decimal" min={1} step="any" required dir="ltr" className="field text-start" placeholder={String(left)} value={f.amount} aria-invalid={!!error}
+        {/* Same words as the invoice payment form (UX audit). The amount starts empty: no grey number that looks filled. */}
+        <Field label={t.acPayDate}><input type="date" required dir="ltr" className="field text-start" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+        <Field label={t.acPayAmount} hint={fill(t.acPayUpTo, { amount: rs(left) })}>
+          <input type="number" inputMode="decimal" min={1} step="any" required dir="ltr" className="field text-start" value={f.amount} aria-invalid={!!error}
             onChange={(e) => { setF({ ...f, amount: e.target.value }); setError(null); }} autoFocus />
         </Field>
         <Field label={t.acPayMethod}>
           <select className="field" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{METHODS.map((m) => <option key={m} value={m}>{methodLabel(t, m)}</option>)}</select>
         </Field>
-        <Field label={t.tiPayNote}><input dir="auto" className="field" maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+        <Field label={t.acPayRef}><input dir="auto" className="field" maxLength={500} placeholder={t.acPayRefPh} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
       </div>
       {left > 0 && num(f.amount) !== left && <button type="button" className="cursor-pointer text-xs font-semibold text-secondary underline" onClick={() => { setF({ ...f, amount: String(left) }); setError(null); }}>{fill(t.tiFillRemaining, { amount: rs(left) })}</button>}
       {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-sm font-semibold text-destructive">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>{t.close}</Button>
-        <Button type="submit" variant="gold" disabled={busy}><Save /> {busy ? t.acSaving : t.tiSavePayment}</Button>
+        <Button type="submit" variant="gold" disabled={busy} aria-busy={busy || undefined}><Save /> {busy ? t.acSaving : start ? t.tiSaveChanges : t.tiSavePayment}</Button>
       </div>
     </form>
   );
@@ -664,7 +711,9 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
   const totalSell = count * sell, totalBuy = count * buy;
   const bad = (k: string) => missing.includes(k);
 
+  const saving = useRef(false);
   async function save() {
+    if (saving.current) return; // a double click can't save the ticket twice
     const need: Array<[string, boolean]> = [
       ["customer_name", !f.customer_name.trim()], ["customer_phone", f.customer_phone.replace(/\D/g, "").length < 7],
       ["tickets", !(count >= 1) || String(count) !== f.tickets.trim()], ["purchase_date", !f.purchase_date],
@@ -678,24 +727,24 @@ function TicketForm({ ticket, row, accounts, reload, onCancel, onSaved }: { tick
     if (miss.length) { setError(t.tiFixFields); return; }
     if (row && row.custStatus !== "booking" && totalSell < row.custPaid) { setError(fill(t.tiSellBelowPaid, { total: rs(totalSell), paid: rs(row.custPaid) })); return; }
     if (row && totalBuy < row.agPaid) { setError(fill(t.tiBuyBelowPaid, { total: rs(totalBuy), paid: rs(row.agPaid) })); return; }
-    setBusy(true);
+    saving.current = true; setBusy(true);
     let agencyId: string | null = f.agency_id;
     if (agencyId === "__new") {
       agencyId = await createAgency({ name: newAgency.name, kind: newAgency.kind }, t);
-      if (!agencyId) { setBusy(false); return; }
+      if (!agencyId) { saving.current = false; setBusy(false); return; }
     }
     const agencyName = accounts?.agencies.find((a) => a.id === agencyId)?.name ?? newAgency.name.trim();
     const body = {
       customer_name: f.customer_name.trim(), customer_phone: f.customer_phone.trim(), tickets: count, purchase_date: f.purchase_date,
-      flight_from: f.flight_from.trim(), flight_to: f.flight_to.trim(), travel_date: f.travel_date, sell_price: sell, buy_price: buy,
-      trip_type: f.trip_type, stops: f.stops.map((x) => x.trim()).filter(Boolean),
-      return_date: f.trip_type === "return" ? f.return_date : null, return_stops: f.trip_type === "return" ? f.return_stops.map((x) => x.trim()).filter(Boolean) : [],
-      return_from: f.trip_type === "return" ? f.return_from.trim() : "", return_to: f.trip_type === "return" ? f.return_to.trim() : "",
+      flight_from: codeCase(f.flight_from), flight_to: codeCase(f.flight_to), travel_date: f.travel_date, sell_price: sell, buy_price: buy,
+      trip_type: f.trip_type, stops: f.stops.map(codeCase).filter(Boolean),
+      return_date: f.trip_type === "return" ? f.return_date : null, return_stops: f.trip_type === "return" ? f.return_stops.map(codeCase).filter(Boolean) : [],
+      return_from: f.trip_type === "return" ? codeCase(f.return_from) : "", return_to: f.trip_type === "return" ? codeCase(f.return_to) : "",
       agency_id: agencyId, agency: agencyName, notes: f.notes.trim(),
     };
     const sb = getSupabase();
     const res = ticket ? await sb.from("tickets").update(body).eq("id", ticket.id).select("id").single() : await sb.from("tickets").insert(body).select("id").single();
-    setBusy(false);
+    saving.current = false; setBusy(false);
     if (res.error) { setError(res.error.message); return; }
     toast.success(t.tkSaved);
     await reload();

@@ -39,6 +39,10 @@ const data: Accounts = {
 };
 const ctx: AccountsCtx = { payment: { bankName: "Meezan Bank", accountTitle: "Karwan-e-Hasnat", accountNumber: "0101", iban: "", jazzCash: "", easypaisa: "" }, groups: ["Ramadan group"] };
 
+// The invoices list opens on "To collect" and keeps history sections folded (UX audit, Nov 2026); these helpers
+// show everything, as a member of staff would with one tap.
+const showAll = () => fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${adminDicts.en.acFilterAll}`) }));
+const unfold = (title: string) => { const b = screen.getByRole("button", { name: title }); if (b.getAttribute("aria-expanded") !== "true") fireEvent.click(b); };
 const wrap = (ui: ReactNode) => render(<AdminI18nContext.Provider value={{ lang: "en", t: adminDicts.en, setLang: () => {} }}>{ui}</AdminI18nContext.Provider>);
 
 describe("admin accounts", () => {
@@ -54,12 +58,14 @@ describe("admin accounts", () => {
 
   it("lists invoices with status and opens one", () => {
     wrap(<InvoicesTab data={data} reload={async () => {}} prefill={null} clearPrefill={() => {}} ctx={ctx} />);
+    showAll();
     expect(screen.getByText("Partly paid", { selector: "span" })).toBeTruthy();
     expect(screen.getByText("Paid", { selector: "span" })).toBeTruthy();
     expect(screen.getByText("Cancelled", { selector: "span" })).toBeTruthy();
     fireEvent.click(screen.getByText("Ali Khan"));
     expect(screen.getByText("Payments received")).toBeTruthy();
     expect(screen.getByText("Agency costs for this booking")).toBeTruthy();
+    unfold(adminDicts.en.acAgOnInvoice);
     expect(screen.getByText("Part paid")).toBeTruthy();
     expect(screen.getByText("Left after agency costs").parentElement!.textContent).toContain(money(500000));
   });
@@ -85,6 +91,7 @@ describe("admin accounts", () => {
     expect(sky.textContent).toContain(money(360000));
     fireEvent.click(screen.getByText("Al Noor Visas"));
     expect(screen.getByText("Hotels + visa Ali Khan")).toBeTruthy();
+    unfold(adminDicts.en.agPayments);
     expect(screen.getByText("KH-PV-2026-0001")).toBeTruthy();
     expect(screen.getByText(adminDicts.en.agAdvanceNote)).toBeTruthy(); // the 50k payment isn't tied to a bill
   });
@@ -119,6 +126,7 @@ describe("admin accounts", () => {
 
   it("shows paid invoices as paid in full and groups invoices by month", () => {
     wrap(<InvoicesTab data={data} reload={async () => {}} prefill={null} clearPrefill={() => {}} ctx={ctx} />);
+    showAll();
     expect(screen.getAllByText(adminDicts.en.acPaidInFull)).toHaveLength(1); // Sara Ahmed
     expect(screen.getByText(new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }))).toBeTruthy();
   });
@@ -153,6 +161,7 @@ describe("admin accounts", () => {
   it("shows receipt numbers and proof status on payments", () => {
     wrap(<InvoicesTab data={data} reload={async () => {}} prefill={null} clearPrefill={() => {}} ctx={ctx} />);
     fireEvent.click(screen.getByText("Ali Khan"));
+    unfold(adminDicts.en.acPayments);
     expect(screen.getByText("KH-RC-2026-0001")).toBeTruthy();
     expect(screen.getAllByText(adminDicts.en.acNoProof).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: adminDicts.en.acShareReceipt })).toBeTruthy();

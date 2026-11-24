@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronRight, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
 import { RemindButton, money, type Accounts, type AccountsCtx } from "@/components/admin-accounts";
+import { Collapsible } from "@/components/admin-layout";
 import { monthlySeries, payables, receivables, sumSeries, yearlySeries, type PeriodPoint } from "@/lib/dashboard";
 
 const todayStr = () => new Date().toLocaleDateString("en-CA");
@@ -37,8 +38,9 @@ function Amount({ n, className = "" }: { n: number; className?: string }) {
 /* ------------------------------------------------------------------ */
 export type StripData = { newCount: number | null; oldestNewDays: number | null; waiting: number | null; next: { name: string; when: string; seats: string } | null };
 
-export function OverviewDashboard({ data, ctx, reload, strip, go }: {
+export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, beforeCharts }: {
   data: Accounts | null; ctx: AccountsCtx; reload: () => Promise<void>; strip: StripData; go: (tab: "enquiries" | "invoices" | "agency" | "reports" | "departures") => void;
+  openInvoice?: (number: string) => void; beforeCharts?: ReactNode;
 }) {
   const { t, lang } = useAdminI18n();
   const today = todayStr();
@@ -82,7 +84,9 @@ export function OverviewDashboard({ data, ctx, reload, strip, go }: {
             {rec?.rows.slice(0, 4).map((r) => (
               <li key={r.invoice.id} className="grid grid-cols-1 gap-y-1.5 py-3">
                 <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="font-bold">{r.invoice.customer_name}</span>
+                  {openInvoice
+                    ? <button type="button" className="cursor-pointer text-start font-bold hover:underline focus-visible:underline" onClick={() => openInvoice(r.invoice.number)}><bdi dir="auto">{r.invoice.customer_name}</bdi> <bdi dir="ltr" className="font-mono text-xs font-normal text-muted-foreground">{r.invoice.number}</bdi></button>
+                    : <span className="font-bold">{r.invoice.customer_name}</span>}
                   {r.bucket === "late" ? <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{fill(t.dbDaysLate, { n: r.daysLate })}</Pill>
                     : r.invoice.due_date ? <Pill tone={r.bucket === "week" ? "soon" : "plain"}>{r.bucket === "week" && <Clock3 className="h-3 w-3" aria-hidden="true" />}{fill(t.dbDue, { date: date(r.invoice.due_date) })}</Pill>
                     : <Pill tone="plain">{t.dbNoDue}</Pill>}
@@ -126,7 +130,12 @@ export function OverviewDashboard({ data, ctx, reload, strip, go }: {
         </section>
       </div>
 
-      {data && <SalesProfit data={data} today={today} />}
+      {beforeCharts}
+      {data && (
+        <Collapsible title={t.dbSalesTitle} summary={t.dbChartsSummary} storageKey="today-charts" className="p-0">
+          <SalesProfit data={data} today={today} />
+        </Collapsible>
+      )}
     </div>
   );
 }
