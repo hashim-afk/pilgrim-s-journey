@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
+import { fetchAll } from "@/lib/fetch-all";
 import { whatsappReplyUrl } from "@/lib/reply-templates";
 import {
   ROOM_TYPES, calculatePackage, emptyPackage, normalisePackageInputs,
@@ -56,9 +57,10 @@ export function usePackagesData() {
     const id = ++request.current;
     const sb = getSupabase();
     const [h, q, t] = await Promise.all([
-      sb.from("hotels").select("*").order("name").limit(1000),
-      sb.from("package_quotes").select("*").order("created_at", { ascending: false }).limit(1000),
-      sb.from("tickets").select("*").order("purchase_date", { ascending: false }).limit(5000),
+      // Read page by page: Supabase sends at most 1,000 rows per request.
+      fetchAll((a, b) => sb.from("hotels").select("*").order("name").order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("package_quotes").select("*").order("created_at", { ascending: false }).order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("tickets").select("*").order("purchase_date", { ascending: false }).order("id").range(a, b)),
     ]);
     const err = h.error ?? q.error ?? t.error;
     if (id !== request.current) return false;

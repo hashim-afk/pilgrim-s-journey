@@ -29,6 +29,7 @@ import { HOTEL_DRAFT_KEY } from "@/lib/hotel-draft";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import logo from "@/assets/logo.png";
 import { DATE_TIME } from "@/lib/admin-format";
+import { fetchAll } from "@/lib/fetch-all";
 import { adminHash, parseAdminHash, type AdminRoute, type AdminTab } from "@/lib/admin-route";
 import { RecordSplit, SPLIT_QUERY, useSplitView } from "@/components/admin-layout";
 // The redesign's stylesheet: linked from this route only, so the public website never loads it.
@@ -344,7 +345,8 @@ function Dashboard({ email }: { email: string }) {
   const openRecord = useCallback((rec: string | null, opts: { replace?: boolean } = {}) => { go(shownTab.current, rec, opts); }, [go]);
 
   const loadEnquiries = useCallback(async () => {
-    const { data, error } = await getSupabase().from("enquiries").select("*").order("created_at", { ascending: false }).limit(500);
+    // All enquiries, page by page (the list used to stop at the newest 500, so counts and search missed older ones).
+    const { data, error } = await fetchAll((a, b) => getSupabase().from("enquiries").select("*").order("created_at", { ascending: false }).order("id").range(a, b));
     // A failed load keeps what is already on screen and is shown as an error, never as "no enquiries" (audit P0-3).
     if (error) { setEnquiriesError(error.message || "Network error"); return; }
     setEnquiriesError("");

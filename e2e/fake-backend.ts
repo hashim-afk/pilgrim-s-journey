@@ -871,8 +871,10 @@ export class FakeBackend {
         rows.filter((r) => matches(r, filters)),
         url.searchParams.get("order"),
       );
+      // supabase-js .range(from, to) sends offset + limit; the admin reads every table page by page.
+      const offset = Number(url.searchParams.get("offset") ?? 0);
       const limit = url.searchParams.get("limit");
-      if (limit) list = list.slice(0, Number(limit));
+      if (offset || limit) list = list.slice(offset, limit ? offset + Number(limit) : undefined);
       return reply(structuredClone(list));
     }
     if (method === "POST") {

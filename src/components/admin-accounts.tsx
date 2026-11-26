@@ -18,6 +18,7 @@ import { FilterChips, MoreMenu, WhatsAppMenu, type Chip } from "@/components/adm
 import { ConfirmDialog, DeleteButton, EmptyState, NoMatch } from "@/components/admin-kit";
 import { useLeave, useUnsavedChanges } from "@/components/admin-leave";
 import { Collapsible, FieldWarning, Pager, RecordSplit, pageOf, usePhone } from "@/components/admin-layout";
+import { fetchAll } from "@/lib/fetch-all";
 import logo from "@/assets/logo.png";
 import { DATE, DATE_TIME } from "@/lib/admin-format";
 
@@ -83,15 +84,16 @@ export function useAccounts() {
   const reload = useCallback(async (): Promise<boolean> => {
     const id = ++request.current;
     const sb = getSupabase();
+    // Every table is read page by page (Supabase sends at most 1,000 rows per request); "id" keeps the pages stable.
     const [inv, pay, ag, att, agencies, bills, alloc, tk] = await Promise.all([
-      sb.from("invoices").select("*").order("created_at", { ascending: false }).limit(2000),
-      sb.from("invoice_payments").select("*").order("paid_on", { ascending: false }).limit(5000),
-      sb.from("agency_payments").select("*").order("paid_on", { ascending: false }).limit(5000),
-      sb.from("attachments").select("*").order("created_at", { ascending: true }).limit(10000),
-      sb.from("agencies").select("*").order("name").limit(1000),
-      sb.from("agency_bills").select("*").order("bill_date", { ascending: true }).limit(10000),
-      sb.from("agency_payment_allocations").select("*").limit(20000),
-      sb.from("tickets").select("id, customer_name, agency_id, invoice_id, purchase_date, total_sell, total_buy").limit(10000),
+      fetchAll((a, b) => sb.from("invoices").select("*").order("created_at", { ascending: false }).order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("invoice_payments").select("*").order("paid_on", { ascending: false }).order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("agency_payments").select("*").order("paid_on", { ascending: false }).order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("attachments").select("*").order("created_at", { ascending: true }).order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("agencies").select("*").order("name").order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("agency_bills").select("*").order("bill_date", { ascending: true }).order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("agency_payment_allocations").select("*").order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("tickets").select("id, customer_name, agency_id, invoice_id, purchase_date, total_sell, total_buy").order("id").range(a, b)),
     ]);
     const err = inv.error ?? pay.error ?? ag.error ?? att.error ?? agencies.error ?? bills.error ?? alloc.error ?? tk.error;
     if (id !== request.current) return false; // a newer reload has started

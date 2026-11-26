@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
+import { fetchAll } from "@/lib/fetch-all";
 import { METHODS, methodLabel, printVoucher, today, type Accounts } from "@/components/admin-accounts";
 import { createAgency, useLedgers } from "@/components/admin-agencies";
 import { FilterChips, LoadError, Loading, MoreMenu, StaleBanner } from "@/components/admin-ui";
@@ -28,7 +29,8 @@ function useTicketPayments() {
   const [rows, setRows] = useState<TicketPayment[] | null>(null);
   const [error, setError] = useState("");
   const reload = useCallback(async () => {
-    const { data, error } = await getSupabase().from("ticket_payments").select("*").order("paid_on", { ascending: true }).order("created_at", { ascending: true }).limit(20000);
+    // Page by page: Supabase sends at most 1,000 rows per request, and a missing payment would make a ticket look unpaid.
+    const { data, error } = await fetchAll((a, b) => getSupabase().from("ticket_payments").select("*").order("paid_on", { ascending: true }).order("created_at", { ascending: true }).order("id").range(a, b));
     // Never treat a failed load as "no payments": every ticket would look unpaid (audit P0-3).
     if (error) { setError(error.message || "Network error"); return; }
     setError("");

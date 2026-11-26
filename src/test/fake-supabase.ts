@@ -4,7 +4,7 @@
  * awaiting the builder (or .single()/.maybeSingle()) asks the handler. Calls are recorded in `calls` in order.
  */
 export type Op = "select" | "insert" | "upsert" | "update" | "delete" | "rpc" | "storage.remove";
-export type Call = { table: string; op: Op; payload?: unknown; filters: Array<[string, unknown]> };
+export type Call = { table: string; op: Op; payload?: unknown; filters: Array<[string, unknown]>; range?: [number, number] };
 export type Answer = { data?: unknown; error?: { message: string; code?: string } | null };
 export type Handler = (call: Call) => Answer | Promise<Answer>;
 
@@ -13,7 +13,9 @@ export function fakeSupabase(handler: Handler) {
   const answer = async (call: Call) => {
     calls.push(call);
     const a = await handler(call);
-    return { data: a.data ?? null, error: a.error ?? null };
+    // .range(from, to) pages a list the way Supabase does: the handler answers with the whole list.
+    const data = call.range && Array.isArray(a.data) ? a.data.slice(call.range[0], call.range[1] + 1) : a.data;
+    return { data: data ?? null, error: a.error ?? null };
   };
   function builder(table: string) {
     const call: Call = { table, op: "select", filters: [] };
@@ -21,6 +23,10 @@ export function fakeSupabase(handler: Handler) {
       select: () => b,
       order: () => b,
       limit: () => b,
+      range: (from: number, to: number) => {
+        call.range = [from, to];
+        return b;
+      },
       eq: (col: string, v: unknown) => {
         call.filters.push([col, v]);
         return b;
