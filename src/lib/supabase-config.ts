@@ -1,4 +1,5 @@
 import { resolveSupabaseTarget } from "./supabase-target";
+import { ADMIN_DEMO, DEMO_KEY, DEMO_URL, installDemo } from "../demo/admin-demo";
 
 /** VERCEL_ENV at build time ("production" | "preview" | "development"), set by vite.config.ts; absent elsewhere. */
 declare const __DEPLOY_ENV__: string | undefined;
@@ -16,9 +17,11 @@ declare const __DEPLOY_ENV__: string | undefined;
  * project (e.g. staging for a Preview). Without them only Vercel's production build uses the production project;
  * see ./supabase-target.ts.
  */
+// DEMO BRANCH ONLY: outside Vercel's production build, point at the in-browser demo data (src/demo/admin-demo.ts).
+installDemo();
 export const SUPABASE_TARGET = resolveSupabaseTarget({
-  url: import.meta.env["VITE_SUPABASE_URL"],
-  key: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
+  url: ADMIN_DEMO ? DEMO_URL : import.meta.env["VITE_SUPABASE_URL"],
+  key: ADMIN_DEMO ? DEMO_KEY : import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
   deployEnv: typeof __DEPLOY_ENV__ === "undefined" ? "" : __DEPLOY_ENV__,
 });
 export const SUPABASE_URL: string = SUPABASE_TARGET.url;
