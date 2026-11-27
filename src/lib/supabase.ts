@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase-config";
+import { ADMIN_DEMO, demoFetch } from "../demo/admin-demo";
 
 /**
  * The Supabase client (used by /admin and the enquiry form). The connection details live in ./supabase-config.ts,
@@ -24,6 +25,8 @@ export function getSupabase(): SupabaseClient {
   }
   browserClient ??= createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: "kh-admin-auth" },
+    // DEMO BRANCH ONLY: answered in the browser, never by a real database.
+    ...(ADMIN_DEMO ? { global: { fetch: demoFetch } } : {}),
   });
   return browserClient;
 }
