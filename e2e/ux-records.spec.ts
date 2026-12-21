@@ -150,7 +150,8 @@ test.describe("risky actions and messages", () => {
     const be = new FakeBackend();
     await useFakeBackend(page, be);
     await page.goto("/admin#enquiries/e1");
-    await page.getByRole("button", { name: "Contacted", pressed: false }).click();
+    // At laptop width the enquiries list (with its own status filters) sits beside the open enquiry; act on the enquiry.
+    await page.getByRole("button", { name: "Contacted", pressed: false }).and(page.locator(":not(aside *)")).click();
     await expect(page.getByText("Marked as Contacted.")).toBeVisible();
     await page.getByLabel("Private note (only visible here)").fill("Called back");
     await page.getByRole("button", { name: "Save note" }).click();
