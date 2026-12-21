@@ -348,14 +348,14 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
         {/* Computer: the full table, scrolls sideways; the customer column stays put. Beside an open ticket: cards. */}
         {!compact && !allCols && (
         <div className="hidden rounded-xl border border-border bg-card @2xl:block">
-          <p className="border-b border-border ps-4 pe-2.5 py-2 text-xs text-muted-foreground">{t.tiCompactHint}</p>
+          <p className="border-b border-border ps-3 pe-2 py-2 text-xs text-muted-foreground">{t.tiCompactHint}</p>
           <div tabIndex={-1} role="region" aria-label={t.tkTitle} className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="text-[13px] text-muted-foreground">
                 <tr className="border-b border-border">
-                  <th scope="col" className="ps-4 pe-2.5 py-2.5 text-start font-medium">{t.tiSecCustomer}</th>
+                  <th scope="col" className="ps-3 pe-2 py-2.5 text-start font-medium">{t.tiSecCustomer}</th>
                   <th scope="col" className="px-2.5 py-2.5 text-start font-medium">{t.tiColRouteDates}</th>
-                  <th scope="col" className="px-2.5 py-2.5 text-end font-medium">{t.tiColTickets}</th>
+                  <th scope="col" className="px-2 py-2.5 text-end font-medium">{t.tiColTickets}</th>
                   <th scope="col" className="px-2.5 py-2.5 text-end font-medium">{t.tiSecSelling}</th>
                   <th scope="col" className="px-2.5 py-2.5 text-end font-medium">{t.tiSecAgency}</th>
                   <th scope="col" className="px-2.5 py-2.5 text-end font-medium">{t.tiGrossProfit}</th>
@@ -367,7 +367,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
                   const x = r.ticket;
                   return (
                     <tr key={x.id} className="group align-top hover:bg-muted/40">
-                      <th scope="row" className="ps-4 pe-2.5 py-3 text-start font-normal">
+                      <th scope="row" className="ps-3 pe-2 py-3 text-start font-normal">
                         <button type="button" onClick={() => open(r)} className="cursor-pointer text-start font-semibold hover:underline"><bdi dir="auto">{x.customer_name}</bdi></button>
                         {x.customer_phone && <span className="block font-mono text-xs text-muted-foreground"><bdi dir="ltr">{x.customer_phone}</bdi></span>}
                         {flyingSoon(r) && <span className="block text-xs font-medium text-[var(--kh-amber)]">{t.tkSoonLabel}</span>}
@@ -376,7 +376,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
                         <RouteLines x={x} date={date} />
                         <span className="mt-1 block text-xs text-muted-foreground">{fill(t.tiBoughtOn, { date: date(x.purchase_date) })}</span>
                       </td>
-                      <td className="px-2.5 py-3 text-end font-mono tabular-nums">{x.tickets}</td>
+                      <td className="px-2 py-3 text-end font-mono tabular-nums">{x.tickets}</td>
                       <td className="px-2.5 py-3 text-end">
                         <Amount n={r.totalSell} className="font-medium" />
                         <span className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -392,14 +392,14 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
                         </span>
                       </td>
                       <td className={`px-2.5 py-3 text-end font-medium ${r.profit < 0 ? "text-destructive" : ""}`}><Amount n={r.profit} /></td>
-                      <td className="ps-1 pe-3 py-2 text-end"><MoreMenu size="icon" actions={actions(r)} /></td>
+                      <td className="ps-0 pe-2 py-2 text-end"><MoreMenu size="icon" actions={actions(r)} /></td>
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot className="border-t border-foreground/20 text-[13px]">
                 <tr>
-                  <th scope="row" className="ps-4 pe-2.5 py-3 text-start font-medium whitespace-nowrap">{fill(t.tiRowsShown, { n: filtered.length })}</th>
+                  <th scope="row" className="ps-3 pe-2 py-3 text-start font-medium whitespace-nowrap">{fill(t.tiRowsShown, { n: filtered.length })}</th>
                   <td />
                   <td className="px-2.5 py-3 text-end font-mono font-medium tabular-nums">{s.tickets}</td>
                   <td className="px-2.5 py-3 text-end"><Amount n={s.sales} className="font-medium" /><span className="block text-xs text-destructive">{fill(t.tiLeftAmount, { amount: rs(s.customerOutstanding) })}</span></td>
