@@ -350,7 +350,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
         <div className="hidden rounded-xl border border-border bg-card @2xl:block">
           <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiCompactHint}</p>
           <div tabIndex={-1} role="region" aria-label={t.tkTitle} className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-sm">
+            <table className="w-full min-w-[760px] text-sm">
               <thead className="text-[13px] text-muted-foreground">
                 <tr className="border-b border-border">
                   <th scope="col" className="px-4 py-2.5 text-start font-medium">{t.tiSecCustomer}</th>
@@ -385,7 +385,7 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
                         </span>
                       </td>
                       <td className="px-3 py-3 text-end">
-                        <span className="block truncate">{r.agencyName ? <><span className="text-muted-foreground">{r.agencyName}</span> <Amount n={r.totalBuy} className="ms-1 font-medium" /></> : <span className="text-xs font-semibold text-destructive">{t.tkNoAgencyShort}</span>}</span>
+                        {r.agencyName ? <><Amount n={r.totalBuy} className="font-medium" /><span className="block max-w-[11rem] truncate ms-auto text-xs text-muted-foreground" title={r.agencyName}><bdi dir="auto">{r.agencyName}</bdi></span></> : <span className="text-xs font-semibold text-destructive">{t.tkNoAgencyShort}</span>}
                         <span className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
                           <StateBadge state={r.agStatus} />
                           {r.agRemaining > 0 && r.agRemaining < r.totalBuy && <span className="text-xs text-[var(--kh-amber)]">{fill(t.tiLeftAmount, { amount: rs(r.agRemaining) })}</span>}
