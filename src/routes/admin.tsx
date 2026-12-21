@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { departureDay } from "@/lib/departure-day";
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
@@ -51,8 +52,7 @@ const HotelsTab = lazy(() => import("@/components/admin-hotels").then((m) => ({ 
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [{ title: "Admin | Karwan-e-Hasnat" }, { name: "robots", content: "noindex, nofollow" }],
-    // The admin's own fonts load here only, so the public website does not download them (Dec 2026 audit).
-    links: [{ rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&display=swap" }, { rel: "stylesheet", href: khCss }],
+    links: [{ rel: "stylesheet", href: khCss }],
   }),
   component: AdminPage,
 });
@@ -607,16 +607,16 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
     waiting: enquiries ? count("new") + count("contacted") : null,
     next: next ? {
       name: l(next.name),
-      when: next.exactDate ? new Date(next.exactDate + "T00:00:00").toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", { day: "numeric", month: "short" }) : l(next.approxMonth),
+      when: next.exactDate ? departureDay(next.exactDate, lang) : l(next.approxMonth),
       seats: typeof next.seatsLeft === "number" ? fill(t.ovSeats, { n: next.seatsLeft }) : "",
     } : null,
   };
-  const today = new Date().toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const today = new Date().toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <div className="flex flex-col gap-7">
       {/* Canvas "Today": date, greeting, one line, and the day's main actions (the app's three quick actions, M4). */}
-      <PageHead eyebrow={today} title={t.greeting} sub={t.ovToday} actions={<>
+      <PageHead title={today} sub={`${t.greeting}${lang === "ur" ? "۔" : "."} ${t.ovToday}`} actions={<>
         <Button variant="outline" onClick={() => go("enquiries")}><Inbox /> {t.qaEnquiries}</Button>
         <Button variant="outline" onClick={() => quick("agency")}><Building2 /> {t.qaAgency}</Button>
         <Button variant="gold" onClick={() => quick("invoice")}><FileText /> {t.qaInvoice}</Button>

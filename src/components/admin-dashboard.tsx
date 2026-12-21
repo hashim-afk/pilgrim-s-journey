@@ -7,24 +7,27 @@ import { Collapsible } from "@/components/admin-layout";
 import { monthlySeries, payables, receivables, sumSeries, yearlySeries, type PeriodPoint } from "@/lib/dashboard";
 
 const todayStr = () => new Date().toLocaleDateString("en-CA");
-const COST = "#c49a45";
-const PROFIT = "#1d7a46";
-const LOSS = "#b42318";
+/* One accent (Dec 2026 redesign): profit in the navy, costs in a neutral step, a loss in red. */
+const COST = "#CFCBC3";
+const PROFIT = "#14243F";
+const LOSS = "#B42318";
+const AGENCY_TRACK = "#8D887F";
 
 type Lang = "en" | "ur";
 const monthName = (key: string, lang: Lang, style: "short" | "long" | "narrow" = "short") =>
   new Date(key.length === 7 ? `${key}-01T00:00:00` : `${key}-01-01T00:00:00`).toLocaleDateString(lang === "ur" ? "ur-PK" : "en-GB", key.length === 7 ? { month: style, ...(style === "long" ? { year: "numeric" } : {}) } : { year: "numeric" });
 
 function Label({ children }: { children: ReactNode }) {
-  return <span className="text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">{children}</span>;
+  return <span className="text-[15px] font-medium text-foreground">{children}</span>;
 }
 function Pill({ tone, children }: { tone: "late" | "soon" | "plain"; children: ReactNode }) {
-  const cls = tone === "late" ? "bg-destructive/10 text-destructive" : tone === "soon" ? "bg-accent/20 text-[#8a5a12]" : "bg-muted text-muted-foreground";
-  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${cls}`}>{children}</span>;
+  // A status is a coloured word, not a filled pill: red when late, amber when due soon, muted otherwise.
+  const cls = tone === "late" ? "text-destructive" : tone === "soon" ? "text-[var(--kh-amber)]" : "text-muted-foreground";
+  return <span className={`inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-medium ${cls}`}>{children}</span>;
 }
 function Track({ share, color }: { share: number; color: string }) {
   return (
-    <span className="col-span-full block h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+    <span className="col-span-full block h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
       <span className="block h-full rounded-full" style={{ width: `${Math.round(share * 100)}%`, background: color }} />
     </span>
   );
@@ -51,16 +54,16 @@ export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, b
   const date = (d: string) => new Date(d + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" });
 
   const stripCell = (label: string, value: ReactNode, hint: ReactNode, onClick: () => void) => (
-    <button type="button" onClick={onClick} className="min-w-0 border-border p-4 text-start transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary [&:not(:first-child)]:border-s max-md:[&:nth-child(3)]:border-s-0 max-md:[&:nth-child(n+3)]:border-t">
+    <button type="button" onClick={onClick} className="min-w-0 border-border p-4 text-start transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--kh-focus)] [&:not(:first-child)]:border-s max-md:[&:nth-child(3)]:border-s-0 max-md:[&:nth-child(n+3)]:border-t">
       <Label>{label}</Label>
-      <span className={`mt-1 block font-extrabold tabular-nums ${typeof value === "string" && value.length > 8 ? "text-base leading-snug" : "text-xl"}`}>{value}</span>
+      <span className={`mt-1.5 block tabular-nums ${typeof value === "string" && value.length > 8 ? "text-base font-medium leading-snug" : "font-mono text-2xl font-medium"}`}>{value}</span>
       <span className="block truncate text-xs text-muted-foreground">{hint}</span>
     </button>
   );
 
   return (
     <div className="space-y-5">
-      <section aria-label={t.dbStripLabel} className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card shadow-sm md:grid-cols-4">
+      <section aria-label={t.dbStripLabel} className="grid grid-cols-2 overflow-hidden rounded-[14px] border border-border bg-card md:grid-cols-4">
         {stripCell(t.ovNew, strip.newCount ?? "…", strip.oldestNewDays !== null && strip.newCount ? fill(t.dbOldest, { n: strip.oldestNewDays }) : t.dbNoneWaiting, () => go("enquiries"))}
         {stripCell(t.dbWaiting, strip.waiting ?? "…", strip.waiting ? t.dbFollowUp : t.dbAllReplied, () => go("enquiries"))}
         {stripCell(t.dbBookedMonth, bookedThisMonth ?? "…", t.dbBookedHint, () => go("invoices"))}
@@ -69,9 +72,9 @@ export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, b
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Customers owe us */}
-        <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm">
+        <section className="min-w-0 rounded-[14px] border border-border bg-card p-5 md:p-6">
           <div className="flex items-center justify-between gap-2"><Label>{t.dbCollect}</Label><Button variant="link" size="sm" className="h-auto px-0" onClick={() => go("invoices")}>{t.dbInvoices} <ChevronRight className="rtl:-scale-x-100" /></Button></div>
-          <p className="mt-1 text-3xl font-extrabold text-success">{rec ? <Amount n={rec.total} /> : "…"}</p>
+          <p className="mt-2 font-mono text-[28px] font-medium leading-tight">{rec ? <Amount n={rec.total} /> : "…"}</p>
           {rec && rec.total > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {rec.byBucket.late > 0 && <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{t.dbLate} {money(rec.byBucket.late)}</Pill>}
@@ -103,9 +106,9 @@ export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, b
         </section>
 
         {/* We owe agencies */}
-        <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm">
+        <section className="min-w-0 rounded-[14px] border border-border bg-card p-5 md:p-6">
           <div className="flex items-center justify-between gap-2"><Label>{t.dbPay}</Label><Button variant="link" size="sm" className="h-auto px-0" onClick={() => go("agency")}>{t.dbAgencies} <ChevronRight className="rtl:-scale-x-100" /></Button></div>
-          <p className="mt-1 text-3xl font-extrabold text-[#8a5a12]">{pay ? <Amount n={pay.total} /> : "…"}</p>
+          <p className="mt-2 font-mono text-[28px] font-medium leading-tight">{pay ? <Amount n={pay.total} /> : "…"}</p>
           {pay && pay.total > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {pay.byKind.package > 0 && <Pill tone="plain">{t.dbPackageAgencies} {money(pay.byKind.package)}</Pill>}
@@ -122,7 +125,7 @@ export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, b
                   {r.oldestUnpaidDays >= 14 && <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{fill(t.dbOldestBill, { n: r.oldestUnpaidDays })}</Pill>}
                 </span>
                 <span className="text-sm sm:text-end"><Amount n={r.balance} className="font-bold" /> <span className="block text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.owed) })}</span></span>
-                <Track share={r.paidShare} color={COST} />
+                <Track share={r.paidShare} color={AGENCY_TRACK} />
               </li>
             ))}
           </ul>
@@ -184,7 +187,7 @@ export function SalesProfit({ data, today }: { data: Accounts; today: string }) 
   const hasAny = points.some((p) => p.sales > 0 || p.costs > 0);
 
   return (
-    <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm">
+    <section className="min-w-0 rounded-[14px] border border-border bg-card p-5 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0"><h2 className="kh-h2 text-[22px]">{t.dbSalesTitle}</h2><p className="mt-0.5 text-sm text-muted-foreground">{view === "months" ? t.dbSalesHelpMonths : t.dbSalesHelpYears}</p></div>
         <div className="flex flex-wrap items-center gap-3">
@@ -208,7 +211,7 @@ export function SalesProfit({ data, today }: { data: Accounts; today: string }) 
       </dl>
 
       {!hasAny ? <p className="mt-6 rounded-md bg-muted/60 p-4 text-sm text-muted-foreground">{t.dbNoSales}</p> : table ? (
-        <div tabIndex={0} role="region" aria-label={t.dbSalesTitle} className="mt-4 overflow-x-auto focus-visible:ring-2 focus-visible:ring-secondary">
+        <div tabIndex={0} role="region" aria-label={t.dbSalesTitle} className="mt-4 overflow-x-auto focus-visible:ring-2 focus-visible:ring-[var(--kh-focus)]">
           <table className="w-full min-w-[480px] text-sm">
             <thead className="text-xs uppercase tracking-wide text-muted-foreground"><tr>
               <th className="py-2 text-start">{view === "months" ? t.dbMonth : t.dbYear}</th><th className="py-2 text-end">{t.dbSalesShort}</th><th className="py-2 text-end">{t.dbCosts}</th><th className="py-2 text-end">{t.dbProfit}</th><th className="py-2 text-end">{t.dbBookings}</th>

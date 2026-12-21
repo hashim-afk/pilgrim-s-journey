@@ -157,7 +157,8 @@
 html[lang="ur"] .ltr-text { font-family: var(--font-sans); }
 html[lang="ur"] .mono-latin { font-family: inherit; } /* figures written in Urdu words keep the Urdu face */
 html[lang="ur"] :is(.font-mono, .keycap) .ltr-text, html[lang="ur"] .ltr-text.font-mono { font-family: var(--font-mono); }
-[data-admin-ui] .ltr-text { font-family: var(--font-sans); } /* the admin keeps its look until its own redesign */
+[data-admin-ui] .ltr-text { font-family: var(--font-sans); }
+[data-admin-ui] :is(.font-mono, .kh-big, .kh-c-hero, .kh-stat-value) .ltr-text { font-family: var(--font-mono); }
 html[lang="ur"] body { font-family: var(--font-urdu), var(--font-sans); }
 html[lang="ur"] body * { line-height: 2; letter-spacing: 0; text-transform: none; }
 html[lang="ur"] .font-display { font-family: var(--font-urdu); }
@@ -173,23 +174,20 @@ html[lang="ur"] h2 { line-height: 1.9; }
    toasts, which render outside that element. The public website never has the attribute and keeps :root above.
    ------------------------------------------------------------------ */
 :root:has([data-admin-ui]) {
-  /* The admin keeps its fonts until its own redesign. */
-  --site-font-sans: "Manrope", sans-serif;
-  --site-font-display: "Marcellus", serif;
-  /* kh.css tokens (hex in the design file, converted to oklch here) */
-  --kh-navy: oklch(0.254 0.063 258.4);        /* #0E2240 menu, headings */
-  --kh-ink: oklch(0.262 0.055 260.3);         /* #14243F body text */
-  --kh-muted: oklch(0.447 0.034 261.3);       /* #4A5568 secondary text, 6.7:1 on paper */
-  --kh-paper: oklch(0.962 0.013 86.8);        /* #F6F2E9 page */
-  --kh-surface: oklch(1 0 0);                 /* #FFFFFF cards, lists, forms */
-  --kh-gold: oklch(0.680 0.137 74.7);         /* #C98A1B the one primary action */
-  --kh-gold-on-navy: oklch(0.794 0.132 81.0); /* #E7B24C focus ring on the navy menu */
-  --kh-line: oklch(0.896 0.024 85.8);         /* #E4DCCB card borders */
-  --kh-line-2: oklch(0.935 0.018 86.1);       /* #EFE9DC row dividers, bars, quiet fills */
-  --kh-field: oklch(0.608 0.028 78.8);        /* #8C8170 input borders, 3.8:1 on white */
-  --kh-focus: oklch(0.502 0.164 259.0);       /* #1F5FBF focus ring, 5.5:1 on paper */
-  --kh-red: oklch(0.500 0.182 29.5);          /* #B42318 */
-  --kh-green: oklch(0.470 0.100 155.8);       /* #1D6B42 */
+  /* Dec 2026: the admin uses the website's fonts and palette (see styles/admin-kh.css for the full set). */
+  --kh-navy: #14243F;
+  --kh-ink: #1C1B19;
+  --kh-muted: #57534C;           /* 7:1 on the page */
+  --kh-paper: #F6F5F2;           /* page */
+  --kh-surface: #FDFCFA;         /* cards, lists, forms */
+  --kh-gold: #14243F;            /* the old gold role (primary action) is now the navy */
+  --kh-gold-on-navy: #9DB8E8;
+  --kh-line: #E4E0D8;
+  --kh-line-2: #EDEAE4;
+  --kh-field: #8C8170;           /* input borders, 3.6:1 */
+  --kh-focus: #1F5FBF;
+  --kh-red: #B42318;
+  --kh-green: #1D6B42;
   --kh-tap: 44px;
 
   /* what the existing components read */
