@@ -62,7 +62,7 @@ export function PackagePosters() {
   return (
     <section id="package-offers" aria-labelledby="package-offers-title" className="section-space scroll-mt-20 pt-0 md:pt-0">
       <div className="page-container">
-        <div className="max-w-2xl"><p className="eyebrow text-secondary">{p.postersEyebrow}</p><h2 id="package-offers-title" className="mt-3 font-display text-3xl md:text-5xl">{p.postersTitle}</h2><p className="mt-4 leading-7 text-muted-foreground">{p.postersText}</p></div>
+        <div className="max-w-2xl"><h2 id="package-offers-title" className="display-lg">{p.postersTitle}</h2><p className="mt-4 leading-7 text-muted-foreground">{p.postersText}</p></div>
         <ul className={`mt-9 gap-5 ${list.length === 1 ? "mx-auto max-w-xl" : "columns-1 sm:columns-2 lg:columns-3"}`}>
           {list.map((x, i) => (
             <li key={x.src} className="mb-5 break-inside-avoid">

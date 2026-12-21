@@ -19,8 +19,9 @@
  */
 
 @theme inline {
-  --font-sans: "Manrope", sans-serif;
-  --font-display: "Marcellus", serif;
+  --font-sans: var(--site-font-sans);
+  --font-display: var(--site-font-display);
+  --font-mono: var(--site-font-mono);
   --font-urdu: "Noto Nastaliq Urdu", serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -67,28 +68,34 @@
 }
 
 :root {
+  /* Website redesign (Dec 2026, Unslop + Hallmark direction "the travel folder"): warm paper ramp, ink text, the
+     logo's navy as the one accent. Fonts: Instrument Sans for the interface, Newsreader for large headings only,
+     IBM Plex Mono for codes and figures. The admin keeps its own fonts and colours (overridden further down). */
+  --site-font-sans: "Instrument Sans", system-ui, sans-serif;
+  --site-font-display: "Newsreader", Georgia, serif;
+  --site-font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --radius: 0.5rem;
-  --background: oklch(0.985 0.006 85);
-  --foreground: oklch(0.25 0.035 252);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.25 0.07 252);
-  --primary-foreground: oklch(0.985 0.006 85);
-  --secondary: oklch(0.64 0.14 242);
-  --secondary-foreground: oklch(0.985 0.006 85);
-  --muted: oklch(0.95 0.012 85);
-  --muted-foreground: oklch(0.48 0.025 252);
-  --accent: oklch(0.7 0.15 72);
-  --accent-foreground: oklch(0.21 0.05 252);
-  --success: oklch(0.48 0.12 150);
-  --success-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.88 0.018 85);
-  --input: oklch(0.88 0.018 85);
-  --ring: oklch(0.64 0.14 242);
+  --background: #f7f4ee;           /* paper */
+  --foreground: #1f1b16;           /* ink, 16:1 on paper */
+  --card: #fdfbf7;
+  --card-foreground: #1f1b16;
+  --popover: #fdfbf7;
+  --popover-foreground: #1f1b16;
+  --primary: #14243f;              /* the logo's navy: primary actions, selection */
+  --primary-foreground: #fdfbf7;
+  --secondary: #2f4a72;            /* quieter navy for icons and small labels, 8:1 on paper */
+  --secondary-foreground: #fdfbf7;
+  --muted: #efe9df;                /* raised paper */
+  --muted-foreground: #5e554a;     /* secondary text, 6.9:1 on paper */
+  --accent: #14243f;               /* one accent: the navy */
+  --accent-foreground: #fdfbf7;
+  --success: #1d6b42;
+  --success-foreground: #fdfbf7;
+  --destructive: #b42318;
+  --destructive-foreground: #fdfbf7;
+  --border: #e2dbcf;               /* hairlines */
+  --input: #8c8170;                /* field outlines, 3.6:1 on card */
+  --ring: #1f5fbf;                 /* focus ring, 5.4:1 on paper */
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -144,6 +151,9 @@
     border-color: var(--color-border);
   }
 
+  html, body { overflow-x: clip; }
+  ::selection { background: color-mix(in oklch, var(--color-primary) 18%, transparent); }
+  html { scrollbar-color: #c9c0b2 var(--color-background); }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -156,19 +166,28 @@
   a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline-width: 2px; }
 }
 
-@utility page-container { width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: 1.25rem; }
-@utility section-space { padding-block: 5rem; }
-@utility eyebrow { font-size: .72rem; line-height: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; }
-@utility nav-link { position: relative; font-size: .875rem; font-weight: 700; color: var(--color-muted-foreground); transition: color .2s; &:hover { color: var(--color-primary); } }
-@utility nav-link-active { color: var(--color-primary); &::after { content: ""; position: absolute; left: 0; right: 0; bottom: -.7rem; height: 2px; background: var(--color-accent); } }
-@utility card-surface { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-card); box-shadow: 0 18px 45px -36px color-mix(in oklab, var(--color-primary) 45%, transparent); }
-@utility field { width: 100%; min-height: 2.75rem; border: 1px solid var(--color-input); border-radius: var(--radius-md); background: var(--color-card); padding: .65rem .85rem; color: var(--color-foreground); transition: border-color .15s ease, box-shadow .15s ease; &:hover { border-color: color-mix(in oklch, var(--color-secondary) 45%, var(--color-input)); } &:focus { outline: none; border-color: var(--color-secondary); box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-secondary) 22%, transparent); } &::placeholder { color: var(--color-muted-foreground); opacity: .8; } }
+@utility page-container { width: 100%; max-width: 75rem; margin-inline: auto; padding-inline: 1.25rem; }
+@utility section-space { padding-block: 6rem; }
+/* Small label: the body face a step smaller, sentence case, untracked (no tracked capitals). */
+@utility eyebrow { font-size: .8125rem; line-height: 1.25rem; font-weight: 500; text-transform: none; letter-spacing: 0; }
+@utility nav-link { position: relative; font-size: .9375rem; font-weight: 500; color: var(--color-foreground); transition: color .15s cubic-bezier(.22,1,.36,1); &:hover { color: var(--color-primary); } }
+@utility nav-link-active { color: var(--color-primary); &::after { content: ""; position: absolute; inset-inline: 0; bottom: -.5rem; height: 2px; border-radius: 1px; background: var(--color-primary); } }
+@utility card-surface { border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-card); box-shadow: 0 1px 2px rgb(31 27 22 / .05); }
+@utility field { width: 100%; min-height: 2.75rem; border: 1px solid var(--color-input); border-radius: 8px; background: var(--color-card); padding: .625rem .75rem; color: var(--color-foreground); transition: border-color .15s ease, box-shadow .15s ease; &:hover { border-color: var(--color-foreground); } &:focus { outline: none; border-color: var(--color-ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-ring) 25%, transparent); } &::placeholder { color: var(--color-muted-foreground); opacity: 1; } }
+/* Airport codes (ISB, LHE, JED, MED): the site's one signature detail, a small mono keycap. */
+@utility keycap { display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: .75rem; line-height: 1rem; font-weight: 500; padding: .125rem .375rem; border: 1px solid rgb(31 27 22 / .18); border-bottom-width: 2px; border-radius: 5px; background: var(--color-card); color: var(--color-foreground); }
+@utility display-xl { font-family: var(--font-display); font-weight: 400; font-size: clamp(2.5rem, 5.2vw, 4.25rem); line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: break-word; }
+@utility display-lg { font-family: var(--font-display); font-weight: 400; font-size: clamp(2rem, 3.6vw, 2.875rem); line-height: 1.1; letter-spacing: -0.01em; }
 @utility hero-shade { background: linear-gradient(90deg, color-mix(in oklab, var(--color-primary) 93%, transparent) 0%, color-mix(in oklab, var(--color-primary) 72%, transparent) 38%, color-mix(in oklab, var(--color-primary) 20%, transparent) 100%); }
 
 @media (min-width: 768px) { .page-container { padding-inline: 2rem; } }
 
 /* Urdu / RTL */
-.ltr-text { font-family: var(--font-sans); unicode-bidi: isolate; }
+.ltr-text { unicode-bidi: isolate; }
+/* Latin inside Urdu text reads in the interface face; codes and figures keep the mono face. */
+html[lang="ur"] .ltr-text { font-family: var(--font-sans); }
+html[lang="ur"] :is(.font-mono, .keycap) .ltr-text, html[lang="ur"] .ltr-text.font-mono { font-family: var(--font-mono); }
+[data-admin-ui] .ltr-text { font-family: var(--font-sans); } /* the admin keeps its look until its own redesign */
 html[lang="ur"] body { font-family: var(--font-urdu), var(--font-sans); }
 html[lang="ur"] body * { line-height: 2; letter-spacing: 0; text-transform: none; }
 html[lang="ur"] .font-display { font-family: var(--font-urdu); }
@@ -184,6 +203,9 @@ html[lang="ur"] h2 { line-height: 1.9; }
    toasts, which render outside that element. The public website never has the attribute and keeps :root above.
    ------------------------------------------------------------------ */
 :root:has([data-admin-ui]) {
+  /* The admin keeps its fonts until its own redesign. */
+  --site-font-sans: "Manrope", sans-serif;
+  --site-font-display: "Marcellus", serif;
   /* kh.css tokens (hex in the design file, converted to oklch here) */
   --kh-navy: oklch(0.254 0.063 258.4);        /* #0E2240 menu, headings */
   --kh-ink: oklch(0.262 0.055 260.3);         /* #14243F body text */

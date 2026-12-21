@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/site-shell";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
@@ -124,12 +125,12 @@ function Contact() {
     { icon: Mail, label: c.email, value: business.email, href: `mailto:${business.email}`, ltr: true },
     { icon: MapPin, label: c.office, value: l(business.office), href: business.directions, ltr: false },
   ];
-  const label = "block text-sm font-semibold";
+  const label = "block text-sm font-medium";
   return <>
-    <section className="bg-primary text-primary-foreground"><div className="page-container py-16 md:py-24"><p className="eyebrow text-accent">{c.eyebrow}</p><h1 className="mt-4 font-display text-4xl md:text-6xl">{c.title}</h1><p className="mt-5 max-w-2xl leading-8 text-primary-foreground/80">{c.intro}</p></div></section>
+    <PageHeader title={c.title} intro={c.intro} />
     <section className="section-space"><div className="page-container grid gap-8 lg:grid-cols-[.85fr_1.15fr]">
       <div className="card-surface h-fit p-6 md:p-8"><h2 className="font-display text-2xl">{c.reachTitle}</h2><p className="mt-2 text-sm leading-7 text-muted-foreground">{c.reachText}</p>
-        <div className="mt-6 divide-y divide-border">{contacts.map(({ icon: Icon, label: lab, value, href, ltr }) => <div key={lab} className="flex min-w-0 items-start gap-3 py-4"><Icon className="mt-1 h-5 w-5 shrink-0 text-secondary" /><div className="min-w-0 flex-1"><p className="text-xs font-bold text-muted-foreground">{lab}</p><a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel={href.startsWith("http") ? "noreferrer" : undefined} className="mt-1 block break-words text-sm font-semibold leading-6 hover:text-secondary">{ltr ? <Ltr>{value}</Ltr> : value}</a></div><CopyButton value={value} label={lab} /></div>)}</div>
+        <div className="mt-6 divide-y divide-border">{contacts.map(({ icon: Icon, label: lab, value, href, ltr }) => <div key={lab} className="flex min-w-0 items-start gap-3 py-4"><Icon className="mt-1 h-[18px] w-[18px] shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1"><p className="text-[13px] text-muted-foreground">{lab}</p><a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel={href.startsWith("http") ? "noreferrer" : undefined} className="mt-1 block break-words font-medium leading-6 underline-offset-4 hover:underline">{ltr ? <Ltr>{value}</Ltr> : value}</a></div><CopyButton value={value} label={lab} /></div>)}</div>
         <Button asChild variant="outline" className="mt-5"><a href={business.directions} target="_blank" rel="noreferrer"><MapPin /> {c.directions}</a></Button>
       </div>
       <div className="card-surface p-6 md:p-8"><h2 className="font-display text-2xl">{c.formTitle}</h2><p className="mt-2 text-sm leading-7 text-muted-foreground">{c.formText}</p>
@@ -140,7 +141,7 @@ function Contact() {
           <label className={label}>{c.travellers} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="travellers" type="number" inputMode="numeric" min="1" max="100" required defaultValue="1" /></label>
           <label className={`${label} sm:col-span-2`}>{c.month} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="month" type="month" required /></label>
           <label className={`${label} sm:col-span-2`}>{c.message} <span className="font-normal text-muted-foreground">{c.optional}</span><textarea className="field mt-2 min-h-32 resize-y" name="message" placeholder={c.messagePlaceholder} /></label>
-          <div className="sm:col-span-2"><Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto" disabled={!ready || outcome === "saving"} aria-disabled={!ready || outcome === "saving"} aria-describedby={ready ? undefined : "enquiry-not-ready"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button>
+          <div className="sm:col-span-2"><Button type="submit" variant="navy" size="lg" className="w-full sm:w-auto" disabled={!ready || outcome === "saving"} aria-disabled={!ready || outcome === "saving"} aria-describedby={ready ? undefined : "enquiry-not-ready"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button>
             {!ready && <div id="enquiry-not-ready" data-testid="enquiry-not-ready" className="mt-3 space-y-3 text-sm leading-6 text-muted-foreground">{/* Shown before the app is running, when the page is still the server's HTML, which is always in English: so both languages. */}<p lang="en" dir="ltr">{en.contact.formNotReady}</p><p lang="ur" dir="rtl">{ur.contact.formNotReady}</p><div className="flex flex-wrap gap-3"><Button asChild variant="outline"><a href={business.whatsappUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.whatsapp}</a></Button><Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button></div></div>}
           </div>
         </form>
@@ -153,7 +154,7 @@ function Contact() {
             <p data-whatsapp={attempt.waOpened ? "opened" : "blocked"} className={`text-sm leading-6 ${attempt.waOpened ? "text-muted-foreground" : "font-semibold"}`}>{attempt.waOpened ? c.waOpened : c.waBlocked}</p>
             {(outcome === "failed" || outcome === "uncertain" || !attempt.waOpened) && <div className="flex flex-wrap gap-3">
               {(outcome === "failed" || outcome === "uncertain") && <Button type="button" variant="navy" onClick={() => void save(attempt)}><RotateCcw className="rtl:-scale-x-100" /> {c.retry}</Button>}
-              <Button asChild variant="gold"><a href={attempt.waUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.openWhatsapp}</a></Button>
+              <Button asChild variant="navy"><a href={attempt.waUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.openWhatsapp}</a></Button>
               <Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button>
             </div>}
           </> : null}

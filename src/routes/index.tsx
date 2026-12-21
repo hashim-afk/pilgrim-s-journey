@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BadgeCheck, CalendarDays, Check, FileCheck2, Hotel, MessageCircle, Plane, Quote, Route as RouteIcon, ShieldCheck } from "lucide-react";
+import { ArrowRight, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { CtaBand, SectionHeading } from "@/components/site-shell";
-import { DeparturesList } from "@/components/departures";
+import { DeparturesList, NextGroupPass } from "@/components/departures";
+import { PackageRows } from "@/components/package-rows";
 import { GuideCards } from "@/components/guide-cards";
-import { business, packageWhatsApp } from "@/lib/site-data";
+import { business } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { faqSchema, pageHead } from "@/lib/seo";
 import { en } from "@/i18n/en";
@@ -25,46 +26,66 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-const serviceIcons = [FileCheck2, Plane, Hotel, RouteIcon];
-
 function Home() {
-  const { t, l, lang } = useI18n();
+  const { t } = useI18n();
   const { packages } = useContent();
   const h = t.home;
   return <>
-    <section className="relative isolate flex min-h-[600px] items-center overflow-hidden text-primary-foreground md:min-h-[680px]">
-      <img src={hero} alt={t.alt.hero} width={1920} height={1088} fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-[58%_center]" />
-      <div className="hero-shade absolute inset-0 -z-10" />
-      <div className="page-container py-16 md:py-20"><div className="max-w-2xl">
-        {lang === "en" && <><p className="font-urdu text-xl leading-loose text-accent" lang="ur" dir="rtl">{h.urduLine}</p><div className="mt-5 h-px w-12 bg-accent" /></>}
-        <h1 className="mt-7 font-display text-4xl leading-[1.16] sm:text-5xl md:text-[4.2rem]">{h.title}</h1>
-        <p className="mt-6 max-w-xl text-base leading-8 text-primary-foreground/90 md:text-lg">{h.subtitle}</p>
-        <div className="mt-9 flex flex-wrap gap-3"><Button asChild variant="gold" size="lg"><Link to="/packages">{t.common.seePackages} <ArrowRight className="rtl:-scale-x-100" /></Link></Button><Button asChild variant="heroOutline" size="lg"><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /> {t.contact.whatsapp} <Ltr>{business.whatsapp[0]}</Ltr></a></Button></div>
-        <p className="mt-9 inline-flex items-center gap-2 text-sm font-semibold text-primary-foreground/90"><BadgeCheck className="h-5 w-5 text-accent" /> {t.common.licence} <Ltr>{business.licence}</Ltr></p>
-      </div></div>
+    <section className="page-container grid items-center gap-x-12 gap-y-16 pb-24 pt-12 md:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+      <div className="min-w-0">
+        <h1 className="display-xl max-w-[12ch]">{h.title}</h1>
+        <p className="mt-6 max-w-md text-lg leading-8 text-muted-foreground md:text-xl md:leading-8">{h.subtitle}</p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Button asChild variant="navy" size="lg"><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /> {t.cta.whatsapp}</a></Button>
+          <Button asChild variant="quiet" size="lg"><Link to="/packages">{t.common.seePackages}</Link></Button>
+        </div>
+        <dl className="mt-12 flex flex-wrap gap-x-10 gap-y-4 border-t border-border pt-5">
+          <div><dt className="text-[13px] text-muted-foreground">{h.factLicence}</dt><dd className="mt-1 text-[15px] font-medium"><Ltr className="font-mono">{business.licence}</Ltr></dd></div>
+          <div><dt className="text-[13px] text-muted-foreground">{h.factYears}</dt><dd className="mt-1 text-[15px] font-medium">{h.factYearsValue}</dd></div>
+          <div><dt className="text-[13px] text-muted-foreground">{h.factPilgrims}</dt><dd className="mt-1 text-[15px] font-medium"><Ltr className="font-mono">5,000+</Ltr></dd></div>
+        </dl>
+      </div>
+      <div className="relative min-w-0">
+        <img src={hero} alt={t.alt.hero} width={1920} height={1088} fetchPriority="high" className="h-[clamp(260px,42vw,560px)] w-full rounded-2xl object-cover object-[62%_center]" />
+        <NextGroupPass className="relative mx-3 -mt-14 sm:absolute sm:-bottom-10 sm:start-6 sm:mx-0 sm:mt-0 sm:w-[min(23rem,calc(100%-3rem))]" />
+      </div>
     </section>
 
-    <section className="border-b border-border bg-card"><div className="page-container grid gap-5 py-6 text-sm md:grid-cols-3 md:gap-8">
-      <div className="flex items-center gap-3"><ShieldCheck className="h-6 w-6 shrink-0 text-accent" /><span><strong className="block text-primary">{h.trustLicensed}</strong><span className="text-muted-foreground">{h.trustLicence} <Ltr>{business.licence}</Ltr></span></span></div>
-      <div className="flex items-center gap-3"><Plane className="h-6 w-6 shrink-0 text-accent rtl:-scale-x-100" /><span><strong className="block text-primary">{h.trustAirlines}</strong><Ltr className="text-muted-foreground">{business.airlines.join(" · ")}</Ltr></span></div>
-      <div className="flex items-center gap-3"><CalendarDays className="h-6 w-6 shrink-0 text-accent" /><span><strong className="block text-primary">{h.trustGroups}</strong><span className="text-muted-foreground">{h.trustGroupsText}</span></span></div>
+    <section className="border-y border-border bg-muted/50"><div className="page-container grid gap-6 py-8 text-sm md:grid-cols-[auto_1fr] md:items-center md:gap-10">
+      <p className="text-muted-foreground">{h.trustAirlines}</p>
+      <p className="flex flex-wrap gap-x-8 gap-y-2 text-[15px] font-medium">{business.airlines.map((a) => <Ltr key={a}>{a}</Ltr>)}</p>
     </div></section>
 
-    <section className="section-space"><div className="page-container"><SectionHeading eyebrow={h.servicesEyebrow} title={h.servicesTitle} text={h.servicesText} /><div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{h.services.map((s, i) => { const Icon = serviceIcons[i]; return <div key={s.title} className="card-surface p-6"><span className="inline-flex h-12 w-12 items-center justify-center rounded-md bg-secondary/10 text-secondary">{Icon && <Icon className="h-6 w-6" />}</span><h3 className="mt-6 font-display text-xl">{s.title}</h3><p className="mt-3 text-sm leading-7 text-muted-foreground">{s.text}</p></div>; })}</div></div></section>
+    <section className="section-space"><div className="page-container grid gap-12 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]">
+      <SectionHeading title={h.servicesTitle} text={h.servicesText} />
+      <ol className="grid gap-x-10 sm:grid-cols-2">{h.services.map((s, i) => <li key={s.title} className="border-t border-border py-6"><span className="font-mono text-sm text-muted-foreground"><Ltr>0{i + 1}</Ltr></span><h3 className="mt-2 text-xl font-medium">{s.title}</h3><p className="mt-2 leading-7 text-muted-foreground">{s.text}</p></li>)}</ol>
+    </div></section>
 
-    <section className="section-space bg-muted"><div className="page-container"><SectionHeading eyebrow={h.stepsEyebrow} title={h.stepsTitle} /><ol className="mt-10 grid gap-8 sm:grid-cols-2 md:grid-cols-4">{h.steps.map((step, i) => <li key={step.title} className="border-t border-border pt-5"><span className="font-display text-3xl text-accent"><Ltr>0{i + 1}</Ltr></span><h3 className="mt-4 font-display text-xl">{step.title}</h3><p className="mt-3 text-sm leading-7 text-muted-foreground">{step.text}</p></li>)}</ol></div></section>
+    <section className="section-space border-t border-border"><div className="page-container">
+      <div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading title={h.departuresTitle} /><Link to="/packages" hash="departures" className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline">{h.departuresAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div>
+      <div className="mt-10"><DeparturesList limit={4} /></div>
+    </div></section>
 
-    <section className="section-space"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading eyebrow={h.packagesEyebrow} title={h.packagesTitle} /><Link to="/packages" className="inline-flex min-h-11 items-center gap-2 font-bold text-primary hover:text-secondary">{h.packagesAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div><div className="mt-9 grid gap-5 md:grid-cols-3">{packages.map((item) => <div key={item.id} className={`card-surface flex flex-col p-7 ${item.featured ? "border-accent" : ""}`}><div className="min-h-7">{item.badge && <span className="rounded-sm bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">{l(item.badge)}</span>}</div><p className="mt-5 text-xs font-bold text-secondary">{l(item.duration)}</p><h3 className="mt-2 font-display text-2xl">{l(item.name)}</h3><p className="mt-3 text-sm text-muted-foreground">{l(item.price)}</p><ul className="mt-6 flex-1 space-y-3 border-t border-border pt-6">{item.features.slice(0, 3).map((f, fi) => <li key={fi} className="flex gap-2 text-sm leading-6"><Check className="mt-1 h-4 w-4 shrink-0 text-success" />{l(f)}</li>)}</ul><Button asChild variant={item.featured ? "gold" : "navy"} className="mt-7 w-full"><a href={packageWhatsApp(item.name.en)} target="_blank" rel="noreferrer"><MessageCircle /> {t.packages.enquire}</a></Button></div>)}</div></div></section>
+    <section className="section-space border-t border-border"><div className="page-container grid gap-12 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]">
+      <div><SectionHeading title={h.packagesTitle} /><Link to="/packages" className="mt-6 inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline">{h.packagesAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div>
+      <PackageRows packages={packages} compact />
+    </div></section>
 
-    <section className="section-space bg-muted"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading eyebrow={h.departuresEyebrow} title={h.departuresTitle} /><Link to="/packages" hash="departures" className="inline-flex min-h-11 items-center gap-2 font-bold text-primary hover:text-secondary">{h.departuresAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div><div className="mt-9"><DeparturesList limit={3} /></div></div></section>
+    <section className="section-space bg-muted/60"><div className="page-container">
+      <SectionHeading title={h.stepsTitle} />
+      <ol className="mt-10 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">{h.steps.map((step, i) => <li key={step.title} className="border-t border-foreground/15 pt-5"><span className="font-mono text-sm text-muted-foreground"><Ltr>0{i + 1}</Ltr></span><h3 className="mt-2 text-lg font-medium">{step.title}</h3><p className="mt-2 leading-7 text-muted-foreground">{step.text}</p></li>)}</ol>
+    </div></section>
 
-    <section className="section-space"><div className="page-container grid items-center gap-10 lg:grid-cols-2"><img src={group} alt={t.alt.group} width={1600} height={1008} loading="lazy" className="aspect-[4/3] w-full rounded-md object-cover" /><div><SectionHeading eyebrow={h.groupsEyebrow} title={h.groupsTitle} text={h.groupsText} /><div className="mt-8 grid gap-4 sm:grid-cols-2">{h.seasons.map((s) => <div key={s.title} className="border-s-2 border-accent ps-4"><h3 className="font-display text-lg">{s.title}</h3><p className="mt-1 text-sm text-muted-foreground">{s.text}</p></div>)}</div></div></div></section>
+    <section className="section-space"><div className="page-container grid items-center gap-12 lg:grid-cols-2">
+      <img src={group} alt={t.alt.group} width={1600} height={1008} loading="lazy" className="aspect-[4/3] w-full rounded-2xl object-cover" />
+      <div><SectionHeading title={h.groupsTitle} text={h.groupsText} /><dl className="mt-8 grid gap-x-8 sm:grid-cols-2">{h.seasons.map((s) => <div key={s.title} className="border-t border-border py-4"><dt className="font-medium">{s.title}</dt><dd className="mt-1 text-muted-foreground">{s.text}</dd></div>)}</dl></div>
+    </div></section>
 
-    {h.testimonials.length > 0 && <section className="section-space bg-muted"><div className="page-container"><SectionHeading eyebrow={h.testimonialsEyebrow} title={h.testimonialsTitle} /><div className="mt-9 grid gap-5 md:grid-cols-3">{h.testimonials.map((r, i) => <figure key={i} className="card-surface p-6"><Quote className="h-7 w-7 text-accent rtl:-scale-x-100" /><blockquote className="mt-4 leading-7 text-foreground/85">{r.quote}</blockquote><figcaption className="mt-5 text-sm"><strong>{r.name}</strong> · <span className="text-muted-foreground">{r.place}</span></figcaption></figure>)}</div></div></section>}
+    {h.testimonials.length > 0 && <section className="section-space border-t border-border"><div className="page-container"><SectionHeading title={h.testimonialsTitle} /><div className="mt-10 grid gap-5 md:grid-cols-3">{h.testimonials.map((r, i) => <figure key={i} className="card-surface p-6"><blockquote className="leading-7">{r.quote}</blockquote><figcaption className="mt-5 text-sm"><strong className="font-medium">{r.name}</strong><span className="block text-muted-foreground">{r.place}</span></figcaption></figure>)}</div></div></section>}
 
-    <section className="section-space"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading eyebrow={h.guidesEyebrow} title={h.guidesTitle} /><Link to="/guides" className="inline-flex min-h-11 items-center gap-2 font-bold text-primary hover:text-secondary">{h.guidesAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div><div className="mt-9"><GuideCards /></div></div></section>
+    <section className="section-space border-t border-border"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading title={h.guidesTitle} /><Link to="/guides" className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline">{h.guidesAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div><div className="mt-10"><GuideCards /></div></div></section>
 
-    <section className="section-space bg-muted"><div className="page-container grid gap-10 lg:grid-cols-[.7fr_1fr]"><SectionHeading eyebrow={h.faqEyebrow} title={h.faqTitle} /><Accordion type="single" collapsible className="card-surface px-6">{h.faqs.map((f, i) => <AccordionItem key={i} value={`faq-${i}`}><AccordionTrigger className="min-h-14 text-start text-base font-bold">{f.q}</AccordionTrigger><AccordionContent className="text-base leading-7 text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}</Accordion></div></section>
+    <section className="section-space border-t border-border"><div className="page-container grid gap-10 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]"><SectionHeading title={h.faqTitle} /><Accordion type="single" collapsible className="border-t border-border">{h.faqs.map((f, i) => <AccordionItem key={i} value={`faq-${i}`} className="border-border"><AccordionTrigger className="min-h-14 text-start text-base font-medium">{f.q}</AccordionTrigger><AccordionContent className="text-base leading-7 text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}</Accordion></div></section>
 
     <CtaBand />
   </>;

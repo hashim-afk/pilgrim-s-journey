@@ -15,7 +15,7 @@ export function PaymentDetails() {
 
   return (
     <div className="card-surface p-6 md:p-8">
-      <p className="eyebrow text-secondary">{t.payment.eyebrow}</p>
+      <p className="text-sm text-muted-foreground">{t.payment.eyebrow}</p>
       <h2 className="mt-2 font-display text-3xl">{t.payment.title}</h2>
       {filled.length ? (
         <dl className="mt-6 divide-y divide-border">

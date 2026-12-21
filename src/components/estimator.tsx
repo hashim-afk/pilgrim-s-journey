@@ -61,20 +61,20 @@ export function CostEstimator() {
           <input className="field mt-2 min-h-12" type="number" inputMode="numeric" min={1} max={100} value={travellers} onChange={(ev) => setTravellers(Number(ev.target.value))} />
         </label>
       </div>
-      <div className="flex flex-col rounded-lg bg-primary p-6 text-primary-foreground md:p-8" aria-live="polite">
-        <Calculator className="h-8 w-8 text-accent" />
+      <div className="flex flex-col rounded-2xl bg-primary p-6 text-primary-foreground md:p-8" aria-live="polite">
+        <Calculator className="h-[18px] w-[18px] text-primary-foreground/70" aria-hidden="true" />
         <h3 className="mt-4 font-display text-2xl">{e.resultTitle}</h3>
-        <p className="mt-2 text-sm text-primary-foreground/80">{e.packages[pkg]} · {e.hotels[hotel]} · {e.rooms[room]} · {e.seasons[season]} · <Ltr>{count}</Ltr></p>
+        <p className="mt-2 text-sm text-primary-foreground/80">{e.packages[pkg]}, {e.hotels[hotel]}, {e.rooms[room]}, {e.seasons[season]}, <Ltr>{count}</Ltr></p>
         {perPerson ? (
           <div className="mt-6 space-y-4">
-            <div><p className="eyebrow text-accent">{e.perPerson}</p><p className="mt-1 text-2xl font-bold"><Ltr>{money(perPerson * (1 - spread))} – {money(perPerson * (1 + spread))}</Ltr></p></div>
-            <div><p className="eyebrow text-accent">{fmt(e.total, { n: count })}</p><p className="mt-1 text-xl font-bold"><Ltr>{money(perPerson * count * (1 - spread))} – {money(perPerson * count * (1 + spread))}</Ltr></p></div>
+            <div><p className="text-[13px] text-primary-foreground/75">{e.perPerson}</p><p className="mt-1 font-mono text-2xl font-medium tabular-nums"><Ltr>{money(perPerson * (1 - spread))} – {money(perPerson * (1 + spread))}</Ltr></p></div>
+            <div><p className="text-[13px] text-primary-foreground/75">{fmt(e.total, { n: count })}</p><p className="mt-1 font-mono text-xl font-medium tabular-nums"><Ltr>{money(perPerson * count * (1 - spread))} – {money(perPerson * count * (1 + spread))}</Ltr></p></div>
             <p className="text-xs leading-5 text-primary-foreground/75">{e.estimateNote}</p>
           </div>
         ) : (
           <p className="mt-6 text-lg leading-8">{e.noRates}</p>
         )}
-        <div className="mt-auto pt-8"><Button asChild variant="gold" size="lg" className="w-full"><a href={whatsappLink(message)} target="_blank" rel="noreferrer"><MessageCircle /> {e.send}</a></Button></div>
+        <div className="mt-auto pt-8"><Button asChild size="lg" className="w-full bg-card text-foreground hover:bg-muted"><a href={whatsappLink(message)} target="_blank" rel="noreferrer"><MessageCircle /> {e.send}</a></Button></div>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/site-shell";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Bus, Footprints, Hotel } from "lucide-react";
@@ -20,17 +21,7 @@ export const Route = createFileRoute("/hotels")({
 function Hero() {
   const { t } = useI18n();
   const h = t.hotels;
-  return (
-    <section className="relative isolate overflow-hidden bg-primary text-primary-foreground">
-      <img src={HOTELS_HERO_URL} alt={h.heroAlt} width={1600} height={1067} fetchPriority="high" className="absolute inset-0 -z-10 h-full w-full object-cover" />
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-primary/75" />
-      <div className="page-container py-20 md:py-28">
-        <p className="eyebrow text-accent">{h.eyebrow}</p>
-        <h1 className="mt-4 max-w-3xl font-display text-4xl md:text-6xl">{h.title}</h1>
-        <p className="mt-5 max-w-2xl leading-8 text-primary-foreground/85">{h.text}</p>
-      </div>
-    </section>
-  );
+  return <PageHeader title={h.title} intro={h.text} image={HOTELS_HERO_URL} imageAlt={h.heroAlt} />;
 }
 
 function HotelsPage() {
