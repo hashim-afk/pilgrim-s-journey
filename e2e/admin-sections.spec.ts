@@ -42,7 +42,8 @@ test("the admin opens without downloading the Hotels section, which downloads an
   const seen = recordHotelsDownloads(page);
   await signInWithFakeBackend(page, new FakeBackend());
   await page.goto("/admin#overview");
-  await expect(page.locator("#admin-main h1")).toHaveText(en.greeting);
+  // Today: the date is the heading (Dec 2026 redesign) and the greeting opens the line under it.
+  await expect(page.locator("#admin-main .kh-head .kh-sub")).toContainText(en.greeting);
   await page.waitForLoadState("networkidle");
   expect(seen).toEqual([]);
 
@@ -75,7 +76,7 @@ test("switching between sections and languages still works with Hotels loaded on
   await expect(page.getByRole("heading", { name: ur.htTitle })).toBeVisible();
   await expect(page.locator('[dir="rtl"]').first()).toBeVisible();
   await nav(page, ur.navToday).click();
-  await expect(page.locator("#admin-main h1")).toHaveText(ur.greeting);
+  await expect(page.locator("#admin-main .kh-head .kh-sub")).toContainText(ur.greeting);
   await webTab(page, ur.navWebsiteOne, ur.tabHotels);
   await expect(page.getByRole("heading", { name: ur.htTitle })).toBeVisible();
 });
@@ -90,7 +91,8 @@ test("if the Hotels section can't be downloaded: a clear message, the rest keeps
   );
   await signInWithFakeBackend(page, new FakeBackend());
   await page.goto("/admin#overview");
-  await expect(page.locator("#admin-main h1")).toHaveText(en.greeting);
+  // Today: the date is the heading (Dec 2026 redesign) and the greeting opens the line under it.
+  await expect(page.locator("#admin-main .kh-head .kh-sub")).toContainText(en.greeting);
 
   await webTab(page, en.navWebsiteOne, en.tabHotels);
   const alert = page.getByRole("alert").filter({ hasText: en.sectionLoadFailTitle });
