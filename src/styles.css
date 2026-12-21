@@ -2,7 +2,9 @@
 @source "../src";
 @import "tw-animate-css";
 
+/* Kept so `dark:` classes stay off: the site has no dark mode and nothing sets .dark. */
 @custom-variant dark (&:is(.dark *));
+
 
 /*
  * Design system definition.
@@ -10,11 +12,11 @@
  * The @theme inline block maps CSS custom properties to Tailwind utility
  * classes (e.g. --color-primary -> bg-primary, text-primary).
  *
- * The :root and .dark blocks define the actual color values using oklch.
+ * The :root block defines the colour values (the site has no dark mode).
  * All colors MUST use oklch format.
  *
  * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
+ * 1. Add the variable to :root
  * 2. Register it in @theme inline as --color-<name>: var(--<name>)
  */
 
@@ -111,40 +113,7 @@
   --sidebar-ring: oklch(0.704 0.04 256.788);
 }
 
-.dark {
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
-}
+/* (The unused dark theme left by the starter template was removed in the Dec 2026 audit; the site has no dark mode.) */
 
 @layer base {
   * {
@@ -186,6 +155,7 @@
 .ltr-text { unicode-bidi: isolate; }
 /* Latin inside Urdu text reads in the interface face; codes and figures keep the mono face. */
 html[lang="ur"] .ltr-text { font-family: var(--font-sans); }
+html[lang="ur"] .mono-latin { font-family: inherit; } /* figures written in Urdu words keep the Urdu face */
 html[lang="ur"] :is(.font-mono, .keycap) .ltr-text, html[lang="ur"] .ltr-text.font-mono { font-family: var(--font-mono); }
 [data-admin-ui] .ltr-text { font-family: var(--font-sans); } /* the admin keeps its look until its own redesign */
 html[lang="ur"] body { font-family: var(--font-urdu), var(--font-sans); }
@@ -271,4 +241,25 @@ html[lang="ur"] .admin-ui h1 { font-size: revert-layer; }
 }
 @media (pointer: coarse) {
   .admin-ui input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
+}
+
+/* ------------------------------------------------------------------
+   Website only (Dec 2026 audit fixes). :root:not(:has([data-admin-ui])) keeps the admin exactly as it is.
+   ------------------------------------------------------------------ */
+/* Keyboard focus: a 2px ring with a gap, visible on navy buttons too (WCAG 2.4.7). */
+:root:not(:has([data-admin-ui])) :is(a, button, summary, [data-variant]):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+/* Outline and ghost buttons: a quiet surface step on hover, not a navy flood. */
+:root:not(:has([data-admin-ui])) :is([data-variant="outline"], [data-variant="ghost"]):hover {
+  background-color: var(--color-muted);
+  color: var(--color-foreground);
+}
+/* Reduce motion: nothing slides, grows or shrinks; colour changes stay, so hover and press still give feedback. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not(:has([data-admin-ui])) { scroll-behavior: auto; }
+  :root:not(:has([data-admin-ui])) [class*="animate-"] { animation: none !important; }
+  :root:not(:has([data-admin-ui])) :is(a, button):active { transform: none !important; }
 }

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { groupSrcSet, halfSizes, heroSrcSet } from "@/lib/photos";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -41,12 +42,12 @@ function Home() {
         </div>
         <dl className="mt-12 flex flex-wrap gap-x-10 gap-y-4 border-t border-border pt-5">
           <div><dt className="text-[13px] text-muted-foreground">{h.factLicence}</dt><dd className="mt-1 text-[15px] font-medium"><Ltr className="font-mono">{business.licence}</Ltr></dd></div>
-          <div><dt className="text-[13px] text-muted-foreground">{h.factYears}</dt><dd className="mt-1 text-[15px] font-medium">{h.factYearsValue}</dd></div>
+          <div><dt className="text-[13px] text-muted-foreground">{h.factYears}</dt><dd className="mono-latin mt-1 font-mono text-[15px] font-medium">{h.factYearsValue}</dd></div>
           <div><dt className="text-[13px] text-muted-foreground">{h.factPilgrims}</dt><dd className="mt-1 text-[15px] font-medium"><Ltr className="font-mono">5,000+</Ltr></dd></div>
         </dl>
       </div>
       <div className="relative min-w-0">
-        <img src={hero} alt={t.alt.hero} width={1920} height={1088} fetchPriority="high" className="h-[clamp(260px,42vw,560px)] w-full rounded-2xl object-cover object-[62%_center]" />
+        <img src={hero} srcSet={heroSrcSet} sizes="(min-width: 1024px) 58vw, 100vw" alt={t.alt.hero} width={1920} height={1088} fetchPriority="high" className="h-[clamp(260px,42vw,560px)] w-full rounded-2xl object-cover object-[62%_center]" />
         <NextGroupPass className="relative mx-3 -mt-14 sm:absolute sm:-bottom-10 sm:start-6 sm:mx-0 sm:mt-0 sm:w-[min(23rem,calc(100%-3rem))]" />
       </div>
     </section>
@@ -77,7 +78,7 @@ function Home() {
     </div></section>
 
     <section className="section-space"><div className="page-container grid items-center gap-12 lg:grid-cols-2">
-      <img src={group} alt={t.alt.group} width={1600} height={1008} loading="lazy" className="aspect-[4/3] w-full rounded-2xl object-cover" />
+      <img src={group} srcSet={groupSrcSet} sizes={halfSizes} alt={t.alt.group} width={1600} height={1008} loading="lazy" className="aspect-[4/3] w-full rounded-2xl object-cover" />
       <div><SectionHeading title={h.groupsTitle} text={h.groupsText} /><dl className="mt-8 grid gap-x-8 sm:grid-cols-2">{h.seasons.map((s) => <div key={s.title} className="border-t border-border py-4"><dt className="font-medium">{s.title}</dt><dd className="mt-1 text-muted-foreground">{s.text}</dd></div>)}</dl></div>
     </div></section>
 

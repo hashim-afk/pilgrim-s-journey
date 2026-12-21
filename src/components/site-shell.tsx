@@ -24,8 +24,8 @@ export function LanguageToggle({ className = "" }: { className?: string }) {
   const { lang, setLang, t } = useI18n();
   return (
     <div role="group" aria-label={t.nav.language} className={`inline-flex items-center gap-1 rounded-[10px] bg-muted p-1 ${className}`}>
-      <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"} lang="en" className={`min-h-8 rounded-md px-3 text-sm font-medium ltr-text transition-colors ${lang === "en" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>English</button>
-      <button type="button" onClick={() => setLang("ur")} aria-pressed={lang === "ur"} lang="ur" className={`min-h-8 rounded-md px-3 font-urdu text-sm transition-colors ${lang === "ur" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>اردو</button>
+      <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"} lang="en" className={`min-h-11 rounded-md px-4 text-sm font-medium ltr-text transition-colors lg:min-h-8 lg:px-3 ${lang === "en" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>English</button>
+      <button type="button" onClick={() => setLang("ur")} aria-pressed={lang === "ur"} lang="ur" className={`min-h-11 rounded-md px-4 font-urdu text-sm transition-colors lg:min-h-8 lg:px-3 ${lang === "ur" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>اردو</button>
     </div>
   );
 }
@@ -109,7 +109,7 @@ export function SectionHeading({ title, text, className = "" }: { eyebrow?: stri
 }
 
 /** Page header for the inner pages: heading and one line on paper, with an optional photo beside them. */
-export function PageHeader({ title, intro, image, imageAlt, children }: { title: string; intro?: string; image?: string; imageAlt?: string; children?: ReactNode }) {
+export function PageHeader({ title, intro, image, imageSrcSet, imageAlt, children }: { title: string; intro?: string; image?: string; imageSrcSet?: string; imageAlt?: string; children?: ReactNode }) {
   return (
     <section className="border-b border-border">
       <div className={`page-container grid items-center gap-10 py-14 md:py-20 ${image ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" : ""}`}>
@@ -118,7 +118,7 @@ export function PageHeader({ title, intro, image, imageAlt, children }: { title:
           <h1 className="display-xl">{title}</h1>
           {intro && <p className="mt-5 max-w-xl text-lg leading-8 text-muted-foreground">{intro}</p>}
         </div>
-        {image && <img src={image} alt={imageAlt ?? ""} width={1600} height={1008} fetchPriority="high" className="aspect-[16/10] w-full rounded-2xl object-cover" />}
+        {image && <img src={image} srcSet={imageSrcSet} sizes={imageSrcSet ? "(min-width: 1024px) 52vw, 100vw" : undefined} alt={imageAlt ?? ""} width={1600} height={1008} fetchPriority="high" className="aspect-[16/10] w-full rounded-2xl object-cover" />}
       </div>
     </section>
   );

@@ -51,7 +51,8 @@ const HotelsTab = lazy(() => import("@/components/admin-hotels").then((m) => ({ 
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [{ title: "Admin | Karwan-e-Hasnat" }, { name: "robots", content: "noindex, nofollow" }],
-    links: [{ rel: "stylesheet", href: khCss }],
+    // The admin's own fonts load here only, so the public website does not download them (Dec 2026 audit).
+    links: [{ rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&display=swap" }, { rel: "stylesheet", href: khCss }],
   }),
   component: AdminPage,
 });
