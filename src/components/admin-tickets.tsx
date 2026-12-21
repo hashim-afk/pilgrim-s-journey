@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowLeftRight, ArrowUp, Banknote, Eye, Pencil, Plus, Printer, Save, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowUp, Banknote, Columns3, Eye, Pencil, Plus, Printer, Save, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSupabase } from "@/lib/supabase";
@@ -119,6 +119,10 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
   const [page, setPage] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [allTotals, setAllTotals] = useState(false);
+  // Laptop-friendly by default: one compact row per booking (7 columns). The full 19-column table stays one click away,
+  // and the choice is remembered in this browser (Dec 2026).
+  const [allCols, setAllColsState] = useState<boolean>(() => { try { return localStorage.getItem("kh-tickets-all-cols") === "1"; } catch { return false; } });
+  const setAllCols = (v: boolean) => { setAllColsState(v); try { localStorage.setItem("kh-tickets-all-cols", v ? "1" : "0"); } catch { /* private mode */ } };
   const [deleting, setDeleting] = useState<TicketRow | null>(null);
   const split = useSplitView();
 
@@ -337,9 +341,78 @@ export function TicketsTab({ data, accounts, reload, record = null, onRecord, on
       {!deleting || recordView ? null : deleteBanner}
 
       {!filtered.length ? (narrowed ? <NoMatch text={t.tkNoMatch} onClear={clearAll} /> : <EmptyState title={t.tkEmpty} action={<Button variant="gold" className="self-start" onClick={() => go("new")}><Plus /> {t.tkAdd}</Button>} />) : <>
-        <p className="text-xs text-muted-foreground">{fill(t.tiBookingsCount, { a: filtered.length, b: s.tickets })}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">{fill(t.tiBookingsCount, { a: filtered.length, b: s.tickets })}</p>
+          {!compact && <Button variant="ghost" size="sm" className="hidden @2xl:inline-flex" aria-pressed={allCols} onClick={() => setAllCols(!allCols)}><Columns3 /> {allCols ? t.tiColsFewer : t.tiColsAll}</Button>}
+        </div>
         {/* Computer: the full table, scrolls sideways; the customer column stays put. Beside an open ticket: cards. */}
-        {!compact && (
+        {!compact && !allCols && (
+        <div className="hidden rounded-xl border border-border bg-card @2xl:block">
+          <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiCompactHint}</p>
+          <div tabIndex={-1} role="region" aria-label={t.tkTitle} className="overflow-x-auto">
+            <table className="w-full min-w-[880px] text-sm">
+              <thead className="text-[13px] text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th scope="col" className="px-4 py-2.5 text-start font-medium">{t.tiSecCustomer}</th>
+                  <th scope="col" className="px-3 py-2.5 text-start font-medium">{t.tiColRouteDates}</th>
+                  <th scope="col" className="px-3 py-2.5 text-end font-medium">{t.tiColTickets}</th>
+                  <th scope="col" className="px-3 py-2.5 text-end font-medium">{t.tiSecSelling}</th>
+                  <th scope="col" className="px-3 py-2.5 text-end font-medium">{t.tiSecAgency}</th>
+                  <th scope="col" className="px-3 py-2.5 text-end font-medium">{t.tiGrossProfit}</th>
+                  <th scope="col" className="px-3 py-2.5"><span className="sr-only">{t.tiActions}</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pg.items.map((r) => {
+                  const x = r.ticket;
+                  return (
+                    <tr key={x.id} className="group align-top hover:bg-muted/40">
+                      <th scope="row" className="px-4 py-3 text-start font-normal">
+                        <button type="button" onClick={() => open(r)} className="cursor-pointer text-start font-semibold hover:underline"><bdi dir="auto">{x.customer_name}</bdi></button>
+                        {x.customer_phone && <span className="block font-mono text-xs text-muted-foreground"><bdi dir="ltr">{x.customer_phone}</bdi></span>}
+                        {flyingSoon(r) && <span className="block text-xs font-medium text-[var(--kh-amber)]">{t.tkSoonLabel}</span>}
+                      </th>
+                      <td className="px-3 py-3">
+                        <RouteLines x={x} date={date} />
+                        <span className="mt-1 block text-xs text-muted-foreground">{fill(t.tiBoughtOn, { date: date(x.purchase_date) })}</span>
+                      </td>
+                      <td className="px-3 py-3 text-end font-mono tabular-nums">{x.tickets}</td>
+                      <td className="px-3 py-3 text-end">
+                        <Amount n={r.totalSell} className="font-medium" />
+                        <span className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                          <StateBadge state={r.custStatus} />
+                          {r.custStatus !== "booking" && r.custRemaining > 0 && r.custRemaining < r.totalSell && <span className="text-xs text-destructive">{fill(t.tiLeftAmount, { amount: rs(r.custRemaining) })}</span>}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-end">
+                        <span className="block truncate">{r.agencyName ? <><span className="text-muted-foreground">{r.agencyName}</span> <Amount n={r.totalBuy} className="ms-1 font-medium" /></> : <span className="text-xs font-semibold text-destructive">{t.tkNoAgencyShort}</span>}</span>
+                        <span className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                          <StateBadge state={r.agStatus} />
+                          {r.agRemaining > 0 && r.agRemaining < r.totalBuy && <span className="text-xs text-[var(--kh-amber)]">{fill(t.tiLeftAmount, { amount: rs(r.agRemaining) })}</span>}
+                        </span>
+                      </td>
+                      <td className={`px-3 py-3 text-end font-medium ${r.profit < 0 ? "text-destructive" : ""}`}><Amount n={r.profit} /></td>
+                      <td className="px-3 py-2 text-end"><MoreMenu size="icon" actions={actions(r)} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="border-t border-foreground/20 text-[13px]">
+                <tr>
+                  <th scope="row" className="px-4 py-3 text-start font-medium whitespace-nowrap">{fill(t.tiRowsShown, { n: filtered.length })}</th>
+                  <td />
+                  <td className="px-3 py-3 text-end font-mono font-medium tabular-nums">{s.tickets}</td>
+                  <td className="px-3 py-3 text-end"><Amount n={s.sales} className="font-medium" /><span className="block text-xs text-destructive">{fill(t.tiLeftAmount, { amount: rs(s.customerOutstanding) })}</span></td>
+                  <td className="px-3 py-3 text-end"><Amount n={s.purchases} className="font-medium" /><span className="block text-xs text-[var(--kh-amber)]">{fill(t.tiLeftAmount, { amount: rs(s.agencyOutstanding) })}</span></td>
+                  <td className={`px-3 py-3 text-end font-medium ${s.profit < 0 ? "text-destructive" : ""}`}><Amount n={s.profit} /></td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+        )}
+        {!compact && allCols && (
         <div className="hidden rounded-xl border border-border bg-card shadow-sm @2xl:block">
           <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t.tiScrollHint}</p>
           <div tabIndex={0} role="region" aria-label={t.tkTitle} className="relative overflow-x-auto focus-visible:ring-2 focus-visible:ring-secondary">
