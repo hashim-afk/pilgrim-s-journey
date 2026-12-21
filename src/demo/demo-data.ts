@@ -24,14 +24,14 @@ export function addVolume(be: FakeBackend) {
   for (const [id, n] of pkgAg) db.agencies!.push({ id, name: n, kind: "package", contact: name(), phone: phone(), email: "", address: "Rawalpindi", notes: "", created_at: "2025-11-20T00:00:00Z" });
   for (const [id, n] of tkAg) db.agencies!.push({ id, name: n, kind: "ticketing", contact: name(), phone: phone(), email: "", address: "", notes: "", created_at: "2025-11-20T00:00:00Z" });
   let inv = 12, rc = 30, pv = 30, k = 0;
-  const statuses = ["new","contacted","quoted","booked","closed"];
+  const statuses = ["new","contacted","booked","closed"];
   const pkgs = ["Standard Umrah","Extended Umrah","Family or private group"];
   for (const ym of months) {
     const age = months.length - 1 - months.indexOf(ym); // 0 = this month
     for (let i = 0; i < 100; i++) {
       k++;
       const d = day(ym);
-      db.enquiries!.push({ id: `ve${k}`, created_at: `${d}T${String(int(8, 20)).padStart(2, "0")}:${String(int(10, 59))}:00Z`, name: name(), phone: phone(), package: pick(pkgs), travellers: int(1, 9), preferred_month: months[Math.min(11, months.indexOf(ym) + int(0, 3))], message: pick(["", "Family group", "Need wheelchair help for mother", "Ramadan last ten nights?", "Price for 4 people please"]), language: rnd() < 0.3 ? "ur" : "en", status: age === 0 ? pick(["new","new","contacted","quoted"]) : age < 2 ? pick(statuses) : pick(["booked","closed","closed","quoted"]), admin_note: null });
+      db.enquiries!.push({ id: `ve${k}`, created_at: `${d}T${String(int(8, 20)).padStart(2, "0")}:${String(int(10, 59))}:00Z`, name: name(), phone: phone(), package: pick(pkgs), travellers: int(1, 9), preferred_month: months[Math.min(11, months.indexOf(ym) + int(0, 3))], message: pick(["", "Family group", "Need wheelchair help for mother", "Ramadan last ten nights?", "Price for 4 people please"]), language: rnd() < 0.3 ? "ur" : "en", status: age === 0 ? pick(["new","new","contacted","contacted"]) : age < 2 ? pick(statuses) : pick(["booked","closed","closed","contacted"]), admin_note: null });
       // invoice
       const people = int(1, 6), unit = pick([285000, 320000, 365000, 410000, 485000, 560000]);
       const disc = rnd() < 0.2 ? pick([5000, 10000, 25000]) : 0;
