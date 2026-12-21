@@ -369,7 +369,7 @@
    On a wide screen the open record sits beside its list, so staff move between records without going back.
    The page gets wider only while a record is open beside its list. */
 .kh-wrap:has(.kh-split) { max-width: 1600px; }
-.kh-split { display: grid; grid-template-columns: minmax(320px, 360px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.kh-split { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .kh-split-list { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 6px 16px 2px; }
 .kh-split-list .kh-h1 { font-size: 30px; }
 .kh-split-list .kh-head { align-items: flex-start; }
