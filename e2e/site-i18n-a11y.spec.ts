@@ -120,7 +120,7 @@ for (const width of [320, 375, 390, 768, 1024, 1440]) {
       const o = await overflow(page);
       if (o > 0) problems.push(`ur #${h}: ${o}px`);
     }
-    for (const p of ["/", "/packages", "/contact", "/gallery"]) {
+    for (const p of ["/", "/packages", "/contact", "/gallery", "/privacy"]) {
       await page.goto(p);
       await page.waitForLoadState("networkidle");
       const o = await overflow(page);

@@ -89,7 +89,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <Link to="/guides/umrah-with-elderly-parents" className="flex min-h-10 items-center hover:text-foreground">{t.guides.items.elderly.title}</Link>
           </div></div>
         </div>
-        <div className="border-t border-border"><div className="page-container pb-24 pt-5 text-xs text-muted-foreground sm:pb-5">© <Ltr>{new Date().getFullYear()}</Ltr> {t.footer.rights}</div></div>
+        <div className="border-t border-border"><div className="page-container pb-24 pt-5 text-xs text-muted-foreground sm:pb-5">© <Ltr>{new Date().getFullYear()}</Ltr> {t.footer.rights} <Link to="/privacy" className="ms-3 inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">{t.privacy.link}</Link></div></div>
       </footer>
       <Button asChild variant="whatsapp" size="floating" className="fixed bottom-4 end-4 z-40 shadow-lg sm:bottom-6 sm:end-6" aria-label={t.common.whatsappChat}><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /></a></Button>
       <Toaster position="top-center" richColors dir={dir} />

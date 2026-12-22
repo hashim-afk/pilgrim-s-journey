@@ -1,5 +1,5 @@
 import { PageHeader } from "@/components/site-shell";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -141,6 +141,7 @@ function Contact() {
           <label className={label}>{c.travellers} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="travellers" type="number" inputMode="numeric" min="1" max="100" required defaultValue="1" /></label>
           <label className={`${label} sm:col-span-2`}>{c.month} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="month" type="month" required /></label>
           <label className={`${label} sm:col-span-2`}>{c.message} <span className="font-normal text-muted-foreground">{c.optional}</span><textarea className="field mt-2 min-h-32 resize-y" name="message" placeholder={c.messagePlaceholder} /></label>
+          <p className="text-sm leading-6 text-muted-foreground sm:col-span-2">{t.privacy.formNote} <Link to="/privacy" className="font-medium text-primary underline underline-offset-4">{t.privacy.formLink}</Link></p>
           <div className="sm:col-span-2"><Button type="submit" variant="navy" size="lg" className="w-full sm:w-auto" disabled={!ready || outcome === "saving"} aria-disabled={!ready || outcome === "saving"} aria-describedby={ready ? undefined : "enquiry-not-ready"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button>
             {!ready && <div id="enquiry-not-ready" data-testid="enquiry-not-ready" className="mt-3 space-y-3 text-sm leading-6 text-muted-foreground">{/* Shown before the app is running, when the page is still the server's HTML, which is always in English: so both languages. */}<p lang="en" dir="ltr">{en.contact.formNotReady}</p><p lang="ur" dir="rtl">{ur.contact.formNotReady}</p><div className="flex flex-wrap gap-3"><Button asChild variant="outline"><a href={business.whatsappUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.whatsapp}</a></Button><Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button></div></div>}
           </div>

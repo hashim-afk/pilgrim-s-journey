@@ -28,6 +28,7 @@ const PUBLIC_PAGES = [
   "/hotels",
   "/gallery",
   "/contact",
+  "/privacy",
   "/guides",
   "/guides/umrah-step-by-step",
   "/guides/umrah-packing-list",
