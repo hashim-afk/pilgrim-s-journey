@@ -9,6 +9,7 @@ export const publicPaths = [
   "/packages",
   "/hotels",
   "/contact",
+  "/umrah-rawalpindi-islamabad",
   "/gallery",
   "/privacy",
   "/guides",
