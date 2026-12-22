@@ -184,5 +184,7 @@ echo "# site_hotels (20261018) on staging: apply with production's history recor
 "$ROOT/supabase/tests/site_hotels_staging.test.sh" "$CONN" "$PGBIN" || FAIL=1
 echo "# gallery read policy (20261020): storage removals as an admin, pre-flight, verify, rollback"
 "$ROOT/supabase/tests/gallery_admin_read.test.sh" "$CONN" "$PGBIN" || FAIL=1
+echo "# email alerts for new enquiries (20261222)"
+"$ROOT/supabase/tests/enquiry_alerts.test.sh" "$CONN" "$PGBIN" || FAIL=1
 PASSED=$(echo "$OUT" | grep -c 'ok - ' || true)
 [ "$FAIL" = "0" ] && echo "# all database tests passed" || { echo "# database tests FAILED"; exit 1; }
