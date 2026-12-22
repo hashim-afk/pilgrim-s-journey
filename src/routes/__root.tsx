@@ -18,23 +18,42 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SiteShell } from "@/components/site-shell";
 import { LanguageProvider, langBootScript } from "@/i18n/context";
 import { langOfHref } from "@/lib/site-paths";
+import { business } from "@/lib/site-data";
 import { ContentProvider, fetchSiteContent } from "@/lib/content";
 import { Button } from "@/components/ui/button";
 
-function NotFoundComponent() {
+/** Both languages at once: these pages can appear before (or without) the visitor's language being known. */
+function ProblemPage({ code, en, ur, children }: { code?: string; en: [string, string]; ur: [string, string]; children: ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="flex min-h-[70vh] items-center justify-center bg-background px-4 py-16">
       <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
-        <div className="mt-6">
-          <Button asChild><Link to="/">Go home</Link></Button>
+        {code && <p className="font-mono text-sm text-muted-foreground">{code}</p>}
+        <div lang="en" dir="ltr">
+          <h1 className="mt-3 text-2xl font-semibold text-foreground">{en[0]}</h1>
+          <p className="mt-2 leading-7 text-muted-foreground">{en[1]}</p>
+        </div>
+        <div lang="ur" dir="rtl" className="mt-6 font-urdu">
+          <p className="text-xl font-semibold leading-loose text-foreground">{ur[0]}</p>
+          <p className="mt-1 leading-loose text-muted-foreground">{ur[1]}</p>
+        </div>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          {children}
+          <Button asChild variant="outline"><a href={business.whatsappUrl} target="_blank" rel="noreferrer">WhatsApp</a></Button>
         </div>
       </div>
     </div>
+  );
+}
+
+function NotFoundComponent() {
+  return (
+    <ProblemPage
+      code="404"
+      en={["Page not found", "This page doesn't exist or has moved."]}
+      ur={["صفحہ نہیں ملا", "یہ صفحہ موجود نہیں یا اس کا پتہ بدل گیا ہے۔"]}
+    >
+      <Button asChild><Link to="/">Home / <span lang="ur" className="font-urdu">ہوم</span></Link></Button>
+    </ProblemPage>
   );
 }
 
@@ -46,27 +65,19 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Button
-            onClick={() => {
-              router.invalidate();
-              reset();
-            }}
-          >
-            Try again
-          </Button>
-          <Button asChild variant="outline"><Link to="/">Go home</Link></Button>
-        </div>
-      </div>
-    </div>
+    <ProblemPage
+      en={["This page didn't load", "Something went wrong on our side. Please try again, or message us on WhatsApp."]}
+      ur={["صفحہ نہیں کھل سکا", "ہماری طرف سے کوئی مسئلہ ہوا ہے۔ دوبارہ کوشش کریں یا واٹس ایپ پر پیغام بھیجیں۔"]}
+    >
+      <Button
+        onClick={() => {
+          router.invalidate();
+          reset();
+        }}
+      >
+        Try again / <span lang="ur" className="font-urdu">دوبارہ کوشش کریں</span>
+      </Button>
+    </ProblemPage>
   );
 }
 
@@ -74,6 +85,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
+      { title: SITE_NAME }, // pages set their own; this covers "page not found"
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: SITE_NAME },

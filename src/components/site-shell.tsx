@@ -3,6 +3,7 @@ import { Facebook, Instagram, Menu, MessageCircle, Phone, X } from "lucide-react
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
+import { useContent } from "@/lib/content";
 import { business } from "@/lib/site-data";
 import { Ltr, useI18n, type Lang } from "@/i18n/context";
 import logo from "@/assets/logo.png";
@@ -38,11 +39,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { t, l, dir } = useI18n();
+  // The gallery is linked once it has photos; until then the page only says they are coming.
+  const { gallery } = useContent();
   useEffect(() => setOpen(false), [pathname]);
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">{t.common.skip}</a>
       <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
         <div className="page-container flex h-16 items-center justify-between gap-4">
           <Link to="/" className="flex min-w-0 items-center gap-3">
@@ -87,14 +90,14 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <SocialLinks className="mt-5" />
           </div>
           <div><h2 className="text-sm font-semibold">{t.footer.contact}</h2><address className="mt-4 space-y-2 text-sm not-italic leading-6 text-muted-foreground"><p>{l(business.office)}</p><p><a className="hover:text-foreground" href={`tel:${business.phone.replaceAll("-", "")}`}><Ltr>{business.phone}</Ltr></a></p>{business.whatsapp.map((n) => <p key={n}>WhatsApp <Ltr>{n}</Ltr></p>)}<a className="break-all hover:text-foreground" href={`mailto:${business.email}`}><Ltr>{business.email}</Ltr></a></address></div>
-          <div><h2 className="text-sm font-semibold">{t.footer.quickLinks}</h2><div className="mt-3 grid text-sm text-muted-foreground">{[...navItems, { key: "gallery" as const, to: "/gallery" as const }].map((item) => <Link key={item.to} to={item.to} className="flex min-h-10 w-fit items-center hover:text-foreground">{t.nav[item.key]}</Link>)}<Link to="/umrah-rawalpindi-islamabad" className="flex min-h-10 w-fit items-center hover:text-foreground">{t.local.link}</Link></div></div>
+          <div><h2 className="text-sm font-semibold">{t.footer.quickLinks}</h2><div className="mt-3 grid text-sm text-muted-foreground">{[...navItems, ...(gallery.length > 0 ? [{ key: "gallery" as const, to: "/gallery" as const }] : [])].map((item) => <Link key={item.to} to={item.to} className="flex min-h-10 w-fit items-center hover:text-foreground">{t.nav[item.key]}</Link>)}<Link to="/umrah-rawalpindi-islamabad" className="flex min-h-10 w-fit items-center hover:text-foreground">{t.local.link}</Link></div></div>
           <div><h2 className="text-sm font-semibold">{t.footer.guides}</h2><div className="mt-3 grid text-sm text-muted-foreground">
             <Link to="/guides/umrah-step-by-step" className="flex min-h-10 items-center hover:text-foreground">{t.guides.items.stepByStep.title}</Link>
             <Link to="/guides/umrah-packing-list" className="flex min-h-10 items-center hover:text-foreground">{t.guides.items.packing.title}</Link>
             <Link to="/guides/umrah-with-elderly-parents" className="flex min-h-10 items-center hover:text-foreground">{t.guides.items.elderly.title}</Link>
           </div></div>
         </div>
-        <div className="border-t border-border"><div className="page-container pb-24 pt-5 text-xs text-muted-foreground sm:pb-5">© <Ltr>{new Date().getFullYear()}</Ltr> {t.footer.rights} <Link to="/privacy" className="ms-3 inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">{t.privacy.link}</Link></div></div>
+        <div className="border-t border-border"><div className="page-container flex flex-wrap items-center gap-x-4 pb-24 pt-5 text-xs text-muted-foreground sm:pb-5"><span>© <Ltr>{new Date().getFullYear()}</Ltr> {t.footer.rights}</span><Link to="/privacy" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-foreground hover:underline">{t.privacy.link}</Link></div></div>
       </footer>
       <Button asChild variant="whatsapp" size="floating" className="fixed bottom-4 end-4 z-40 shadow-lg sm:bottom-6 sm:end-6" aria-label={t.common.whatsappChat}><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /></a></Button>
       <Toaster position="top-center" richColors dir={dir} />

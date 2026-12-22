@@ -102,7 +102,7 @@ export function NextGroupPass({ className = "" }: { className?: string }) {
             <span className="keycap"><Ltr>JED</Ltr></span>
           </p>
         )}
-        <p className="mt-3 text-sm text-muted-foreground"><When d={d} />, <Ltr>{d.durations.join(" / ")}</Ltr> {t.common.days}</p>
+        <p className="mt-3 text-sm text-muted-foreground"><When d={d} />{t.common.listComma}<Ltr>{d.durations.join(" / ")}</Ltr> {t.common.days}</p>
       </div>
       <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 border-s-2 border-dashed border-border bg-muted/70 p-3 text-center">
         <span className="text-xs text-muted-foreground">{t.departures.statusLabel}</span>

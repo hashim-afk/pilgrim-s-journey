@@ -37,7 +37,12 @@ function LocalPage() {
                   <MapPin /> {t.contact.directions}
                 </a>
               </Button>
-              <Button asChild variant="quiet" size="lg">
+              <Button
+                asChild
+                variant="quiet"
+                size="lg"
+                className="h-auto min-h-12 whitespace-normal py-2"
+              >
                 <Link to="/packages">
                   {p.packagesLink} <ArrowRight className="rtl:-scale-x-100" />
                 </Link>

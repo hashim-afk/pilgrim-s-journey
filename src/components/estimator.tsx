@@ -64,7 +64,7 @@ export function CostEstimator() {
       <div className="flex flex-col rounded-2xl bg-primary p-6 text-primary-foreground md:p-8" aria-live="polite">
         <Calculator className="h-[18px] w-[18px] text-primary-foreground/70" aria-hidden="true" />
         <h3 className="mt-4 font-display text-2xl">{e.resultTitle}</h3>
-        <p className="mt-2 text-sm text-primary-foreground/80">{e.packages[pkg]}, {e.hotels[hotel]}, {e.rooms[room]}, {e.seasons[season]}, <Ltr>{count}</Ltr></p>
+        <p className="mt-2 text-sm text-primary-foreground/80">{[e.packages[pkg], `${e.hotel}: ${e.hotels[hotel]}`, `${e.room}: ${e.rooms[room]}`, `${e.season}: ${e.seasons[season]}`, `${e.travellers}: ${count}`].join(t.common.listComma)}</p>
         {perPerson ? (
           <div className="mt-6 space-y-4">
             <div><p className="text-[13px] text-primary-foreground/75">{e.perPerson}</p><p className="mt-1 font-mono text-2xl font-medium tabular-nums"><Ltr>{money(perPerson * (1 - spread))} – {money(perPerson * (1 + spread))}</Ltr></p></div>
