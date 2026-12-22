@@ -25,7 +25,9 @@ export const business = {
   } as Localized,
   directions:
     "https://www.google.com/maps/search/?api=1&query=Al-Mustafa+Plaza+Midway+Centrum+6th+Road+Rawalpindi",
+  /** Social pages, linked from the footer and the contact page. Leave one empty to hide its link. */
   facebook: "https://www.facebook.com/karwaneHasnat3232/",
+  instagram: "https://www.instagram.com/karwanehasnat/",
   airlines: ["Saudia (Saudi Arabian Airlines)", "PIA", "airblue", "SereneAir"],
   /**
    * Full public website address (no trailing slash). Used for Google canonical links,

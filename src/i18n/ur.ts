@@ -19,6 +19,9 @@ export const ur: Dict = {
   nav: { home: "ہوم", about: "ہمارے بارے میں", packages: "پیکجز", hotels: "ہوٹلز", guides: "رہنمائی", contact: "رابطہ کریں", gallery: "گیلری", main: "مرکزی مینو", mobile: "موبائل مینو", openMenu: "مینو کھولیں", closeMenu: "مینو بند کریں", language: "زبان" },
   brand: { name: "کاروانِ حسنات", tagline: "ٹریول اینڈ ٹورز", logoAlt: "کاروانِ حسنات ٹریول اینڈ ٹورز کا لوگو" },
   common: {
+    followUs: "ہمیں فالو کریں",
+    facebook: "فیس بک",
+    instagram: "انسٹاگرام",
     whatsappUs: "واٹس ایپ کریں",
     whatsappChat: "واٹس ایپ پر بات کریں",
     call: "کال کریں",

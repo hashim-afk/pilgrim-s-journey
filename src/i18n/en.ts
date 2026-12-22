@@ -17,6 +17,9 @@ export const en = {
   nav: { home: "Home", about: "About", packages: "Packages", hotels: "Hotels", guides: "Guides", contact: "Contact Us", gallery: "Gallery", main: "Main navigation", mobile: "Mobile navigation", openMenu: "Open menu", closeMenu: "Close menu", language: "Language" },
   brand: { name: "Karwan-e-Hasnat", tagline: "Travel & Tours", logoAlt: "Karwan-e-Hasnat Travel & Tours logo" },
   common: {
+    followUs: "Follow us",
+    facebook: "Facebook",
+    instagram: "Instagram",
     whatsappUs: "WhatsApp Us",
     whatsappChat: "Chat on WhatsApp",
     call: "Call",
