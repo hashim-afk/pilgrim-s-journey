@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Menu, MessageCircle, Phone, X } from "lucide-react";
+import { Facebook, Instagram, Menu, MessageCircle, Phone, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
@@ -84,9 +84,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-3"><img src={logo} alt={t.brand.logoAlt} width={384} height={384} loading="lazy" className="h-11 w-11 shrink-0 object-contain" /><div><p className="font-semibold">{t.brand.name}</p><p className="text-sm text-muted-foreground">{t.brand.tagline}</p></div></div>
             <p className="mt-5 max-w-sm text-sm leading-6 text-muted-foreground">{t.footer.about}</p>
             <p className="mt-4 text-sm text-muted-foreground">{t.common.licence} <Ltr className="font-mono text-foreground">{business.licence}</Ltr></p>
+            <SocialLinks className="mt-5" />
           </div>
           <div><h2 className="text-sm font-semibold">{t.footer.contact}</h2><address className="mt-4 space-y-2 text-sm not-italic leading-6 text-muted-foreground"><p>{l(business.office)}</p><p><a className="hover:text-foreground" href={`tel:${business.phone.replaceAll("-", "")}`}><Ltr>{business.phone}</Ltr></a></p>{business.whatsapp.map((n) => <p key={n}>WhatsApp <Ltr>{n}</Ltr></p>)}<a className="break-all hover:text-foreground" href={`mailto:${business.email}`}><Ltr>{business.email}</Ltr></a></address></div>
-          <div><h2 className="text-sm font-semibold">{t.footer.quickLinks}</h2><div className="mt-3 grid text-sm text-muted-foreground">{[...navItems, { key: "gallery" as const, to: "/gallery" as const }].map((item) => <Link key={item.to} to={item.to} className="flex min-h-10 w-fit items-center hover:text-foreground">{t.nav[item.key]}</Link>)}<Link to="/umrah-rawalpindi-islamabad" className="flex min-h-10 w-fit items-center hover:text-foreground">{t.local.link}</Link><a href={business.facebook} target="_blank" rel="noreferrer" className="flex min-h-10 w-fit items-center hover:text-foreground">Facebook</a></div></div>
+          <div><h2 className="text-sm font-semibold">{t.footer.quickLinks}</h2><div className="mt-3 grid text-sm text-muted-foreground">{[...navItems, { key: "gallery" as const, to: "/gallery" as const }].map((item) => <Link key={item.to} to={item.to} className="flex min-h-10 w-fit items-center hover:text-foreground">{t.nav[item.key]}</Link>)}<Link to="/umrah-rawalpindi-islamabad" className="flex min-h-10 w-fit items-center hover:text-foreground">{t.local.link}</Link></div></div>
           <div><h2 className="text-sm font-semibold">{t.footer.guides}</h2><div className="mt-3 grid text-sm text-muted-foreground">
             <Link to="/guides/umrah-step-by-step" className="flex min-h-10 items-center hover:text-foreground">{t.guides.items.stepByStep.title}</Link>
             <Link to="/guides/umrah-packing-list" className="flex min-h-10 items-center hover:text-foreground">{t.guides.items.packing.title}</Link>
@@ -98,6 +99,23 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <Button asChild variant="whatsapp" size="floating" className="fixed bottom-4 end-4 z-40 shadow-lg sm:bottom-6 sm:end-6" aria-label={t.common.whatsappChat}><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /></a></Button>
       <Toaster position="top-center" richColors dir={dir} />
     </div>
+  );
+}
+
+const socials = [
+  { key: "facebook", icon: Facebook, href: business.facebook },
+  { key: "instagram", icon: Instagram, href: business.instagram },
+] as const;
+
+/** The agency's social pages. A page without an address in site-data.ts is left out. */
+export function SocialLinks({ className = "" }: { className?: string }) {
+  const { t } = useI18n();
+  return (
+    <ul aria-label={t.common.followUs} className={`flex flex-wrap gap-3 ${className}`}>
+      {socials.filter((s) => s.href).map(({ key, icon: Icon, href }) => (
+        <li key={key}><Button asChild variant="outline"><a href={href} target="_blank" rel="noreferrer"><Icon /> {t.common[key]}</a></Button></li>
+      ))}
+    </ul>
   );
 }
 

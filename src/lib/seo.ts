@@ -93,7 +93,7 @@ export function businessSchema() {
       availableLanguage: ["English", "Urdu"],
     })),
     employee: { "@type": "Person", name: business.chiefExecutive.en, jobTitle: "Chief Executive" },
-    sameAs: [business.facebook],
+    sameAs: [business.facebook, business.instagram].filter(Boolean),
     makesOffer: ["15-day group Umrah package", "21-day group Umrah package", "Family and private Umrah", "Umrah visa processing", "Hajj registration guidance"].map((name) => ({
       "@type": "Offer",
       itemOffered: { "@type": "Service", name },
