@@ -325,3 +325,19 @@ test("the not-confirmed message is shown in Urdu too", async ({ page }) => {
   ).toBeVisible();
   expect(storedFiles(be)).toContain("only-live.jpg");
 });
+
+test("the privacy page opens from the enquiry form and the footer, in English and Urdu", async ({
+  page,
+}) => {
+  await useFakeBackend(page, new FakeBackend());
+  await page.goto("/contact");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: "Read how we handle your details" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy");
+  await expect(page.getByRole("heading", { name: "What we collect" })).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Privacy" })).toBeVisible();
+  await page.getByRole("button", { name: "اردو" }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("پرائیویسی");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+});

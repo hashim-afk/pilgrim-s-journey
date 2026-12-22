@@ -16,6 +16,7 @@ import { Route as ContactRouteImport } from './routes/contact'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as HotelsRouteImport } from './routes/hotels'
 import { Route as PackagesRouteImport } from './routes/packages'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as GuidesIndexRouteImport } from './routes/guides.index'
 import { Route as GuidesUmrahPackingListRouteImport } from './routes/guides.umrah-packing-list'
@@ -57,6 +58,11 @@ const PackagesRoute = PackagesRouteImport.update({
   path: '/packages',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/gallery': typeof GalleryRoute
   '/hotels': typeof HotelsRoute
   '/packages': typeof PackagesRoute
+  '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/gallery': typeof GalleryRoute
   '/hotels': typeof HotelsRoute
   '/packages': typeof PackagesRoute
+  '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/gallery': typeof GalleryRoute
   '/hotels': typeof HotelsRoute
   '/packages': typeof PackagesRoute
+  '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
@@ -137,6 +146,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/hotels'
     | '/packages'
+    | '/privacy'
     | '/sitemap.xml'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/hotels'
     | '/packages'
+    | '/privacy'
     | '/sitemap.xml'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
@@ -165,6 +176,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/hotels'
     | '/packages'
+    | '/privacy'
     | '/sitemap.xml'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
@@ -180,6 +192,7 @@ export interface RootRouteChildren {
   GalleryRoute: typeof GalleryRoute
   HotelsRoute: typeof HotelsRoute
   PackagesRoute: typeof PackagesRoute
+  PrivacyRoute: typeof PrivacyRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   GuidesUmrahPackingListRoute: typeof GuidesUmrahPackingListRoute
   GuidesUmrahStepByStepRoute: typeof GuidesUmrahStepByStepRoute
@@ -238,6 +251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PackagesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sitemap.xml': {
       id: '/sitemap.xml'
       path: '/sitemap.xml'
@@ -284,6 +304,7 @@ const rootRouteChildren: RootRouteChildren = {
   GalleryRoute: GalleryRoute,
   HotelsRoute: HotelsRoute,
   PackagesRoute: PackagesRoute,
+  PrivacyRoute: PrivacyRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   GuidesUmrahPackingListRoute: GuidesUmrahPackingListRoute,
   GuidesUmrahStepByStepRoute: GuidesUmrahStepByStepRoute,

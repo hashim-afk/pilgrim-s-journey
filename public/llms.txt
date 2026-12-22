@@ -30,6 +30,7 @@
 - [About](https://karwan-e-hasnat.vercel.app/about): who runs the agency and how it works
 - [Contact](https://karwan-e-hasnat.vercel.app/contact): WhatsApp, phone, office address and enquiry form
 - [Gallery](https://karwan-e-hasnat.vercel.app/gallery): photos from the agency's groups
+- [Privacy](https://karwan-e-hasnat.vercel.app/privacy): what the enquiry form collects and how to have it deleted
 
 ## Free Umrah guides
 
