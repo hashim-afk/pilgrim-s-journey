@@ -2,14 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CtaBand, PageHeader } from "@/components/site-shell";
 import { GalleryGrid } from "@/components/gallery";
 import { pageHead } from "@/lib/seo";
-import { useI18n } from "@/i18n/context";
+import { dicts, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/gallery")({
-  head: () => pageHead({
-    path: "/gallery",
-    title: "Our Umrah Groups Gallery | Karwan-e-Hasnat Travel & Tours",
-    description: "Photos from Karwan-e-Hasnat Travel & Tours Umrah groups in Makkah and Madinah.",
-  }),
+  head: ({ match }) => pageHead({ path: "/gallery", lang: match.context.lang, ...dicts[match.context.lang].seo.gallery }),
   component: GalleryPage,
 });
 

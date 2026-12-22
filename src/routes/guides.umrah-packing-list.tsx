@@ -4,11 +4,14 @@ import { useEffect, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GuideLayout, guideHead } from "@/components/guide-layout";
-import { en } from "@/i18n/en";
-import { fmt, useI18n } from "@/i18n/context";
+import { dicts, fmt, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/guides/umrah-packing-list")({
-  head: () => guideHead({ path: "/guides/umrah-packing-list", title: en.guides.items.packing.title, description: en.guides.items.packing.description }),
+  head: ({ match }) => {
+    const { lang } = match.context;
+    const { title, description } = dicts[lang].guides.items.packing;
+    return guideHead({ path: "/guides/umrah-packing-list", lang, title, description });
+  },
   component: Page,
 });
 

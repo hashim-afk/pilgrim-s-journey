@@ -1,4 +1,4 @@
-import { businessSchema, websiteSchema } from "@/lib/seo";
+import { businessSchema, SITE_NAME, websiteSchema } from "@/lib/seo";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -6,6 +6,7 @@ import {
   createRootRouteWithContext,
   useRouter,
   useLocation,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -16,7 +17,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SiteShell } from "@/components/site-shell";
 import { LanguageProvider, langBootScript } from "@/i18n/context";
-import { business } from "@/lib/site-data";
+import { langOfHref } from "@/lib/site-paths";
 import { ContentProvider, fetchSiteContent } from "@/lib/content";
 import { Button } from "@/components/ui/button";
 
@@ -75,7 +76,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { property: "og:type", content: "website" },
-      { property: "og:site_name", content: business.name },
+      { property: "og:site_name", content: SITE_NAME },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
@@ -91,6 +92,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     scripts: [{ children: langBootScript }, { type: "application/ld+json", children: JSON.stringify(businessSchema()) }, { type: "application/ld+json", children: JSON.stringify(websiteSchema()) }],
   }),
+  // For the pages' titles and descriptions (match.context.lang in their head()).
+  beforeLoad: ({ location }) => ({ lang: langOfHref(location.publicHref) }),
   // Editable content (packages, departures, prices…) comes from Supabase, with site-data.ts as fallback.
   loader: () => fetchSiteContent(),
   staleTime: 60_000,
@@ -101,8 +104,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  const lang = useRouterState({ select: (s) => langOfHref(s.location.publicHref) });
   return (
-    <html lang="en" dir="ltr" suppressHydrationWarning>
+    <html lang={lang} dir={lang === "ur" ? "rtl" : "ltr"}>
       <head>
         <HeadContent />
       </head>

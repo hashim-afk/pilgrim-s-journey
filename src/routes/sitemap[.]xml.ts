@@ -1,16 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { business } from "@/lib/site-data";
+import { absUrl, languageLinks } from "@/lib/seo";
+import { publicPaths } from "@/lib/site-paths";
 
-const paths = ["/", "/about", "/packages", "/hotels", "/contact", "/gallery", "/privacy", "/guides", "/guides/umrah-step-by-step", "/guides/umrah-packing-list", "/guides/umrah-with-elderly-parents"];
+/** Every public page in English and Urdu, each listing its other-language address. */
+export function sitemapXml() {
+  const urls = publicPaths.flatMap((path) => {
+    const alternates = languageLinks(path)
+      .map((l) => `<xhtml:link rel="alternate" hreflang="${l.hrefLang}" href="${l.href}"/>`)
+      .join("");
+    return (["en", "ur"] as const).map(
+      (lang) => `<url><loc>${absUrl(path, lang)}</loc>${alternates}</url>`,
+    );
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>`;
+}
 
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
-      GET: ({ request }) => {
-        const base = business.siteUrl || new URL(request.url).origin;
-        const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((p) => `<url><loc>${base}${p}</loc></url>`).join("")}</urlset>`;
-        return new Response(body, { headers: { "Content-Type": "application/xml" } });
-      },
+      GET: () => new Response(sitemapXml(), { headers: { "Content-Type": "application/xml" } }),
     },
   },
 });

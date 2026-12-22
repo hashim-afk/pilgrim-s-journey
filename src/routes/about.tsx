@@ -6,17 +6,11 @@ import { CtaBand, PageHeader, SectionHeading } from "@/components/site-shell";
 import { GalleryGrid } from "@/components/gallery";
 import { business } from "@/lib/site-data";
 import { pageHead } from "@/lib/seo";
-import { fmt, useI18n } from "@/i18n/context";
+import { dicts, fmt, useI18n } from "@/i18n/context";
 import madinah from "@/assets/madinah.jpg";
 
 export const Route = createFileRoute("/about")({
-  head: () => pageHead({
-    path: "/about",
-    title: "About Karwan-e-Hasnat Travel & Tours | Umrah Agency in Rawalpindi",
-    description: "Government-licensed (LHR/7826) Umrah and Hajj agency on 6th Road, Rawalpindi, run by Safdar Abbasi. More than 15 years and 5,000+ pilgrims served.",
-    ogTitle: "About Karwan-e-Hasnat Travel & Tours",
-    ogDescription: "A licensed Rawalpindi agency supporting families and groups on their pilgrimage journey.",
-  }),
+  head: ({ match }) => pageHead({ path: "/about", lang: match.context.lang, ...dicts[match.context.lang].seo.about }),
   component: About,
 });
 

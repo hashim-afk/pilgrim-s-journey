@@ -2,14 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CtaBand, PageHeader } from "@/components/site-shell";
 import { GuideCards } from "@/components/guide-cards";
 import { pageHead } from "@/lib/seo";
-import { useI18n } from "@/i18n/context";
+import { dicts, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/guides/")({
-  head: () => pageHead({
-    path: "/guides",
-    title: "Umrah Guides for Pakistani Pilgrims | Karwan-e-Hasnat",
-    description: "Free Umrah guides for pilgrims from Pakistan: how to perform Umrah step by step, a packing checklist, and Umrah with elderly parents.",
-  }),
+  head: ({ match }) => pageHead({ path: "/guides", lang: match.context.lang, ...dicts[match.context.lang].seo.guides }),
   component: GuidesIndex,
 });
 

@@ -575,9 +575,12 @@ test("answer lost in English, customer switches to Urdu and sends the same detai
   await sendAndGetWhatsApp(page);
   await expect(status(page).getByRole("alert")).toHaveText(en.contact.uncertain);
 
-  await page.locator("header button", { hasText: "اردو" }).first().click();
+  await page.locator("header a", { hasText: "اردو" }).first().click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await fill(page); // the same details again
+  // What was typed is still there after the page has loaded in Urdu, so the same details are sent again.
+  await expect(page.locator('input[name="name"]')).toHaveValue("Bilal Ahmed");
+  await expect(page.locator('textarea[name="message"]')).toHaveValue("Elderly parents");
+  expect(await page.evaluate(() => sessionStorage.getItem("kh-enquiry-typed"))).toBeNull();
   await sendAndGetWhatsApp(page);
   await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(ur.contact.saved);
   expect(ids).toHaveLength(2);
@@ -695,7 +698,7 @@ test("if the app code arrives late, the form becomes usable, keeps what was type
   expect(new URL(page.url()).search).toBe("");
 });
 
-test("the not-ready notice is shown in both languages (the page's HTML is always English before the app runs)", async ({
+test("the not-ready notice is shown in both languages (also before the app runs)", async ({
   browser,
 }) => {
   const context = await browser.newContext();

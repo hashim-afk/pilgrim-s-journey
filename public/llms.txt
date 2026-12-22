@@ -27,10 +27,13 @@
 
 - [Home](https://karwan-e-hasnat.vercel.app/): services, how booking works, upcoming groups and FAQ
 - [Umrah packages](https://karwan-e-hasnat.vercel.app/packages): 15-day, 21-day and family packages, group dates, hotel distance, documents, cost estimator, payment
+- [Hotels](https://karwan-e-hasnat.vercel.app/hotels): hotels in Makkah and Madinah, with category and distance from the Haram
 - [About](https://karwan-e-hasnat.vercel.app/about): who runs the agency and how it works
 - [Contact](https://karwan-e-hasnat.vercel.app/contact): WhatsApp, phone, office address and enquiry form
 - [Gallery](https://karwan-e-hasnat.vercel.app/gallery): photos from the agency's groups
 - [Privacy](https://karwan-e-hasnat.vercel.app/privacy): what the enquiry form collects and how to have it deleted
+
+Every page is also available in Urdu under /ur, for example https://karwan-e-hasnat.vercel.app/ur/packages.
 
 ## Free Umrah guides
 

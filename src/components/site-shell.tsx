@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { business } from "@/lib/site-data";
-import { Ltr, useI18n } from "@/i18n/context";
+import { Ltr, useI18n, type Lang } from "@/i18n/context";
 import logo from "@/assets/logo.png";
 
 const navItems = [
@@ -20,12 +20,16 @@ function isActive(pathname: string, to: string) {
   return to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
 }
 
+/** Real links, so search engines can follow them to the other language; a full page load on purpose (src/router.tsx). */
 export function LanguageToggle({ className = "" }: { className?: string }) {
-  const { lang, setLang, t } = useI18n();
+  const { lang, hrefFor, rememberLang, t } = useI18n();
+  const item = (l: Lang, label: string, font: string) => (
+    <a href={hrefFor(l)} hrefLang={l} lang={l} onClick={(e) => { rememberLang(l); e.currentTarget.hash = window.location.hash; }} aria-current={lang === l ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-md px-4 text-sm ${font} transition-colors lg:min-h-8 lg:px-3 ${lang === l ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{label}</a>
+  );
   return (
     <div role="group" aria-label={t.nav.language} className={`inline-flex items-center gap-1 rounded-[10px] bg-muted p-1 ${className}`}>
-      <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"} lang="en" className={`min-h-11 rounded-md px-4 text-sm font-medium ltr-text transition-colors lg:min-h-8 lg:px-3 ${lang === "en" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>English</button>
-      <button type="button" onClick={() => setLang("ur")} aria-pressed={lang === "ur"} lang="ur" className={`min-h-11 rounded-md px-4 font-urdu text-sm transition-colors lg:min-h-8 lg:px-3 ${lang === "ur" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>اردو</button>
+      {item("en", "English", "font-medium ltr-text")}
+      {item("ur", "اردو", "font-urdu")}
     </div>
   );
 }

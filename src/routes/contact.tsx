@@ -21,20 +21,16 @@ import { business, whatsappLink } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { getSupabase } from "@/lib/supabase";
 import { pageHead } from "@/lib/seo";
-import { Ltr, useI18n } from "@/i18n/context";
+import { dicts, LANG_SWITCH_EVENT, Ltr, useI18n } from "@/i18n/context";
 import { en } from "@/i18n/en";
 import { ur } from "@/i18n/ur";
 
 export const Route = createFileRoute("/contact")({
-  head: () => pageHead({
-    path: "/contact",
-    title: "Contact Karwan-e-Hasnat | Umrah Agency, 6th Road Rawalpindi",
-    description: "WhatsApp 0300-5003232, call 051-4853348 or visit our office at Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi.",
-    ogTitle: "Contact Karwan-e-Hasnat Travel & Tours",
-    ogDescription: "Talk to our Rawalpindi team about Umrah packages, departures and Hajj guidance.",
-  }),
+  head: ({ match }) => pageHead({ path: "/contact", lang: match.context.lang, ...dicts[match.context.lang].seo.contact }),
   component: Contact,
 });
+
+const TYPED_KEY = "kh-enquiry-typed";
 
 type Attempt = { id: string; signature: string; row: EnquiryRow; waUrl: string; waOpened: boolean };
 
@@ -73,6 +69,26 @@ function Contact() {
   // Also covers JavaScript being off or the app's code failing to load. (Found 2026-10-22.)
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
+
+  // Changing language loads the page again, so what was typed is carried over: put in this tab's storage as the
+  // language link is pressed, and taken out again as soon as the page is back.
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    try {
+      const typed = JSON.parse(sessionStorage.getItem(TYPED_KEY) ?? "{}") as Record<string, string>;
+      sessionStorage.removeItem(TYPED_KEY);
+      for (const [name, value] of Object.entries(typed)) {
+        const field = formRef.current?.elements.namedItem(name);
+        if (field && "value" in field) field.value = value;
+      }
+    } catch { /* storage unavailable: the form starts empty */ }
+    const keep = () => {
+      if (!formRef.current) return;
+      try { sessionStorage.setItem(TYPED_KEY, JSON.stringify(Object.fromEntries(new FormData(formRef.current)))); } catch { /* storage unavailable */ }
+    };
+    window.addEventListener(LANG_SWITCH_EVENT, keep);
+    return () => window.removeEventListener(LANG_SWITCH_EVENT, keep);
+  }, []);
 
   async function save(a: Attempt) {
     if (saving.current) return;
@@ -134,7 +150,7 @@ function Contact() {
         <Button asChild variant="outline" className="mt-5"><a href={business.directions} target="_blank" rel="noreferrer"><MapPin /> {c.directions}</a></Button>
       </div>
       <div className="card-surface p-6 md:p-8"><h2 className="font-display text-2xl">{c.formTitle}</h2><p className="mt-2 text-sm leading-7 text-muted-foreground">{c.formText}</p>
-        <form onSubmit={submit} className="mt-7 grid gap-5 sm:grid-cols-2">
+        <form ref={formRef} onSubmit={submit} className="mt-7 grid gap-5 sm:grid-cols-2">
           <label className={label}>{c.name} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="name" required autoComplete="name" onInput={(e) => e.currentTarget.setCustomValidity("")} /></label>
           <label className={label}>{c.phoneField} <span className="text-destructive">*</span><input className="field mt-2 min-h-12 text-start" dir="ltr" name="phone" type="tel" required autoComplete="tel" placeholder="03XX-XXXXXXX" onInput={(e) => e.currentTarget.setCustomValidity("")} /></label>
           <label className={label}>{c.package} <span className="text-destructive">*</span><select className="field mt-2 min-h-12" name="package" required defaultValue=""><option value="" disabled>{c.selectPackage}</option>{packages.map((p) => <option key={p.id} value={p.name.en}>{l(p.name)}</option>)}<option value="Hajj guidance">{c.hajj}</option><option value="Not sure yet">{c.notSure}</option></select></label>
@@ -143,7 +159,7 @@ function Contact() {
           <label className={`${label} sm:col-span-2`}>{c.message} <span className="font-normal text-muted-foreground">{c.optional}</span><textarea className="field mt-2 min-h-32 resize-y" name="message" placeholder={c.messagePlaceholder} /></label>
           <p className="text-sm leading-6 text-muted-foreground sm:col-span-2">{t.privacy.formNote} <Link to="/privacy" className="font-medium text-primary underline underline-offset-4">{t.privacy.formLink}</Link></p>
           <div className="sm:col-span-2"><Button type="submit" variant="navy" size="lg" className="w-full sm:w-auto" disabled={!ready || outcome === "saving"} aria-disabled={!ready || outcome === "saving"} aria-describedby={ready ? undefined : "enquiry-not-ready"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button>
-            {!ready && <div id="enquiry-not-ready" data-testid="enquiry-not-ready" className="mt-3 space-y-3 text-sm leading-6 text-muted-foreground">{/* Shown before the app is running, when the page is still the server's HTML, which is always in English: so both languages. */}<p lang="en" dir="ltr">{en.contact.formNotReady}</p><p lang="ur" dir="rtl">{ur.contact.formNotReady}</p><div className="flex flex-wrap gap-3"><Button asChild variant="outline"><a href={business.whatsappUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.whatsapp}</a></Button><Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button></div></div>}
+            {!ready && <div id="enquiry-not-ready" data-testid="enquiry-not-ready" className="mt-3 space-y-3 text-sm leading-6 text-muted-foreground">{/* Shown before the app is running, when the page is still the server's HTML: in both languages. */}<p lang="en" dir="ltr">{en.contact.formNotReady}</p><p lang="ur" dir="rtl">{ur.contact.formNotReady}</p><div className="flex flex-wrap gap-3"><Button asChild variant="outline"><a href={business.whatsappUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.whatsapp}</a></Button><Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button></div></div>}
           </div>
         </form>
         {/* Always present, so screen readers announce what changes in it. Stays until the next send: never a passing toast. */}

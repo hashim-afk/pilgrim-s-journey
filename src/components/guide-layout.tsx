@@ -7,8 +7,9 @@ import { ArrowLeft, Info, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { business } from "@/lib/site-data";
-import { absUrl, shareImageMeta } from "@/lib/seo";
-import { useI18n } from "@/i18n/context";
+import { absUrl, pageHead, SITE_NAME } from "@/lib/seo";
+import type { SiteLang } from "@/lib/site-paths";
+import { dicts, useI18n } from "@/i18n/context";
 
 export function GuideLayout({ title, intro, toc, children }: { title: string; intro: string; toc: { id: string; title: string }[]; children: ReactNode }) {
   const { t } = useI18n();
@@ -58,23 +59,13 @@ export function GuideSections({ sections }: { sections: Section[] }) {
   ))}</>;
 }
 
-export function guideHead(opts: { path: string; title: string; description: string }) {
-  const fullTitle = `${opts.title} | Karwan-e-Hasnat`;
-  return {
-    meta: [
-      { title: fullTitle },
-      { name: "description", content: opts.description },
-      { property: "og:title", content: fullTitle },
-      { property: "og:description", content: opts.description },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: absUrl(opts.path) },
-      { name: "twitter:card", content: "summary_large_image" },
-      ...shareImageMeta(),
-    ],
-    links: [{ rel: "canonical", href: absUrl(opts.path) }],
-    scripts: [{
-      type: "application/ld+json",
-      children: JSON.stringify({ "@context": "https://schema.org", "@type": "Article", headline: opts.title, description: opts.description, url: absUrl(opts.path), mainEntityOfPage: absUrl(opts.path), inLanguage: "en", author: { "@id": `${business.siteUrl}/#agency`, "@type": "Organization", name: business.name }, publisher: { "@id": `${business.siteUrl}/#agency`, "@type": "Organization", name: business.name } }),
-    }],
-  };
+export function guideHead(opts: { path: string; lang: SiteLang; title: string; description: string }) {
+  const url = absUrl(opts.path, opts.lang);
+  const agency = { "@id": `${business.siteUrl}/#agency`, "@type": "Organization", name: SITE_NAME };
+  return pageHead({
+    ...opts,
+    title: `${opts.title} | ${dicts[opts.lang].brand.name}`,
+    type: "article",
+    jsonLd: [{ "@context": "https://schema.org", "@type": "Article", headline: opts.title, description: opts.description, url, mainEntityOfPage: url, inLanguage: opts.lang, author: agency, publisher: agency }],
+  });
 }
