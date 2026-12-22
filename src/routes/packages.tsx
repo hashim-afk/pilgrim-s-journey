@@ -10,17 +10,11 @@ import { PackagePosters } from "@/components/gallery";
 import { whatsappLink } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { pageHead } from "@/lib/seo";
-import { Ltr, useI18n } from "@/i18n/context";
+import { dicts, Ltr, useI18n } from "@/i18n/context";
 import hotel from "@/assets/hotel.jpg";
 
 export const Route = createFileRoute("/packages")({
-  head: () => pageHead({
-    path: "/packages",
-    title: "15 & 21 Day Umrah Packages from Rawalpindi | Karwan-e-Hasnat",
-    description: "15-day, 21-day and private family Umrah packages from Rawalpindi and Islamabad, upcoming group dates for Ramadan, Shawwal and winter, and a cost estimator.",
-    ogTitle: "Umrah Packages | Karwan-e-Hasnat",
-    ogDescription: "Compare Standard, Extended and Family Umrah packages, see upcoming departures and request a current quote.",
-  }),
+  head: ({ match }) => pageHead({ path: "/packages", lang: match.context.lang, ...dicts[match.context.lang].seo.packages }),
   component: Packages,
 });
 

@@ -18,6 +18,7 @@ import { Route as HotelsRouteImport } from './routes/hotels'
 import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as UmrahRawalpindiIslamabadRouteImport } from './routes/umrah-rawalpindi-islamabad'
 import { Route as GuidesIndexRouteImport } from './routes/guides.index'
 import { Route as GuidesUmrahPackingListRouteImport } from './routes/guides.umrah-packing-list'
 import { Route as GuidesUmrahStepByStepRouteImport } from './routes/guides.umrah-step-by-step'
@@ -68,6 +69,12 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UmrahRawalpindiIslamabadRoute =
+  UmrahRawalpindiIslamabadRouteImport.update({
+    id: '/umrah-rawalpindi-islamabad',
+    path: '/umrah-rawalpindi-islamabad',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const GuidesIndexRoute = GuidesIndexRouteImport.update({
   id: '/guides/',
   path: '/guides/',
@@ -100,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/packages': typeof PackagesRoute
   '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/umrah-rawalpindi-islamabad': typeof UmrahRawalpindiIslamabadRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
@@ -115,6 +123,7 @@ export interface FileRoutesByTo {
   '/packages': typeof PackagesRoute
   '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/umrah-rawalpindi-islamabad': typeof UmrahRawalpindiIslamabadRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
@@ -131,6 +140,7 @@ export interface FileRoutesById {
   '/packages': typeof PackagesRoute
   '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/umrah-rawalpindi-islamabad': typeof UmrahRawalpindiIslamabadRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/packages'
     | '/privacy'
     | '/sitemap.xml'
+    | '/umrah-rawalpindi-islamabad'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/packages'
     | '/privacy'
     | '/sitemap.xml'
+    | '/umrah-rawalpindi-islamabad'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
@@ -178,6 +190,7 @@ export interface FileRouteTypes {
     | '/packages'
     | '/privacy'
     | '/sitemap.xml'
+    | '/umrah-rawalpindi-islamabad'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
@@ -194,6 +207,7 @@ export interface RootRouteChildren {
   PackagesRoute: typeof PackagesRoute
   PrivacyRoute: typeof PrivacyRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  UmrahRawalpindiIslamabadRoute: typeof UmrahRawalpindiIslamabadRoute
   GuidesUmrahPackingListRoute: typeof GuidesUmrahPackingListRoute
   GuidesUmrahStepByStepRoute: typeof GuidesUmrahStepByStepRoute
   GuidesUmrahWithElderlyParentsRoute: typeof GuidesUmrahWithElderlyParentsRoute
@@ -265,6 +279,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/umrah-rawalpindi-islamabad': {
+      id: '/umrah-rawalpindi-islamabad'
+      path: '/umrah-rawalpindi-islamabad'
+      fullPath: '/umrah-rawalpindi-islamabad'
+      preLoaderRoute: typeof UmrahRawalpindiIslamabadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/guides/': {
       id: '/guides/'
       path: '/guides'
@@ -306,6 +327,7 @@ const rootRouteChildren: RootRouteChildren = {
   PackagesRoute: PackagesRoute,
   PrivacyRoute: PrivacyRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  UmrahRawalpindiIslamabadRoute: UmrahRawalpindiIslamabadRoute,
   GuidesUmrahPackingListRoute: GuidesUmrahPackingListRoute,
   GuidesUmrahStepByStepRoute: GuidesUmrahStepByStepRoute,
   GuidesUmrahWithElderlyParentsRoute: GuidesUmrahWithElderlyParentsRoute,

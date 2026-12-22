@@ -15,7 +15,7 @@
 - WhatsApp: 0300-5003232 and 0315-4488600
 - Email: karwanehasnattravel@gmail.com
 - Facebook: https://www.facebook.com/karwaneHasnat3232/
-- Serves: Rawalpindi, Islamabad and the rest of Pakistan
+- Serves: all of Pakistan
 - Airlines booked: Saudia, PIA, airblue, SereneAir
 - Group departure cities: Islamabad or Lahore
 - Usual group seasons: Ramadan (including the last ten nights), Shawwal, December–January winter holidays, 12 Rabi ul-Awwal in Madinah
@@ -27,10 +27,14 @@
 
 - [Home](https://karwan-e-hasnat.vercel.app/): services, how booking works, upcoming groups and FAQ
 - [Umrah packages](https://karwan-e-hasnat.vercel.app/packages): 15-day, 21-day and family packages, group dates, hotel distance, documents, cost estimator, payment
+- [Hotels](https://karwan-e-hasnat.vercel.app/hotels): hotels in Makkah and Madinah, with category and distance from the Haram
 - [About](https://karwan-e-hasnat.vercel.app/about): who runs the agency and how it works
 - [Contact](https://karwan-e-hasnat.vercel.app/contact): WhatsApp, phone, office address and enquiry form
+- [Umrah from Rawalpindi, Islamabad, Murree and Kashmir](https://karwan-e-hasnat.vercel.app/umrah-rawalpindi-islamabad): how to visit the office or book from nearby cities
 - [Gallery](https://karwan-e-hasnat.vercel.app/gallery): photos from the agency's groups
 - [Privacy](https://karwan-e-hasnat.vercel.app/privacy): what the enquiry form collects and how to have it deleted
+
+Every page is also available in Urdu under /ur, for example https://karwan-e-hasnat.vercel.app/ur/packages.
 
 ## Free Umrah guides
 

@@ -5,18 +5,21 @@ import { GuideSections } from "@/components/guide-layout";
 import { PageHeader } from "@/components/site-shell";
 import { business } from "@/lib/site-data";
 import { pageHead } from "@/lib/seo";
-import { Ltr, useI18n } from "@/i18n/context";
-import { en } from "@/i18n/en";
+import { dicts, Ltr, useI18n } from "@/i18n/context";
 
 // OWNER: this page describes what the site does today. Update it (src/i18n/en.ts + ur.ts → privacy) when you add
 // visitor analytics, change where enquiries are stored, or let more people sign in to the admin.
 export const Route = createFileRoute("/privacy")({
-  head: () =>
-    pageHead({
+  head: ({ match }) => {
+    const { lang } = match.context;
+    const { privacy, brand } = dicts[lang];
+    return pageHead({
       path: "/privacy",
-      title: "Privacy | Karwan-e-Hasnat Travel & Tours",
-      description: en.privacy.description,
-    }),
+      lang,
+      title: `${privacy.title} | ${brand.name} ${brand.tagline}`,
+      description: privacy.description,
+    });
+  },
   component: Privacy,
 });
 

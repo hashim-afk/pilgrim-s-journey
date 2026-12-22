@@ -1,8 +1,21 @@
 import { business } from "./site-data";
+import { langPath, type SiteLang } from "./site-paths";
 
-/** Absolute URL for a path, e.g. "/packages" -> "https://…/packages". */
-export function absUrl(path: string) {
-  return `${business.siteUrl}${path === "/" ? "/" : path}`;
+/** The name as people write it. business.name keeps the letterhead's capitals for invoices. */
+export const SITE_NAME = "Karwan-e-Hasnat Travel & Tours";
+
+/** Absolute URL for a page, e.g. "/packages" -> "https://…/packages", or "https://…/ur/packages" in Urdu. */
+export function absUrl(path: string, lang: SiteLang = "en") {
+  return `${business.siteUrl}${langPath(path, lang)}`;
+}
+
+/** Tells Google which address holds which language of the same page. */
+export function languageLinks(path: string) {
+  return [
+    { rel: "alternate", hrefLang: "en", href: absUrl(path, "en") },
+    { rel: "alternate", hrefLang: "ur", href: absUrl(path, "ur") },
+    { rel: "alternate", hrefLang: "x-default", href: absUrl(path, "en") },
+  ];
 }
 
 /** Share image tags (crawlers need an absolute URL). */
@@ -17,21 +30,22 @@ export function shareImageMeta() {
   ];
 }
 
-export function pageHead(opts: { path: string; title: string; description: string; ogTitle?: string; ogDescription?: string; jsonLd?: object[] }) {
+export function pageHead(opts: { path: string; lang: SiteLang; title: string; description: string; type?: "website" | "article"; jsonLd?: object[] }) {
+  const { path, lang } = opts;
   return {
     meta: [
       { title: opts.title },
       { name: "description", content: opts.description },
-      { property: "og:title", content: opts.ogTitle ?? opts.title },
-      { property: "og:description", content: opts.ogDescription ?? opts.description },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: absUrl(opts.path) },
-      { property: "og:locale", content: "en_PK" },
-      { property: "og:locale:alternate", content: "ur_PK" },
+      { property: "og:title", content: opts.title },
+      { property: "og:description", content: opts.description },
+      { property: "og:type", content: opts.type ?? "website" },
+      { property: "og:url", content: absUrl(path, lang) },
+      { property: "og:locale", content: lang === "ur" ? "ur_PK" : "en_PK" },
+      { property: "og:locale:alternate", content: lang === "ur" ? "en_PK" : "ur_PK" },
       { name: "twitter:card", content: "summary_large_image" },
       ...shareImageMeta(),
     ],
-    links: [{ rel: "canonical", href: absUrl(opts.path) }],
+    links: [{ rel: "canonical", href: absUrl(path, lang) }, ...languageLinks(path)],
     scripts: (opts.jsonLd ?? []).map((data) => ({ type: "application/ld+json", children: JSON.stringify(data) })),
   };
 }
@@ -48,9 +62,9 @@ export function businessSchema() {
     "@context": "https://schema.org",
     "@type": "TravelAgency",
     "@id": `${site}/#agency`,
-    name: business.name,
-    alternateName: ["Karwan-e-Hasnat Travel & Tours", "Karwan e Hasnat Travel and Tours", "Karwan-e-Hasnat", business.nameUr],
-    description: `Government-licensed (licence ${business.licence}) Umrah and Hajj travel agency on 6th Road, Rawalpindi, Pakistan, operating for more than 15 years and serving 5,000+ pilgrims. 15-day and 21-day group Umrah packages, family and private Umrah, Umrah visas, flights from Islamabad and Lahore, hotels in Makkah and Madinah, transport and ziyarat.`,
+    name: SITE_NAME,
+    alternateName: ["Karwan e Hasnat Travel and Tours", "Karwan-e-Hasnat", business.nameUr],
+    description: `Umrah and Hajj travel agency on 6th Road, Rawalpindi, Pakistan. 15-day and 21-day group Umrah packages, family and private Umrah, Umrah visas, flights from Islamabad and Lahore, hotels in Makkah and Madinah, transport and ziyarat.`,
     url: `${site}/`,
     logo: `${site}/apple-touch-icon.png`,
     image: `${site}/og-image.jpg`,
@@ -67,6 +81,8 @@ export function businessSchema() {
     areaServed: [
       { "@type": "City", name: "Rawalpindi" },
       { "@type": "City", name: "Islamabad" },
+      { "@type": "City", name: "Murree" },
+      { "@type": "Place", name: "Kashmir" },
       { "@type": "Country", name: "Pakistan" },
     ],
     knowsLanguage: ["en", "ur"],
@@ -91,7 +107,7 @@ export function websiteSchema() {
     "@type": "WebSite",
     "@id": `${business.siteUrl}/#website`,
     url: `${business.siteUrl}/`,
-    name: "Karwan-e-Hasnat Travel & Tours",
+    name: SITE_NAME,
     inLanguage: ["en", "ur"],
     publisher: { "@id": `${business.siteUrl}/#agency` },
   };

@@ -1,11 +1,14 @@
 // OWNER: have this guide's content (src/i18n/en.ts + ur.ts → guides.items.stepByStep) checked by a scholar.
 import { createFileRoute } from "@tanstack/react-router";
 import { GuideLayout, GuideSections, guideHead } from "@/components/guide-layout";
-import { en } from "@/i18n/en";
-import { useI18n } from "@/i18n/context";
+import { dicts, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/guides/umrah-step-by-step")({
-  head: () => guideHead({ path: "/guides/umrah-step-by-step", title: en.guides.items.stepByStep.title, description: en.guides.items.stepByStep.description }),
+  head: ({ match }) => {
+    const { lang } = match.context;
+    const { title, description } = dicts[lang].guides.items.stepByStep;
+    return guideHead({ path: "/guides/umrah-step-by-step", lang, title, description });
+  },
   component: Page,
 });
 

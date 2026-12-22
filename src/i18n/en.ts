@@ -4,6 +4,16 @@
  */
 export const en = {
   meta: { langName: "English" },
+  // Titles and descriptions shown by Google. Keep titles under about 60 characters and descriptions under about 155.
+  seo: {
+    home: { title: "Umrah Packages from Pakistan | Karwan-e-Hasnat, Rawalpindi", description: "Based in Rawalpindi, serving all of Pakistan. 15 and 21-day group Umrah or your own family dates, with visa, flights, hotels, transport and ziyarat." },
+    about: { title: "About Karwan-e-Hasnat | Umrah Agency in Rawalpindi", description: "Umrah and Hajj travel agency on 6th Road, Rawalpindi, run by Safdar Abbasi. Visit the office, call or WhatsApp before you book." },
+    packages: { title: "15 & 21 Day Umrah Packages from Pakistan | Karwan-e-Hasnat", description: "15-day, 21-day and family Umrah packages for pilgrims from all over Pakistan, with groups in Ramadan, Shawwal and winter. Ask for a price on WhatsApp." },
+    hotels: { title: "Umrah Hotels in Makkah & Madinah | Karwan-e-Hasnat", description: "Hotels we book for Umrah in Makkah and Madinah, with photos, category, distance from the Haram and shuttle service." },
+    contact: { title: "Contact Karwan-e-Hasnat | Umrah Agency, 6th Road Rawalpindi", description: "WhatsApp 0300-5003232, call 051-4853348 or visit our office at Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi." },
+    gallery: { title: "Umrah Group Photos | Karwan-e-Hasnat Travel & Tours", description: "Photos from Karwan-e-Hasnat Travel & Tours Umrah groups in Makkah and Madinah." },
+    guides: { title: "Umrah Guides for Pakistani Pilgrims | Karwan-e-Hasnat", description: "Free Umrah guides for pilgrims from Pakistan: how to perform Umrah step by step, a packing checklist, and Umrah with elderly parents." },
+  },
   nav: { home: "Home", about: "About", packages: "Packages", hotels: "Hotels", guides: "Guides", contact: "Contact Us", gallery: "Gallery", main: "Main navigation", mobile: "Mobile navigation", openMenu: "Open menu", closeMenu: "Close menu", language: "Language" },
   brand: { name: "Karwan-e-Hasnat", tagline: "Travel & Tours", logoAlt: "Karwan-e-Hasnat Travel & Tours logo" },
   common: {
@@ -35,8 +45,8 @@ export const en = {
   },
   home: {
     urduLine: "عمرہ اور حج کی بکنگ جاری ہے",
-    title: "Umrah from Rawalpindi, arranged in person",
-    subtitle: "Visa, flights, Haram hotels and ziyarat, from a licensed office on 6th Road.",
+    title: "Umrah from Pakistan, arranged in person",
+    subtitle: "Visa, flights, Haram hotels and ziyarat, from a licensed office on 6th Road, Rawalpindi.",
     nextGroup: "Next group",
     factLicence: "Government licence",
     factYears: "Arranging Umrah",
@@ -91,7 +101,7 @@ export const en = {
     faqTitle: "Questions people ask us",
     faqs: [
       { q: "How long has Karwan-e-Hasnat been operating?", a: "More than 15 years. In that time we have arranged Umrah for 5,000+ pilgrims." },
-      { q: "How much does Umrah cost from Rawalpindi?", a: "It depends on the month, the airline and how close your hotel is to the Haram. Ramadan and the December holidays cost more than quieter months. Send us your month and the number of travellers on WhatsApp and we will reply with a current price." },
+      { q: "How much does Umrah cost from Pakistan?", a: "It depends on the month, the airline and how close your hotel is to the Haram. Ramadan and the December holidays cost more than quieter months. Send us your month and the number of travellers on WhatsApp and we will reply with a current price." },
       { q: "How long does the Umrah visa take?", a: "It varies with the season and Saudi rules at the time. Send your documents as early as you can and we will tell you the current processing time." },
       { q: "What documents do I need for Umrah?", a: "A passport valid for at least six months, two passport-size photos with a white background and a copy of your CNIC. A vaccination certificate may also be needed under current rules." },
       { q: "Which airports do your groups fly from?", a: "Our groups fly from Islamabad or Lahore. The departure city for each group is shown in the group dates on our packages page." },
@@ -108,7 +118,7 @@ export const en = {
     subtitle: "A licensed Umrah and Hajj agency on 6th Road, Rawalpindi, for more than 15 years.",
     storyEyebrow: "Who we are",
     storyTitle: "A local office you can visit and call.",
-    story1: "For more than 15 years, Karwan-e-Hasnat Travel & Tours has arranged Umrah for 5,000+ pilgrims: families, first-time pilgrims, elderly parents and community groups from Rawalpindi, Islamabad and nearby cities. We hold government licence LHR/7826, and our office is on the first floor of Al-Mustafa Plaza, near Midway Centrum.",
+    story1: "For more than 15 years, Karwan-e-Hasnat Travel & Tours has arranged Umrah for 5,000+ pilgrims: families, first-time pilgrims, elderly parents and community groups from all over Pakistan. We hold government licence LHR/7826, and our office is on the first floor of Al-Mustafa Plaza, near Midway Centrum.",
     story2: "The agency is run by our Chief Executive, {ceo}, who oversees every group departure himself. You can reach us on WhatsApp or by phone from your first question until you are back home.",
     valuesEyebrow: "How we work",
     valuesTitle: "What you can expect from us",
@@ -120,7 +130,7 @@ export const en = {
   },
   packages: {
     eyebrow: "Packages and prices",
-    title: "Umrah packages from Rawalpindi",
+    title: "Umrah packages from Pakistan",
     intro: "Prices change with the season, airfares and hotel distance, so we quote every booking for your dates. Choose a package below and message us your month and group size.",
     enquire: "Ask on WhatsApp",
     payLink: "How to pay",
@@ -292,6 +302,22 @@ export const en = {
       { id: "others", title: "WhatsApp and other services", body: ["The form also opens WhatsApp with your message ready to send. Anything you send there is handled by WhatsApp under its own privacy policy. The site loads its lettering from Google Fonts, so Google receives your internet address when a page opens."] },
       { id: "browser", title: "What is saved in your browser", body: ["This site has no advertising or visitor tracking. It saves a few things on your own device so that it works properly:"], points: ["your language choice, and your ticks on the packing list", "a copy of your last enquiry, until you close the tab, so that sending it again doesn't create a second one"] },
       { id: "keep", title: "How long we keep it", body: ["We keep enquiries until we no longer need them to help you, or until you ask us to delete them. If you book with us, we also keep the booking and payment records we need for our accounts."] },
+    ],
+  },
+  // The page for people near the office (/umrah-rawalpindi-islamabad). Areas are named here, not in the general text.
+  local: {
+    link: "Umrah in your area",
+    title: "Umrah from Rawalpindi, Islamabad, Murree and Kashmir",
+    seoTitle: "Umrah from Islamabad, Rawalpindi, Murree & Kashmir",
+    description: "Umrah agency on 6th Road, Rawalpindi. How to book from Islamabad, Rawalpindi, Murree, Kashmir and nearby cities, at our office or on WhatsApp.",
+    intro: "Our office is on 6th Road, Rawalpindi. If you live close by, come and talk through your plans. If you live further away, you can start on WhatsApp.",
+    packagesLink: "See Umrah packages and group dates",
+    sections: [
+      { id: "rawalpindi", title: "Rawalpindi", body: ["Our office is on the first floor of Al-Mustafa Plaza, near Midway Centrum on 6th Road. You can bring your passport, photos and CNIC copy with you, and ask your questions in person before you pay."] },
+      { id: "islamabad", title: "Islamabad", body: ["The Metrobus from Pak Secretariat towards Saddar stops at 6th Road, after PIMS and Faizabad. Message us when you get off and we will guide you to the office.", "If you can’t come during the day, send us your month and the number of travellers on WhatsApp and we will reply with a written quote."] },
+      { id: "murree", title: "Murree and the Galiyat", body: ["You don’t need to come down to Rawalpindi to get a price. Tell us your month on WhatsApp and send clear photos of your documents.", "In winter, snow can slow the road from Murree. Allow extra time to reach the airport, or stay the night before in Rawalpindi or Islamabad."] },
+      { id: "kashmir", title: "Kashmir", body: ["The journey to our office is a long one, so ask us everything by phone or WhatsApp first. Your quote names the hotel, its distance from the Haram, the airline and the transport, so your family can read it together at home.", "If relatives are joining you from different towns, tell us at the start so we can quote for everyone together."] },
+      { id: "nearby", title: "Nearby cities", body: ["We also help families from Taxila, Wah Cantt, Attock, Gujar Khan, Jhelum, Chakwal, Haripur and Abbottabad. If your city isn’t listed, message us anyway: we serve pilgrims from all over Pakistan."] },
     ],
   },
   guides: {

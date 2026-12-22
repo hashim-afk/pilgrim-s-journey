@@ -337,7 +337,8 @@ test("the privacy page opens from the enquiry form and the footer, in English an
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy");
   await expect(page.getByRole("heading", { name: "What we collect" })).toBeVisible();
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Privacy" })).toBeVisible();
-  await page.getByRole("button", { name: "اردو" }).first().click();
+  await page.getByRole("link", { name: "اردو", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/ur\/privacy$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("پرائیویسی");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 });

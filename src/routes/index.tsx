@@ -10,20 +10,12 @@ import { GuideCards } from "@/components/guide-cards";
 import { business } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { faqSchema, pageHead } from "@/lib/seo";
-import { en } from "@/i18n/en";
-import { Ltr, useI18n } from "@/i18n/context";
+import { dicts, Ltr, useI18n } from "@/i18n/context";
 import hero from "@/assets/haram-hero.jpg";
 import group from "@/assets/group-departure.jpg";
 
 export const Route = createFileRoute("/")({
-  head: () => pageHead({
-    path: "/",
-    title: "Umrah Packages from Rawalpindi & Islamabad | Karwan-e-Hasnat",
-    description: "Licensed Umrah agency in Rawalpindi for 15+ years (LHR/7826), 5,000+ pilgrims served. 15 and 21-day group Umrah, family packages, visa, flights, hotels.",
-    ogTitle: "Umrah Packages from Rawalpindi | Karwan-e-Hasnat Travel & Tours",
-    ogDescription: "15 and 21-day group Umrah or your own family dates. Visa, flights from Islamabad or Lahore, hotels in Makkah and Madinah, transport and ziyarat.",
-    jsonLd: [faqSchema(en.home.faqs)],
-  }),
+  head: ({ match }) => pageHead({ path: "/", lang: match.context.lang, ...dicts[match.context.lang].seo.home, jsonLd: [faqSchema(dicts[match.context.lang].home.faqs)] }),
   component: Home,
 });
 
@@ -86,7 +78,7 @@ function Home() {
 
     <section className="section-space border-t border-border"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading title={h.guidesTitle} /><Link to="/guides" className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline">{h.guidesAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div><div className="mt-10"><GuideCards /></div></div></section>
 
-    <section className="section-space border-t border-border"><div className="page-container grid gap-10 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]"><SectionHeading title={h.faqTitle} /><Accordion type="single" collapsible className="border-t border-border">{h.faqs.map((f, i) => <AccordionItem key={i} value={`faq-${i}`} className="border-border"><AccordionTrigger className="min-h-14 text-start text-base font-medium">{f.q}</AccordionTrigger><AccordionContent className="text-base leading-7 text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}</Accordion></div></section>
+    <section className="section-space border-t border-border"><div className="page-container grid gap-10 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]"><SectionHeading title={h.faqTitle} /><Accordion type="single" collapsible className="border-t border-border">{h.faqs.map((f, i) => <AccordionItem key={i} value={`faq-${i}`} className="border-border"><AccordionTrigger className="min-h-14 text-start text-base font-medium">{f.q}</AccordionTrigger><AccordionContent forceMount className="text-base leading-7 text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}</Accordion></div></section>
 
     <CtaBand />
   </>;

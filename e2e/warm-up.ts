@@ -28,6 +28,7 @@ const PUBLIC_PAGES = [
   "/hotels",
   "/gallery",
   "/contact",
+  "/umrah-rawalpindi-islamabad",
   "/privacy",
   "/guides",
   "/guides/umrah-step-by-step",

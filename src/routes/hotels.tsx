@@ -4,14 +4,10 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Bus, Footprints, Hotel } from "lucide-react";
 import { pageHead } from "@/lib/seo";
 import { coverOf, distanceLabel, fetchHotels, HOTEL_CITIES, HOTELS_HERO_URL, hotelsIn, type HotelCity, type SiteHotel } from "@/lib/hotels";
-import { fmt, Ltr, useI18n } from "@/i18n/context";
+import { dicts, fmt, Ltr, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/hotels")({
-  head: () => pageHead({
-    path: "/hotels",
-    title: "Hotels in Makkah & Madina | Karwan-e-Hasnat Travel & Tours",
-    description: "The hotels Karwan-e-Hasnat Travel & Tours offers for Umrah stays in Makkah and Madina.",
-  }),
+  head: ({ match }) => pageHead({ path: "/hotels", lang: match.context.lang, ...dicts[match.context.lang].seo.hotels }),
   loader: () => fetchHotels(),
   staleTime: 60_000,
   pendingComponent: HotelsPending,
