@@ -81,6 +81,8 @@ export function businessSchema() {
     areaServed: [
       { "@type": "City", name: "Rawalpindi" },
       { "@type": "City", name: "Islamabad" },
+      { "@type": "City", name: "Murree" },
+      { "@type": "Place", name: "Kashmir" },
       { "@type": "Country", name: "Pakistan" },
     ],
     knowsLanguage: ["en", "ur"],

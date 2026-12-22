@@ -6,9 +6,9 @@ export const en = {
   meta: { langName: "English" },
   // Titles and descriptions shown by Google. Keep titles under about 60 characters and descriptions under about 155.
   seo: {
-    home: { title: "Umrah Packages from Rawalpindi & Islamabad | Karwan-e-Hasnat", description: "15 and 21-day group Umrah from Rawalpindi and Islamabad, or your own family dates. Visa, flights, hotels in Makkah and Madinah, transport and ziyarat." },
+    home: { title: "Umrah Packages from Pakistan | Karwan-e-Hasnat, Rawalpindi", description: "Based in Rawalpindi, serving all of Pakistan, mainly Islamabad, Murree, Kashmir and nearby. 15 and 21-day group or family Umrah, visa, flights, hotels." },
     about: { title: "About Karwan-e-Hasnat | Umrah Agency in Rawalpindi", description: "Umrah and Hajj travel agency on 6th Road, Rawalpindi, run by Safdar Abbasi. Visit the office, call or WhatsApp before you book." },
-    packages: { title: "15 & 21 Day Umrah Packages from Rawalpindi | Karwan-e-Hasnat", description: "15-day, 21-day and family Umrah packages from Rawalpindi and Islamabad, with group seasons for Ramadan, Shawwal and winter. Ask for a price on WhatsApp." },
+    packages: { title: "15 & 21 Day Umrah Packages from Pakistan | Karwan-e-Hasnat", description: "15-day, 21-day and family Umrah packages for pilgrims from all over Pakistan, with groups in Ramadan, Shawwal and winter. Ask for a price on WhatsApp." },
     hotels: { title: "Umrah Hotels in Makkah & Madinah | Karwan-e-Hasnat", description: "Hotels we book for Umrah in Makkah and Madinah, with photos, category, distance from the Haram and shuttle service." },
     contact: { title: "Contact Karwan-e-Hasnat | Umrah Agency, 6th Road Rawalpindi", description: "WhatsApp 0300-5003232, call 051-4853348 or visit our office at Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi." },
     gallery: { title: "Umrah Group Photos | Karwan-e-Hasnat Travel & Tours", description: "Photos from Karwan-e-Hasnat Travel & Tours Umrah groups in Makkah and Madinah." },
