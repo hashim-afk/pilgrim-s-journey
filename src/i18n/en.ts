@@ -45,8 +45,8 @@ export const en = {
   },
   home: {
     urduLine: "عمرہ اور حج کی بکنگ جاری ہے",
-    title: "Umrah from Rawalpindi, arranged in person",
-    subtitle: "Visa, flights, Haram hotels and ziyarat, from a licensed office on 6th Road.",
+    title: "Umrah from Pakistan, arranged in person",
+    subtitle: "Visa, flights, Haram hotels and ziyarat, from a licensed office on 6th Road, Rawalpindi.",
     nextGroup: "Next group",
     factLicence: "Government licence",
     factYears: "Arranging Umrah",
@@ -101,7 +101,7 @@ export const en = {
     faqTitle: "Questions people ask us",
     faqs: [
       { q: "How long has Karwan-e-Hasnat been operating?", a: "More than 15 years. In that time we have arranged Umrah for 5,000+ pilgrims." },
-      { q: "How much does Umrah cost from Rawalpindi?", a: "It depends on the month, the airline and how close your hotel is to the Haram. Ramadan and the December holidays cost more than quieter months. Send us your month and the number of travellers on WhatsApp and we will reply with a current price." },
+      { q: "How much does Umrah cost from Pakistan?", a: "It depends on the month, the airline and how close your hotel is to the Haram. Ramadan and the December holidays cost more than quieter months. Send us your month and the number of travellers on WhatsApp and we will reply with a current price." },
       { q: "How long does the Umrah visa take?", a: "It varies with the season and Saudi rules at the time. Send your documents as early as you can and we will tell you the current processing time." },
       { q: "What documents do I need for Umrah?", a: "A passport valid for at least six months, two passport-size photos with a white background and a copy of your CNIC. A vaccination certificate may also be needed under current rules." },
       { q: "Which airports do your groups fly from?", a: "Our groups fly from Islamabad or Lahore. The departure city for each group is shown in the group dates on our packages page." },
@@ -118,7 +118,7 @@ export const en = {
     subtitle: "A licensed Umrah and Hajj agency on 6th Road, Rawalpindi, for more than 15 years.",
     storyEyebrow: "Who we are",
     storyTitle: "A local office you can visit and call.",
-    story1: "For more than 15 years, Karwan-e-Hasnat Travel & Tours has arranged Umrah for 5,000+ pilgrims: families, first-time pilgrims, elderly parents and community groups from Rawalpindi, Islamabad and nearby cities. We hold government licence LHR/7826, and our office is on the first floor of Al-Mustafa Plaza, near Midway Centrum.",
+    story1: "For more than 15 years, Karwan-e-Hasnat Travel & Tours has arranged Umrah for 5,000+ pilgrims: families, first-time pilgrims, elderly parents and community groups from all over Pakistan, mainly Rawalpindi, Islamabad, Murree, Kashmir and nearby areas. We hold government licence LHR/7826, and our office is on the first floor of Al-Mustafa Plaza, near Midway Centrum.",
     story2: "The agency is run by our Chief Executive, {ceo}, who oversees every group departure himself. You can reach us on WhatsApp or by phone from your first question until you are back home.",
     valuesEyebrow: "How we work",
     valuesTitle: "What you can expect from us",
@@ -130,7 +130,7 @@ export const en = {
   },
   packages: {
     eyebrow: "Packages and prices",
-    title: "Umrah packages from Rawalpindi",
+    title: "Umrah packages from Pakistan",
     intro: "Prices change with the season, airfares and hotel distance, so we quote every booking for your dates. Choose a package below and message us your month and group size.",
     enquire: "Ask on WhatsApp",
     payLink: "How to pay",
