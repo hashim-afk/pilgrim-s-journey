@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronRight, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fill, useAdminI18n, type AdminDict } from "@/lib/admin-i18n";
-import { RemindButton, money, type Accounts, type AccountsCtx } from "@/components/admin-accounts";
+import { DueName, DueRemind, DueWhen } from "@/components/admin-dues";
+import { money, type Accounts, type AccountsCtx } from "@/components/admin-accounts";
 import { Collapsible } from "@/components/admin-layout";
 import { monthlySeries, payables, receivables, sumSeries, yearlySeries, type PeriodPoint } from "@/lib/dashboard";
 
@@ -41,17 +42,15 @@ function Amount({ n, className = "" }: { n: number; className?: string }) {
 /* ------------------------------------------------------------------ */
 export type StripData = { newCount: number | null; oldestNewDays: number | null; waiting: number | null; next: { name: string; when: string; seats: string } | null };
 
-export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, beforeCharts }: {
-  data: Accounts | null; ctx: AccountsCtx; reload: () => Promise<void>; strip: StripData; go: (tab: "enquiries" | "invoices" | "agency" | "reports" | "departures") => void;
-  openInvoice?: (number: string) => void; beforeCharts?: ReactNode;
+export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, openTicket, beforeCharts }: {
+  data: Accounts | null; ctx: AccountsCtx; reload: () => Promise<void>; strip: StripData; go: (tab: "enquiries" | "dues" | "invoices" | "agency" | "reports" | "departures") => void;
+  openInvoice?: (number: string) => void; openTicket?: (id: string) => void; beforeCharts?: ReactNode;
 }) {
-  const { t, lang } = useAdminI18n();
+  const { t } = useAdminI18n();
   const today = todayStr();
   const rec = useMemo(() => (data ? receivables(data, today) : null), [data, today]);
   const pay = useMemo(() => (data ? payables(data, today) : null), [data, today]);
   const bookedThisMonth = data ? data.invoices.filter((i) => !i.cancelled && i.issue_date.startsWith(today.slice(0, 7))).length : null;
-  const locale = lang === "ur" ? "ur-PK" : "en-GB";
-  const date = (d: string) => new Date(d + "T00:00:00").toLocaleDateString(locale, { day: "numeric", month: "short" });
 
   const stripCell = (label: string, value: ReactNode, hint: ReactNode, onClick: () => void) => (
     <button type="button" onClick={onClick} className="min-w-0 border-border p-4 text-start transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--kh-focus)] [&:not(:first-child)]:border-s max-md:[&:nth-child(3)]:border-s-0 max-md:[&:nth-child(n+3)]:border-t">
@@ -73,30 +72,24 @@ export function OverviewDashboard({ data, ctx, reload, strip, go, openInvoice, b
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Customers owe us */}
         <section className="min-w-0 rounded-[14px] border border-border bg-card p-5 md:p-6">
-          <div className="flex items-center justify-between gap-2"><Label>{t.dbCollect}</Label><Button variant="link" size="sm" className="h-auto px-0" onClick={() => go("invoices")}>{t.dbInvoices} <ChevronRight className="rtl:-scale-x-100" /></Button></div>
+          <div className="flex items-center justify-between gap-2"><Label>{t.dbCollect}</Label><Button variant="link" size="sm" className="h-auto px-0" onClick={() => go("dues")}>{t.dbSeeAllDues} <ChevronRight className="rtl:-scale-x-100" /></Button></div>
           <p className="mt-2 font-mono text-[28px] font-medium leading-tight">{rec ? <Amount n={rec.total} /> : "…"}</p>
           {rec && rec.total > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {rec.byBucket.late > 0 && <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{t.dbLate} {money(rec.byBucket.late)}</Pill>}
               {rec.byBucket.week > 0 && <Pill tone="soon"><Clock3 className="h-3 w-3" aria-hidden="true" />{t.dbThisWeek} {money(rec.byBucket.week)}</Pill>}
               {rec.byBucket.later > 0 && <Pill tone="plain">{t.dbLater} {money(rec.byBucket.later)}</Pill>}
+              {rec.byBucket.none > 0 && <Pill tone="plain">{t.duNoDate} {money(rec.byBucket.none)}</Pill>}
             </div>
           )}
           {rec && !rec.rows.length && <p className="mt-3 text-sm text-muted-foreground">{t.dbNothingToCollect}</p>}
           <ul className="mt-3 divide-y divide-border">
             {rec?.rows.slice(0, 4).map((r) => (
-              <li key={r.invoice.id} className="grid grid-cols-1 gap-y-1.5 py-3">
-                <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  {openInvoice
-                    ? <button type="button" className="cursor-pointer text-start font-bold hover:underline focus-visible:underline" onClick={() => openInvoice(r.invoice.number)}><bdi dir="auto">{r.invoice.customer_name}</bdi> <bdi dir="ltr" className="font-mono text-xs font-normal text-muted-foreground">{r.invoice.number}</bdi></button>
-                    : <span className="font-bold">{r.invoice.customer_name}</span>}
-                  {r.bucket === "late" ? <Pill tone="late"><AlertTriangle className="h-3 w-3" aria-hidden="true" />{fill(t.dbDaysLate, { n: r.daysLate })}</Pill>
-                    : r.invoice.due_date ? <Pill tone={r.bucket === "week" ? "soon" : "plain"}>{r.bucket === "week" && <Clock3 className="h-3 w-3" aria-hidden="true" />}{fill(t.dbDue, { date: date(r.invoice.due_date) })}</Pill>
-                    : <Pill tone="plain">{t.dbNoDue}</Pill>}
-                </span>
+              <li key={r.key} className="grid grid-cols-1 gap-y-1.5 py-3">
+                <span className="flex min-w-0 flex-wrap items-center gap-2"><DueName row={r} openInvoice={openInvoice} openTicket={openTicket} /><DueWhen row={r} /></span>
                 <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm"><Amount n={r.balance} className="font-bold" /> <span className="block text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.invoice.total) })}</span></span>
-                  {r.bucket !== "later" && <RemindButton invoice={r.invoice} paid={r.invoice.total - r.balance} ctx={ctx} reload={reload} />}
+                  <span className="text-sm"><Amount n={r.balance} className="font-bold" /> <span className="block text-xs text-muted-foreground">{fill(t.dbLeftOf, { total: money(r.total) })}</span></span>
+                  {r.bucket !== "later" && <DueRemind row={r} ctx={ctx} reload={reload} />}
                 </span>
                 <Track share={r.paidShare} color={PROFIT} />
               </li>

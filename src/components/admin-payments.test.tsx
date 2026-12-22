@@ -53,6 +53,7 @@ const data: Accounts = {
   bills: [],
   allocations: [],
   tickets: [],
+  ticketPayments: [],
 };
 const ctx: AccountsCtx = {
   payment: {

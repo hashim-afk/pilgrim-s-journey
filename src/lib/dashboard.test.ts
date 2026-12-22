@@ -32,17 +32,34 @@ const data: Accounts = {
     { id: "b2", agency_id: "a2", source: "ticket", ticket_id: "t1", quote_id: null, invoice_id: null, bill_date: "2026-10-05", description: "", amount: 340000, created_at: "" },
   ],
   allocations: [],
-  tickets: [{ id: "t1", customer_name: "S", agency_id: "a2", invoice_id: null, purchase_date: "2026-10-05", total_sell: 370000, total_buy: 340000 }],
+  tickets: [{ id: "t1", customer_name: "S", agency_id: "a2", invoice_id: null, purchase_date: "2026-10-05", total_sell: 370000, total_buy: 340000, customer_phone: "", travel_date: "2026-10-09", flight_from: "Islamabad (ISB)", flight_to: "JED" }],
+  ticketPayments: [{ ticket_id: "t1", amount: 370000 }],
 };
 
 describe("overview numbers", () => {
   it("lists what customers owe, late first, ignoring paid and cancelled invoices", () => {
     const r = receivables(data, today);
-    expect(r.rows.map((x) => [x.invoice.id, x.bucket, x.balance])).toEqual([["late", "late", 400000], ["week", "week", 500000], ["later", "later", 300000]]);
+    expect(r.rows.map((x) => [x.customer, x.bucket, x.balance])).toEqual([["late", "late", 400000], ["week", "week", 500000], ["later", "later", 300000]]);
     expect(r.rows[0]!.daysLate).toBe(5);
     expect(r.rows[0]!.paidShare).toBeCloseTo(0.6);
     expect(r.total).toBe(1200000);
-    expect(r.byBucket).toEqual({ late: 400000, week: 500000, later: 300000 });
+    expect(r.byBucket).toEqual({ late: 400000, week: 500000, later: 300000, none: 0 });
+  });
+
+  it("includes tickets sold on their own, due by the travel date, and flags balances with no date", () => {
+    const tk = data.tickets[0]!;
+    const r = receivables({
+      ...data,
+      invoices: [...data.invoices, inv("undated", 50000, null)],
+      tickets: [tk, { ...tk, id: "t2", customer_name: "Flown", travel_date: "2026-10-04" }, { ...tk, id: "t3", customer_name: "Booked", invoice_id: "late" }],
+      ticketPayments: [{ ticket_id: "t1", amount: 70000 }],
+    }, today);
+    // t3 is paid through its booking invoice, so counting it again would double the debt.
+    expect(r.rows.map((x) => [x.customer, x.bucket, x.balance])).toEqual([
+      ["late", "late", 400000], ["Flown", "late", 370000], ["S", "week", 300000], ["week", "week", 500000], ["undated", "none", 50000], ["later", "later", 300000],
+    ]);
+    expect(r.rows[1]).toMatchObject({ kind: "ticket", ticketId: "t2", route: "ISB → JED", daysLate: 3 });
+    expect(r.byBucket.none).toBe(50000);
   });
 
   it("lists agencies we owe, oldest unpaid bill first", () => {

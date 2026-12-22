@@ -139,20 +139,24 @@ export function receiptMessage(r: ReceiptData, b: VoucherBusiness, lang: "en" | 
 /* Payment reminder (WhatsApp)                                          */
 /* ------------------------------------------------------------------ */
 export type PaymentDetails = { bankName: string; accountTitle: string; accountNumber: string; iban: string; jazzCash: string; easypaisa: string };
-export type ReminderData = { customer_name: string; invoice_number: string; total: number; paid: number; due_date: string | null };
+export type ReminderData = { customer_name: string; invoice_number: string; total: number; paid: number; due_date: string | null;
+  /** Set for tickets sold without an invoice: names the flight, and due_date is then the travel date. */
+  ticket_route?: string;
+};
 
 export function reminderMessage(r: ReminderData, pay: PaymentDetails, b: VoucherBusiness, lang: "en" | "ur") {
   const balance = Math.max(0, r.total - r.paid);
-  const overdue = !!r.due_date && r.due_date < new Date().toLocaleDateString("en-CA");
+  const ticket = r.ticket_route;
+  const overdue = !ticket && !!r.due_date && r.due_date < new Date().toLocaleDateString("en-CA");
   const bank = [pay.bankName, pay.accountTitle, pay.accountNumber, pay.iban].some((v) => v?.trim());
   if (lang === "ur") {
     const lines = [
       `السلام علیکم ${r.customer_name}،`, "",
-      `امید ہے آپ خیریت سے ہوں گے۔ یہ آپ کی انوائس ${r.invoice_number} کی ${overdue ? "واجب الادا" : "باقی"} رقم کے بارے میں یاد دہانی ہے۔`, "",
+      `امید ہے آپ خیریت سے ہوں گے۔ یہ آپ ${ticket ? `کے ہوائی ٹکٹ (${ticket})` : `کی انوائس ${r.invoice_number}`} کی ${overdue ? "واجب الادا" : "باقی"} رقم کے بارے میں یاد دہانی ہے۔`, "",
       `کل رقم: ${formatPKR(r.total)}`,
       `ادا شدہ: ${formatPKR(r.paid)}`,
       `باقی رقم: ${formatPKR(balance)}`,
-      r.due_date ? `ادائیگی کی آخری تاریخ: ${urDate(r.due_date)}` : "",
+      r.due_date ? `${ticket ? "سفر کی تاریخ" : "ادائیگی کی آخری تاریخ"}: ${urDate(r.due_date)}` : "",
     ];
     if (bank || pay.jazzCash || pay.easypaisa) {
       lines.push("", "ادائیگی کی تفصیلات:");
@@ -168,11 +172,11 @@ export function reminderMessage(r: ReminderData, pay: PaymentDetails, b: Voucher
   }
   const lines = [
     `Assalam-o-Alaikum ${r.customer_name},`, "",
-    `Hope you are well. This is a gentle reminder about the ${overdue ? "overdue" : "remaining"} balance on your invoice ${r.invoice_number}.`, "",
+    `Hope you are well. This is a gentle reminder about the ${overdue ? "overdue" : "remaining"} balance on your ${ticket ? `air tickets (${ticket})` : `invoice ${r.invoice_number}`}.`, "",
     `Total: ${formatPKR(r.total)}`,
     `Paid: ${formatPKR(r.paid)}`,
     `Balance: ${formatPKR(balance)}`,
-    r.due_date ? `Due date: ${longDate(r.due_date)}` : "",
+    r.due_date ? `${ticket ? "Travel date" : "Due date"}: ${longDate(r.due_date)}` : "",
   ];
   if (bank || pay.jazzCash || pay.easypaisa) {
     lines.push("", "Payment details:");
