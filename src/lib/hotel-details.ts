@@ -9,7 +9,7 @@
  * A hotel is matched by its saved name and city, so if you rename one in the admin, add the new name to `match`.
  * Photos are public/hotel-photos/<slug>/<number>-<width>.webp, in the order of `photos` (the first is the cover).
  */
-import type { HotelCity, HotelImage, SiteHotel } from "./hotels";
+import { fetchHotels, type HotelCity, type HotelImage, type SiteHotel } from "./hotels";
 
 type Localized = { en: string; ur: string };
 export type PhotoKind = "exterior" | "lobby" | "room" | "dining" | "prayer" | "shop" | "lifts" | "bathroom";
@@ -241,13 +241,19 @@ const byName = new Map(hotelDetails.flatMap((d) => d.match.map((n) => [key(d.cit
 
 export const detailOf = (h: Pick<SiteHotel, "name" | "city">): HotelDetail | null => byName.get(key(h.city, h.name)) ?? null;
 
-/** The hotel at /hotels/<slug>. If the saved list can't be read, the page still opens with what is known here. */
-export function hotelAt(slug: string, list: SiteHotel[], failed: boolean): SiteHotel | null {
+/** The hotels known here, without the admin's distances, shuttle and category. Shown only when the saved list can't be read. */
+export const builtInHotels = (): SiteHotel[] =>
+  hotelDetails.map((d, i) => ({ id: d.slug, name: d.match[0]!, city: d.city, category: "none", distance_m: null, shuttle: false, images: [], cover: null, sort_order: i, created_at: "", updated_at: "" }));
+
+export async function loadHotels(): Promise<{ hotels: SiteHotel[]; failed: boolean }> {
+  const saved = await fetchHotels();
+  return saved.failed ? { hotels: builtInHotels(), failed: true } : saved;
+}
+
+/** The hotel at /hotels/<slug>, if it has a page and is in the list. */
+export function hotelAt(slug: string, list: SiteHotel[]): SiteHotel | null {
   const detail = hotelDetails.find((d) => d.slug === slug && d.photos.length > 0);
-  if (!detail) return null;
-  const saved = list.find((h) => detailOf(h) === detail);
-  if (saved || !failed) return saved ?? null;
-  return { id: slug, name: detail.match[0]!, city: detail.city, category: "none", distance_m: null, shuttle: false, images: [], cover: null, sort_order: 0, created_at: "", updated_at: "" };
+  return (detail && list.find((h) => detailOf(h) === detail)) ?? null;
 }
 
 export type HotelPhoto = { src: string; srcSet?: string; full: string; kind: PhotoKind | null };

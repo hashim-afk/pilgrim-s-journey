@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cardPhotos } from "@/components/hotels";
-import { detailOf, hotelAt, hotelDetails, photosOf } from "./hotel-details";
+import { builtInHotels, detailOf, hotelAt, hotelDetails, photosOf } from "./hotel-details";
 import { normaliseHotel } from "./hotels";
 import { hotelSlugs } from "./site-paths";
 
@@ -46,12 +46,12 @@ describe("matching saved hotels", () => {
     expect(detailOf(hotel({ name: "NOVOTEL", city: "madina" }))?.slug).toBe("novotel-madinah");
   });
 
-  it("opens only hotels that are still saved, unless the list can't be read", () => {
+  it("opens only hotels that are still saved; the built-in list stands in when the saved one can't be read", () => {
     const qila = hotel({ name: "QILA AJYAD", distance_m: 1100 });
-    expect(hotelAt("qila-ajyad", [qila], false)).toBe(qila);
-    expect(hotelAt("qila-ajyad", [], false)).toBeNull();
-    expect(hotelAt("qila-ajyad", [], true)?.distance_m).toBeNull();
-    expect(hotelAt("nope", [], true)).toBeNull();
+    expect(hotelAt("qila-ajyad", [qila])).toBe(qila);
+    expect(hotelAt("qila-ajyad", [])).toBeNull();
+    expect(hotelAt("qila-ajyad", builtInHotels())?.distance_m).toBeNull();
+    expect(hotelAt("nope", builtInHotels())).toBeNull();
   });
 });
 

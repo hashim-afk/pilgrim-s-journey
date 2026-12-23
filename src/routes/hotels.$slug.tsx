@@ -5,14 +5,14 @@ import { Lightbox, type Photo } from "@/components/gallery";
 import { AskButton, facilityIcons, HotelCard, HotelFacts, useHotelText } from "@/components/hotels";
 import { Button } from "@/components/ui/button";
 import { dicts, fmt, useI18n } from "@/i18n/context";
-import { detailOf, hotelAt, hotelDetails, photosOf, type HotelPhoto } from "@/lib/hotel-details";
-import { fetchHotels, hotelsIn, type SiteHotel } from "@/lib/hotels";
+import { detailOf, hotelAt, hotelDetails, loadHotels, photosOf, type HotelPhoto } from "@/lib/hotel-details";
+import { hotelsIn, type SiteHotel } from "@/lib/hotels";
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/hotels/$slug")({
   loader: async ({ params }) => {
-    const { hotels, failed } = await fetchHotels();
-    const hotel = hotelAt(params.slug, hotels, failed);
+    const { hotels } = await loadHotels();
+    const hotel = hotelAt(params.slug, hotels);
     if (!hotel) throw notFound();
     const others = hotelsIn(hotels, hotel.city).filter((h) => h.id !== hotel.id && (detailOf(h)?.photos.length ?? 0) > 0);
     // The next hotels in the list, starting again at the top, so every page leads somewhere different.

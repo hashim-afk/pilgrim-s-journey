@@ -233,7 +233,7 @@ export const en = {
     categories: { economy: "Economy", economy_plus: "Economy Plus", "3_star": "3 Star", "4_star": "4 Star", "5_star": "5 Star" },
     photoAlt: "{name} hotel, {city}",
     empty: "Hotels in {city} will be added soon.",
-    error: "We couldn't load the hotels just now. Please refresh the page, or contact us on WhatsApp.",
+    error: "Distances and shuttle details aren’t showing just now. Refresh the page, or ask us on WhatsApp.",
     count: "{n} hotels",
     seePhotos: "See photos and details",
     morePhotos: "+{n}",

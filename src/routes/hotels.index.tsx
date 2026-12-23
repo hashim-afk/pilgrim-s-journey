@@ -3,15 +3,15 @@ import { HotelCard, HotelLines } from "@/components/hotels";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, type KeyboardEvent } from "react";
 import { pageHead } from "@/lib/seo";
-import { detailOf, photosOf } from "@/lib/hotel-details";
-import { fetchHotels, HOTEL_CITIES, HOTELS_HERO_URL, hotelsIn, type HotelCity, type SiteHotel } from "@/lib/hotels";
+import { detailOf, loadHotels, photosOf } from "@/lib/hotel-details";
+import { HOTEL_CITIES, HOTELS_HERO_URL, hotelsIn, type HotelCity, type SiteHotel } from "@/lib/hotels";
 import { dicts, fmt, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/hotels/")({
   // The chosen city is in the address, so coming back from a Madinah hotel opens the Madinah list again.
   validateSearch: (search: Record<string, unknown>): { city?: "madina" } => (search["city"] === "madina" ? { city: "madina" } : {}),
   head: ({ match }) => pageHead({ path: "/hotels", lang: match.context.lang, ...dicts[match.context.lang].seo.hotels }),
-  loader: () => fetchHotels(),
+  loader: () => loadHotels(),
   staleTime: 60_000,
   pendingComponent: HotelsPending,
   component: HotelsPage,
@@ -86,16 +86,15 @@ function HotelsBrowser({ hotels, failed }: { hotels: SiteHotel[]; failed: boolea
               onClick={() => setCity(c)} onKeyDown={(e) => onKey(e, i)}
               className={`min-h-12 cursor-pointer rounded-lg px-3 text-sm font-bold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 sm:text-base ${active ? "bg-primary text-primary-foreground shadow" : "text-primary hover:bg-muted"}`}>
               {label(c)}
-              {!failed && <span className={`ms-2 text-sm font-medium ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`} aria-hidden="true">{hotelsIn(hotels, c).length}</span>}
+              <span className={`ms-2 text-sm font-medium ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`} aria-hidden="true">{hotelsIn(hotels, c).length}</span>
             </button>
           );
         })}
       </div>
 
       <div id="hotels-panel" role="tabpanel" aria-labelledby={`hotels-tab-${city}`} tabIndex={0} className="mt-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-4">
-        {failed ? (
-          <p role="alert" className="card-surface mx-auto max-w-xl p-6 text-center text-muted-foreground">{h.error}</p>
-        ) : list.length === 0 ? (
+        {failed && <p role="status" className="card-surface mx-auto mb-8 max-w-2xl p-5 text-center text-muted-foreground">{h.error}</p>}
+        {list.length === 0 ? (
           <p className="card-surface mx-auto max-w-xl p-6 text-center text-muted-foreground">{fmt(h.empty, { city: cityName(city) })}</p>
         ) : (
           <>
