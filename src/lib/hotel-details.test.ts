@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cardPhotos } from "@/components/hotels";
 import { builtInHotels, detailOf, hotelAt, hotelDetails, photosOf } from "./hotel-details";
@@ -36,6 +36,14 @@ describe("hotel pages", () => {
       if (d.seen.includes("prayer")) expect(d.photos, d.slug).toContain("prayer");
       if (d.seen.includes("dining")) expect(d.photos, d.slug).toContain("dining");
     }
+  });
+});
+
+describe("estimated distances", () => {
+  it("match the numbers saved for the new hotels", () => {
+    const sql = readFileSync("supabase/migrations/20261223_site_hotels_new.sql", "utf8");
+    for (const d of hotelDetails.filter((x) => x.estimate))
+      expect(sql, d.slug).toMatch(new RegExp(`'${d.match[0]}',\\s+'${d.city}', 'none',\\s+${d.estimate},`));
   });
 });
 

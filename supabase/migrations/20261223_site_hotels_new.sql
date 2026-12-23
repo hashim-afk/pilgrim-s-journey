@@ -1,17 +1,18 @@
 -- Ten hotels that were not on the website yet: seven from the hotel files and three from the package posters
 -- (both shared in December 2026). Distance, shuttle and category are copied from the posters dated 15 and 22 Dec 2026;
--- where a poster doesn't give them they stay empty and can be filled in under Admin → Hotels.
+-- six hotels are not on the posters, so theirs are estimates (`estimate` in hotel-details.ts), shown as "About … m".
+-- Replace them with confirmed figures under Admin → Hotels.
 -- Photos, area and facilities are in src/lib/hotel-details.ts (matched by name and city).
 -- Data only, safe to run twice. Deploy the website first: until then these would show as plain names.
 insert into public.site_hotels (name, city, category, distance_m, shuttle, sort_order) values
   ('JADDA AL KHALIL',         'makkah', 'none',   1200, false, 10),
   ('HIBA HIJRA 5',            'makkah', 'none',   800,  false, 11),
-  ('JAWHARAT DIYAR AL MATAR', 'makkah', 'none',   null, false, 12),
-  ('TARA AL JAWHARA',         'makkah', 'none',   null, false, 13),
-  ('BLORA MOAZAN',            'makkah', 'none',   null, false, 14),
-  ('MULTAQA IBADAT',          'makkah', 'none',   null, false, 15),
+  ('JAWHARAT DIYAR AL MATAR', 'makkah', 'none',   1300, false, 12),
+  ('TARA AL JAWHARA',         'makkah', 'none',   800,  false, 13),
+  ('BLORA MOAZAN',            'makkah', 'none',   400,  false, 14),
+  ('MULTAQA IBADAT',          'makkah', 'none',   800,  false, 15),
   ('ZAWAR INTERNATIONAL',     'madina', '3_star', 200,  false, 10),
   ('NAJOOM AL FIDDI',         'madina', 'none',   null, true,  11),
-  ('RUA ZEHBI',               'madina', 'none',   null, false, 12),
-  ('KARAM GOLDEN',            'madina', 'none',   null, false, 13)
+  ('RUA ZEHBI',               'madina', 'none',   550,  false, 12),
+  ('KARAM GOLDEN',            'madina', 'none',   300,  false, 13)
 on conflict do nothing;

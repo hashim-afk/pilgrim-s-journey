@@ -231,6 +231,7 @@ export const ur: Dict = {
     cityMakkah: "مکہ",
     cityMadina: "مدینہ",
     distance: "حرم سے {m} میٹر",
+    distanceAbout: "حرم سے تقریباً {m} میٹر",
     shuttle: "شٹل سروس",
     categories: { economy: "اکانومی", economy_plus: "اکانومی پلس", "3_star": "3 اسٹار", "4_star": "4 اسٹار", "5_star": "5 اسٹار" },
     photoAlt: "{name} ہوٹل، {city}",
