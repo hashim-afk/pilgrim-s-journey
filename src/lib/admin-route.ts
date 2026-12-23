@@ -1,6 +1,7 @@
 /**
  * The admin's address (UX audit, Nov 2026): the section, and optionally the open record, live after the #:
  *   #invoices                 the invoices list
+ *   #dues                     everyone who still owes money
  *   #invoices/KH-2026-0018    one invoice (by its number; an id also works)
  *   #invoices/new             a new invoice
  *   #tickets/<id>             one ticket;  #tickets/<id>/edit  editing it;  #tickets/new  a new ticket
@@ -9,7 +10,7 @@
  * So Back, Forward, Refresh and a link sent to a colleague all open the same record. Nothing here reads data.
  */
 export const ADMIN_TABS = [
-  "overview", "enquiries", "invoices", "agency", "reports", "builder", "tickets",
+  "overview", "enquiries", "dues", "invoices", "agency", "reports", "builder", "tickets",
   "packages", "departures", "estimator", "payment", "gallery", "hotels",
 ] as const;
 export type AdminTab = (typeof ADMIN_TABS)[number];

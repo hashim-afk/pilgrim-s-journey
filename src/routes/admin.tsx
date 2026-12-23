@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, us
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowDown, ArrowLeft, ArrowUp, Building2, Calculator, CalendarDays, CheckCircle, ChevronDown, ChevronUp, Pencil, Phone, CircleAlert, ExternalLink, FileText, History, Hotel, ImagePlus, Images, Inbox,
-  Globe, Info, Landmark, LayoutDashboard, Lock, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
+  Globe, HandCoins, Info, Landmark, LayoutDashboard, Lock, LogOut, Megaphone, Menu, MessageCircle, Package, Plane, Plus, SlidersHorizontal, RefreshCw, Save, Trash2, TrendingUp, Users, X, type LucideIcon,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,8 +18,10 @@ import { checkAdminAccess, type AdminAccess } from "@/lib/admin-access";
 import { ADMIN_LANG_KEY, AdminI18nContext, adminDicts, fill, useAdminI18n, type AdminDict, type AdminLang } from "@/lib/admin-i18n";
 import { ImageReadError, MAX_INPUT_BYTES, POSTER_OPTIONS, prepareImage } from "@/lib/image-resize";
 import { buildReply, formatMonth, REPLY_KINDS, whatsappReplyUrl, type ReplyKind, type ReplyLang } from "@/lib/reply-templates";
-import { InvoicesTab, dueStateOf, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
+import { InvoicesTab, useAccounts, type Accounts, type AccountsCtx, type InvoicePrefill } from "@/components/admin-accounts";
 import { OverviewDashboard, type StripData } from "@/components/admin-dashboard";
+import { DuesTab } from "@/components/admin-dues";
+import { receivables } from "@/lib/dashboard";
 import { DemoBanner } from "@/components/admin-demo";
 import { FilterChips, LoadError, Loading, MoreMenu, SectionBoundary, StaleBanner, ago, sectionLoadFailed, type Chip } from "@/components/admin-ui";
 import { PackageBuilder, usePackagesData, type QuotePrefill } from "@/components/admin-packages";
@@ -369,9 +371,7 @@ function Dashboard({ email }: { email: string }) {
   const ur = lang === "ur";
   const locale = ur ? "ur-PK" : "en-GB";
   const newCount = enquiries?.filter((e) => e.status === "new").length ?? 0;
-  const overdueCount = accounts
-    ? accounts.invoices.filter((i) => dueStateOf(i, accounts.payments.filter((p) => p.invoice_id === i.id).reduce((s, p) => s + p.amount, 0)) === "overdue").length
-    : 0;
+  const late = useMemo(() => (accounts ? receivables(accounts, new Date().toLocaleDateString("en-CA")).rows.filter((r) => r.bucket === "late") : []), [accounts]);
 
   // Menu (canvas "Navigation" board, decision D1): eight items in the order of the daily work, then one Website item
   // whose six tabs keep their own #addresses. Counts are words plus a number (A3 is open, so Enquiries still counts New).
@@ -379,7 +379,8 @@ function Dashboard({ email }: { email: string }) {
     { id: "overview", label: t.navToday, icon: LayoutDashboard },
     { id: "enquiries", label: t.tabEnquiries, icon: Inbox, badge: newCount, badgeTone: "gold" },
     { id: "builder", label: t.tabPackageBuilder, icon: Calculator },
-    { id: "invoices", label: t.tabInvoices, icon: FileText, badge: overdueCount, badgeTone: "red" },
+    { id: "dues", label: t.duTitle, icon: HandCoins, badge: late.length, badgeTone: "red" },
+    { id: "invoices", label: t.tabInvoices, icon: FileText },
     { id: "tickets", label: t.navTickets, icon: Plane },
     { id: "agency", label: t.tabAgency, icon: Building2 },
     { id: "reports", label: t.tabProfit, icon: TrendingUp },
@@ -396,7 +397,9 @@ function Dashboard({ email }: { email: string }) {
   const all = [...daily, ...websiteTabs];
   const current = all.find((i) => i.id === tab) ?? all[0]!;
   // A2 is open: the phone bar keeps the app's four (Today, Enquiries, Invoices, Agencies) until you choose.
-  const bottom = daily.filter((i) => ["overview", "enquiries", "invoices", "agency"].includes(i.id));
+  const bottom = daily.filter((i) => ["overview", "enquiries", "invoices", "agency"].includes(i.id))
+    // The phone bar has no Payments due, so its Invoices button carries the late invoices.
+    .map((i): NavItem => (i.id === "invoices" ? { ...i, badge: late.filter((r) => r.kind === "invoice").length, badgeTone: "red" } : i));
   const badgeText = (item: NavItem) => (item.badge ? fill(item.badgeTone === "red" ? t.navBadgeLate : t.navBadgeNew, { n: item.badge }) : "");
   const unsavedTab = (id: TabId) => drafts.has(id === "hotels" ? HOTEL_DRAFT_KEY : id);
 
@@ -406,7 +409,7 @@ function Dashboard({ email }: { email: string }) {
   // and printed invoices simply leave out payment details. Website editors never open on fallback content.
   const usable = content ?? (site.status === "error" && !websiteTab ? defaultContent : null);
   const contentMissing = !content && site.status === "error";
-  const needsAccounts = ["overview", "invoices", "agency", "reports", "builder", "tickets"].includes(tab);
+  const needsAccounts = ["overview", "dues", "invoices", "agency", "reports", "builder", "tickets"].includes(tab);
   const needsPkg = tab === "builder" || tab === "tickets";
   const needsEnquiries = tab === "overview" || tab === "enquiries";
   const firstLoadError = (needsAccounts && !accounts && accountsError) || (needsPkg && !pkgData && pkgError) || (tab === "enquiries" && !enquiries && enquiriesError);
@@ -427,11 +430,12 @@ function Dashboard({ email }: { email: string }) {
     };
     switch (tab) {
       case "overview": body = <Overview content={content} enquiries={enquiries} accounts={accounts} reloadAccounts={reloadAccountsOnly} ctx={ctx} go={setTab}
-        quick={(a) => { if (a === "invoice") goRecord("invoices", "new"); else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} openInvoice={(n) => goRecord("invoices", n)} />; break;
+        quick={(a) => { if (a === "invoice") goRecord("invoices", "new"); else { setAddAgencySignal((n) => n + 1); setTab("agency"); } }} openInvoice={(n) => goRecord("invoices", n)} openTicket={(id) => goRecord("tickets", id)} />; break;
       case "enquiries": body = <Enquiries rows={enquiries} setRows={setEnquiries} reload={loadEnquiries} packages={content.packages}
         onQuote={(e) => { setQuotePrefill({ customer_name: e.name, customer_phone: e.phone, travellers: e.travellers && e.travellers > 0 ? e.travellers : 1, title: [e.package && e.package !== "Not sure yet" ? e.package : "", formatMonth(e.preferred_month, "en")].filter(Boolean).join(" – "), key: Date.now() }); setTab("builder"); }}
         onInvoice={(e) => { setPrefill({ enquiry_id: e.id, customer_name: e.name, customer_phone: e.phone, description: e.package && e.package !== "Not sure yet" ? `${e.package}${e.preferred_month ? ` (${formatMonth(e.preferred_month, "en")})` : ""}` : "", qty: e.travellers && e.travellers > 0 ? e.travellers : 1 }); goRecord("invoices", "new"); }}
         record={record} onRecord={openRecord} />; break;
+      case "dues": body = <DuesTab data={accounts} ctx={ctx} reload={reloadAccountsOnly} openInvoice={(n) => goRecord("invoices", n)} openTicket={(id) => goRecord("tickets", id)} />; break;
       case "invoices": body = <InvoicesTab data={accounts} reload={reloadAll} prefill={prefill} clearPrefill={() => setPrefill(null)} ctx={ctx} record={record} onRecord={openRecord} />; break;
       case "agency": body = <AgencyTab data={accounts} reload={reloadAll} addSignal={addAgencySignal} record={record} onRecord={openRecord} />; break;
       case "reports": body = <ProfitReport data={accounts} />; break;
@@ -584,7 +588,7 @@ function Dashboard({ email }: { email: string }) {
 /* ------------------------------------------------------------------ */
 /* 1. Overview                                                         */
 /* ------------------------------------------------------------------ */
-function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick, openInvoice }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; reloadAccounts: () => Promise<void>; ctx: AccountsCtx; go: (t: TabId) => void; quick: (a: "invoice" | "agency") => void; openInvoice: (number: string) => void }) {
+function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick, openInvoice, openTicket }: { content: SiteContent; enquiries: Enquiry[] | null; accounts: Accounts | null; reloadAccounts: () => Promise<void>; ctx: AccountsCtx; go: (t: TabId) => void; quick: (a: "invoice" | "agency") => void; openInvoice: (number: string) => void; openTicket: (id: string) => void }) {
   const { t, lang } = useAdminI18n();
   const l = (v: Localized) => (lang === "ur" ? v.ur || v.en : v.en);
   const count = (s: string) => enquiries?.filter((e) => e.status === s).length ?? 0;
@@ -623,7 +627,7 @@ function Overview({ content, enquiries, accounts, reloadAccounts, ctx, go, quick
       </>} />
 
       {/* The day's work first (enquiries, money to collect and to pay), then website to-dos; charts stay folded. */}
-      <OverviewDashboard data={accounts} ctx={ctx} reload={reloadAccounts} strip={strip} go={go} openInvoice={openInvoice}
+      <OverviewDashboard data={accounts} ctx={ctx} reload={reloadAccounts} strip={strip} go={go} openInvoice={openInvoice} openTicket={openTicket}
         beforeCharts={todos.length > 0 && (
           <section aria-labelledby="ov-todo" className="flex flex-col gap-3">
             <h2 className="kh-h2" id="ov-todo">{fill(t.dbWebsiteTodo, { n: todos.length })}</h2>

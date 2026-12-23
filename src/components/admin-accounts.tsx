@@ -42,10 +42,12 @@ export type AgencyPayment = {
   explicit_allocation: boolean;
 };
 /** The parts of a ticket sale the money screens need. */
-export type TicketLite = { id: string; customer_name: string; agency_id: string | null; invoice_id: string | null; purchase_date: string; total_sell: number; total_buy: number };
+export type TicketLite = { id: string; customer_name: string; agency_id: string | null; invoice_id: string | null; purchase_date: string; total_sell: number; total_buy: number; customer_phone: string; travel_date: string | null; flight_from: string; flight_to: string };
+/** What a customer has paid towards a ticket sold on its own (tickets in a booking are paid through its invoice). */
+export type TicketPaymentLite = { ticket_id: string; amount: number };
 export type Accounts = {
   invoices: Invoice[]; payments: InvoicePayment[]; agency: AgencyPayment[]; attachments: Attachment[];
-  agencies: Agency[]; bills: AgencyBill[]; allocations: Allocation[]; tickets: TicketLite[];
+  agencies: Agency[]; bills: AgencyBill[]; allocations: Allocation[]; tickets: TicketLite[]; ticketPayments: TicketPaymentLite[];
 };
 /** Extra context from the website content: payment details for reminders and departure group names. */
 export type AccountsCtx = { payment: PaymentDetails; groups: string[] };
@@ -70,7 +72,7 @@ function normaliseInvoice(r: Record<string, unknown>): Invoice {
   };
 }
 
-export const emptyAccounts = (): Accounts => ({ invoices: [], payments: [], agency: [], attachments: [], agencies: [], bills: [], allocations: [], tickets: [] });
+export const emptyAccounts = (): Accounts => ({ invoices: [], payments: [], agency: [], attachments: [], agencies: [], bills: [], allocations: [], tickets: [], ticketPayments: [] });
 
 /**
  * All money records. A failed request never replaces good data with empty lists (audit P0-3):
@@ -85,7 +87,7 @@ export function useAccounts() {
     const id = ++request.current;
     const sb = getSupabase();
     // Every table is read page by page (Supabase sends at most 1,000 rows per request); "id" keeps the pages stable.
-    const [inv, pay, ag, att, agencies, bills, alloc, tk] = await Promise.all([
+    const [inv, pay, ag, att, agencies, bills, alloc, tk, tkPay] = await Promise.all([
       fetchAll((a, b) => sb.from("invoices").select("*").order("created_at", { ascending: false }).order("id").range(a, b)),
       fetchAll((a, b) => sb.from("invoice_payments").select("*").order("paid_on", { ascending: false }).order("id").range(a, b)),
       fetchAll((a, b) => sb.from("agency_payments").select("*").order("paid_on", { ascending: false }).order("id").range(a, b)),
@@ -93,9 +95,10 @@ export function useAccounts() {
       fetchAll((a, b) => sb.from("agencies").select("*").order("name").order("id").range(a, b)),
       fetchAll((a, b) => sb.from("agency_bills").select("*").order("bill_date", { ascending: true }).order("id").range(a, b)),
       fetchAll((a, b) => sb.from("agency_payment_allocations").select("*").order("id").range(a, b)),
-      fetchAll((a, b) => sb.from("tickets").select("id, customer_name, agency_id, invoice_id, purchase_date, total_sell, total_buy").order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("tickets").select("id, customer_name, agency_id, invoice_id, purchase_date, total_sell, total_buy, customer_phone, travel_date, flight_from, flight_to").order("id").range(a, b)),
+      fetchAll((a, b) => sb.from("ticket_payments").select("ticket_id, amount").order("id").range(a, b)),
     ]);
-    const err = inv.error ?? pay.error ?? ag.error ?? att.error ?? agencies.error ?? bills.error ?? alloc.error ?? tk.error;
+    const err = inv.error ?? pay.error ?? ag.error ?? att.error ?? agencies.error ?? bills.error ?? alloc.error ?? tk.error ?? tkPay.error;
     if (id !== request.current) return false; // a newer reload has started
     if (err) { setError(err.message || "Network error"); return false; }
     setError("");
@@ -107,7 +110,8 @@ export function useAccounts() {
       agencies: (agencies.data ?? []) as Agency[],
       bills: (bills.data ?? []).map((b) => ({ ...b, amount: num(b.amount) }) as AgencyBill),
       allocations: (alloc.data ?? []).map((a) => ({ ...a, amount: num(a.amount) }) as Allocation),
-      tickets: (tk.data ?? []).map((x) => ({ ...x, total_sell: num(x.total_sell), total_buy: num(x.total_buy) }) as TicketLite),
+      tickets: (tk.data ?? []).map((x) => ({ ...x, total_sell: num(x.total_sell), total_buy: num(x.total_buy), customer_phone: x.customer_phone ?? "", travel_date: x.travel_date ?? null, flight_from: x.flight_from ?? "", flight_to: x.flight_to ?? "" }) as TicketLite),
+      ticketPayments: (tkPay.data ?? []).map((p) => ({ ticket_id: String(p.ticket_id), amount: num(p.amount) })),
     });
     return true;
   }, []);

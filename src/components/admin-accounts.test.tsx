@@ -35,7 +35,8 @@ const data: Accounts = {
     { id: "bl2", agency_id: "ag2", source: "ticket", ticket_id: "t1", quote_id: null, invoice_id: null, bill_date: `${ym}-03`, description: "2 ticket(s) · Bilal", amount: 360000, created_at: "" },
   ],
   allocations: [{ id: "al1", payment_id: "g1", bill_id: "bl1", amount: 100000 }],
-  tickets: [{ id: "t1", customer_name: "Bilal", agency_id: "ag2", invoice_id: null, purchase_date: `${ym}-03`, total_sell: 400000, total_buy: 360000 }],
+  tickets: [{ id: "t1", customer_name: "Bilal", agency_id: "ag2", invoice_id: null, purchase_date: `${ym}-03`, total_sell: 400000, total_buy: 360000, customer_phone: "", travel_date: null, flight_from: "", flight_to: "" }],
+  ticketPayments: [],
 };
 const ctx: AccountsCtx = { payment: { bankName: "Meezan Bank", accountTitle: "Karwan-e-Hasnat", accountNumber: "0101", iban: "", jazzCash: "", easypaisa: "" }, groups: ["Ramadan group"] };
 

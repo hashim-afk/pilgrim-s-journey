@@ -3,7 +3,7 @@ import { expect, test } from "./test";
 import { FakeBackend, useFakeBackend } from "./fake-backend";
 
 // Stage 8: the redesigned admin end to end, against the fake backend only (test records, never real ones).
-const SECTIONS = ["overview", "enquiries", "builder", "invoices", "tickets", "agency", "reports",
+const SECTIONS = ["overview", "enquiries", "builder", "dues", "invoices", "tickets", "agency", "reports",
   "departures", "packages", "estimator", "payment", "gallery", "hotels"] as const;
 const FIRST = { timeout: 30_000 };
 // Controls a screen reader can't name: buttons and links without text or a label, fields without a label.
@@ -90,6 +90,7 @@ test("keyboard: skip link first, then the menu; Enter opens a section and focus 
   await expect(page.getByRole("button", { name: "Today" }).first()).toBeFocused();
   await page.keyboard.press("Tab"); // Enquiries
   await page.keyboard.press("Tab"); // Package builder
+  await page.keyboard.press("Tab"); // Payments due
   await page.keyboard.press("Tab"); // Invoices
   await expect(page.getByRole("button", { name: /^Invoices/ }).first()).toBeFocused();
   await page.keyboard.press("Enter");

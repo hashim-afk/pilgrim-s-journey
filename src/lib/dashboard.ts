@@ -1,32 +1,56 @@
 import type { Accounts, Invoice } from "@/components/admin-accounts";
 import { agencyLedger } from "@/lib/agency-ledger";
+import { airport } from "@/lib/ticket-info";
 import { buildProfit } from "@/lib/profit";
 
 /** Numbers for the Overview page: who owes us, whom we owe, and sales/profit over time. */
 
-export type DueBucket = "late" | "week" | "later";
-export type Receivable = { invoice: Invoice; balance: number; paidShare: number; bucket: DueBucket; daysLate: number };
+/** "none" = money is owed but there is no date to chase it by, so it would otherwise never be flagged. */
+export type DueBucket = "late" | "week" | "later" | "none";
+/**
+ * One unpaid balance: a booking invoice, or tickets sold on their own. Tickets have no "pay by" date in the system, so
+ * the travel date is used: the balance should be in before the customer flies.
+ */
+export type Receivable = {
+  key: string; customer: string; phone: string; total: number; paid: number; balance: number; paidShare: number;
+  date: string | null; bucket: DueBucket; daysLate: number;
+} & ({ kind: "invoice"; invoice: Invoice } | { kind: "ticket"; ticketId: string; route: string });
 export type Payable = { agencyId: string; name: string; kind: "package" | "ticketing"; balance: number; owed: number; paidShare: number; oldestUnpaidDays: number };
 export type PeriodPoint = { key: string; sales: number; costs: number; profit: number; bookings: number };
 
 const dayMs = 86_400_000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / dayMs);
 
+function dueBucket(date: string | null, today: string): { bucket: DueBucket; daysLate: number } {
+  if (!date) return { bucket: "none", daysLate: 0 };
+  const days = daysBetween(today, date);
+  if (days < 0) return { bucket: "late", daysLate: -days };
+  return { bucket: days <= 7 ? "week" : "later", daysLate: 0 };
+}
+
+function balanceOf(total: number, payments: Array<{ amount: number }>) {
+  const paid = Math.round(payments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
+  return { total, paid, balance: Math.round((total - paid) * 100) / 100, paidShare: total > 0 ? Math.min(1, Math.max(0, paid / total)) : 1 };
+}
+
+/** Everyone who still owes us money, the most urgent first: late, due within 7 days, no date set, then later. */
 export function receivables(data: Accounts, today: string): { rows: Receivable[]; total: number; byBucket: Record<DueBucket, number> } {
   const rows: Receivable[] = [];
   for (const inv of data.invoices) {
-    if (inv.cancelled || inv.total <= 0) continue;
-    const paid = data.payments.filter((p) => p.invoice_id === inv.id).reduce((s, p) => s + p.amount, 0);
-    const balance = Math.round((inv.total - paid) * 100) / 100;
-    if (balance <= 0) continue;
-    const d = inv.due_date;
-    const daysLate = d && d < today ? daysBetween(d, today) : 0;
-    const bucket: DueBucket = d && d < today ? "late" : d && daysBetween(today, d) <= 7 ? "week" : "later";
-    rows.push({ invoice: inv, balance, paidShare: Math.min(1, Math.max(0, paid / inv.total)), bucket, daysLate });
+    if (inv.cancelled) continue;
+    const money = balanceOf(inv.total, data.payments.filter((p) => p.invoice_id === inv.id));
+    if (money.balance <= 0) continue;
+    rows.push({ kind: "invoice", key: `invoice-${inv.id}`, customer: inv.customer_name, phone: inv.customer_phone, date: inv.due_date, invoice: inv, ...money, ...dueBucket(inv.due_date, today) });
   }
-  const order: Record<DueBucket, number> = { late: 0, week: 1, later: 2 };
-  rows.sort((a, b) => order[a.bucket] - order[b.bucket] || b.daysLate - a.daysLate || (a.invoice.due_date ?? "9999").localeCompare(b.invoice.due_date ?? "9999") || b.balance - a.balance);
-  const byBucket = { late: 0, week: 0, later: 0 } as Record<DueBucket, number>;
+  for (const tk of data.tickets) {
+    if (tk.invoice_id) continue; // paid through its booking invoice, which is already listed
+    const money = balanceOf(tk.total_sell, data.ticketPayments.filter((p) => p.ticket_id === tk.id));
+    if (money.balance <= 0) continue;
+    rows.push({ kind: "ticket", key: `ticket-${tk.id}`, customer: tk.customer_name, phone: tk.customer_phone, date: tk.travel_date, ticketId: tk.id, route: `${airport(tk.flight_from)} → ${airport(tk.flight_to)}`, ...money, ...dueBucket(tk.travel_date, today) });
+  }
+  const order: Record<DueBucket, number> = { late: 0, week: 1, none: 2, later: 3 };
+  rows.sort((a, b) => order[a.bucket] - order[b.bucket] || (a.date ?? "").localeCompare(b.date ?? "") || b.balance - a.balance);
+  const byBucket: Record<DueBucket, number> = { late: 0, week: 0, later: 0, none: 0 };
   for (const r of rows) byBucket[r.bucket] += r.balance;
   return { rows, total: rows.reduce((s, r) => s + r.balance, 0), byBucket };
 }
