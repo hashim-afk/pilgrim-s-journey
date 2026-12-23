@@ -4,7 +4,8 @@ import { ur } from "../src/i18n/ur";
 import { expect, test } from "./test";
 // Imported under another name: a Playwright helper, not a React hook (the hooks lint rule goes by the name).
 import {
-  passRobotCheck,
+  captchaReady,
+  TURNSTILE,
   FakeBackend,
   ORIGIN,
   useFakeBackend as routeToFakeBackend,
@@ -15,7 +16,7 @@ import {
 // Fake backend only. A visitor, not signed in. WhatsApp itself is answered locally and never reached.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const ENQUIRIES = `${ORIGIN}/rest/v1/rpc/submit_enquiry`;
+const ENQUIRIES = `${ORIGIN}/functions/v1/submit-enquiry`;
 
 async function visitor(
   page: Page,
@@ -42,7 +43,6 @@ async function fill(page: Page, name = "Bilal Ahmed", phone = "0300-1112223") {
   await f.locator('input[name="travellers"]').fill("3");
   await f.locator('input[name="month"]').fill("2027-01");
   await f.locator('textarea[name="message"]').fill("Elderly parents");
-  await passRobotCheck(page);
 }
 
 const submit = (page: Page) => page.locator('form button[type="submit"]');
@@ -52,12 +52,13 @@ function recordInserts(page: Page) {
   const ids: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "POST" && r.url() === ENQUIRIES)
-      ids.push(String(JSON.parse(r.postData() ?? "{}").p_enquiry.id));
+      ids.push(String(JSON.parse(r.postData() ?? "{}").enquiry.id));
   });
   return ids;
 }
 /** Send the form and return the WhatsApp window once it has reached wa.me. */
 async function sendAndGetWhatsApp(page: Page) {
+  await captchaReady(page);
   const [popup] = await Promise.all([page.waitForEvent("popup"), submit(page).click()]);
   await popup.waitForURL(/^https:\/\/wa\.me\//);
   return popup;
@@ -208,7 +209,7 @@ test("saved but the answer was lost: retry is recognised as already saved, no se
     loseAnswer = false;
     // The database saves the enquiry, then the answer never reaches the browser.
     be.db.enquiries!.push({
-      ...JSON.parse(r.request().postData()!).p_enquiry,
+      ...JSON.parse(r.request().postData()!).enquiry,
       status: "new",
       admin_note: null,
       created_at: new Date().toISOString(),
@@ -498,7 +499,7 @@ test("saved but the answer was lost, then the page is reloaded: sending the same
     loseAnswer = false;
     // The database saves the enquiry, then the answer never reaches the browser.
     be.db.enquiries!.push({
-      ...JSON.parse(r.request().postData()!).p_enquiry,
+      ...JSON.parse(r.request().postData()!).enquiry,
       status: "new",
       admin_note: null,
       created_at: new Date().toISOString(),
@@ -570,7 +571,7 @@ test("answer lost in English, customer switches to Urdu and sends the same detai
     if (!loseAnswer || r.request().method() !== "POST") return r.fallback();
     loseAnswer = false;
     be.db.enquiries!.push({
-      ...JSON.parse(r.request().postData()!).p_enquiry,
+      ...JSON.parse(r.request().postData()!).enquiry,
       status: "new",
       admin_note: null,
       created_at: new Date().toISOString(),
@@ -587,7 +588,6 @@ test("answer lost in English, customer switches to Urdu and sends the same detai
   await expect(page.locator('input[name="name"]')).toHaveValue("Bilal Ahmed");
   await expect(page.locator('textarea[name="message"]')).toHaveValue("Elderly parents");
   expect(await page.evaluate(() => sessionStorage.getItem("kh-enquiry-typed"))).toBeNull();
-  await passRobotCheck(page); // a newly loaded page starts unticked
   await sendAndGetWhatsApp(page);
   await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(ur.contact.saved);
   expect(ids).toHaveLength(2);
@@ -697,7 +697,6 @@ test("if the app code arrives late, the form becomes usable, keeps what was type
   await expect(page.getByTestId("enquiry-not-ready")).toHaveCount(0);
   await expect(page.locator('input[name="name"]')).toHaveValue("Bilal Ahmed");
   await expect(page.locator('textarea[name="message"]')).toHaveValue("Elderly parents");
-  await passRobotCheck(page); // a newly loaded page starts unticked
   const wa = await sendAndGetWhatsApp(page);
   expect(decodeURIComponent(wa.url())).toContain("Name: Bilal Ahmed");
   await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(en.contact.saved);
@@ -721,54 +720,76 @@ test("the not-ready notice is shown in both languages (also before the app runs)
   await context.close();
 });
 
-test("spam check: without the tick nothing opens or is sent; each enquiry carries its own answer", async ({
+test("captcha: until it has passed, nothing opens or is sent; every send carries a new answer", async ({
   page,
   context,
 }) => {
   const be = new FakeBackend();
   const ids = recordInserts(page);
-  const checks: string[] = [];
+  const tokens: string[] = [];
   page.on("request", (r) => {
     if (r.url() === ENQUIRIES && r.method() === "POST")
-      checks.push(JSON.parse(r.postData()!).p_check.challenge);
+      tokens.push(JSON.parse(r.postData()!).token);
   });
+  let pass = () => {};
+  const held = new Promise<void>((res) => (pass = res));
   await visitor(page, context, be);
+  await page.route(TURNSTILE, async (r) => {
+    await held;
+    return r.fallback();
+  });
+  await page.reload();
+  await expect(submit(page)).toBeEnabled();
   let popups = 0;
   page.on("popup", () => popups++);
   await fill(page);
-  const box = page.getByRole("checkbox", { name: en.contact.robot });
-  await box.uncheck();
   await submit(page).click();
-  expect(await box.evaluate((e: HTMLInputElement) => e.validationMessage)).toBe(
-    en.contact.robotRequired,
-  );
+  await expect(page.getByText(en.contact.captchaRequired)).toBeVisible();
   await page.waitForTimeout(500); // give a wrongly opened window or request time to appear
   expect(popups).toBe(0);
   expect(ids).toHaveLength(0);
-  await box.check();
+
+  pass();
   await sendAndGetWhatsApp(page);
+  await expect(page.getByText(en.contact.captchaRequired)).toHaveCount(0);
   await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
-  // The box stays ticked; a second enquiry gets a new answer by itself.
   await page.locator('input[name="travellers"]').fill("5");
   await sendAndGetWhatsApp(page);
-  await expect.poll(() => checks.length).toBe(2);
-  await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
-  expect(new Set(checks).size).toBe(2);
-  expect(be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed")).toHaveLength(2);
+  await expect.poll(() => new Set(tokens).size).toBe(2);
+  await expect.poll(() => be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed").length).toBe(2);
 });
 
-test("spam check unavailable: says so, points to WhatsApp, and ticking again works", async ({
+test("captcha refused: the customer is told the enquiry was not recorded, and can try again", async ({
   page,
   context,
 }) => {
-  const be = new FakeBackend({ fail: new Set(["rpc:enquiry_challenge"]) });
-  await visitor(page, context, be, "ur");
-  const box = page.getByRole("checkbox", { name: ur.contact.robot });
-  await box.click();
-  await expect(page.locator('[data-check="error"]')).toHaveText(ur.contact.robotError);
-  await expect(box).not.toBeChecked();
-  be.opts.fail!.clear();
+  const be = new FakeBackend();
+  await visitor(page, context, be);
+  let refuse = true;
+  await page.route(ENQUIRIES, (r: Route) =>
+    refuse && r.request().method() === "POST"
+      ? r.fulfill({
+          status: 403,
+          headers: { "access-control-allow-origin": "*" },
+          json: { code: "captcha_failed", message: "Captcha not accepted" },
+        })
+      : r.fallback(),
+  );
   await fill(page);
   await sendAndGetWhatsApp(page);
-  await expect(status(page).locator('[data-outcome="saved"]')).toHaveText(ur.contact.saved);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.failed);
+  await expectDirectContact(page);
+  refuse = false;
+  await status(page).getByRole("button", { name: en.contact.retry }).click();
+  await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
+});
+
+test("captcha blocked from loading: says so in Urdu and points to WhatsApp and phone", async ({
+  page,
+  context,
+}) => {
+  await visitor(page, context, new FakeBackend(), "ur");
+  await page.route(TURNSTILE, (r) => r.abort("blockedbyclient"));
+  await page.reload();
+  await expect(page.locator('[data-captcha="error"]')).toContainText(ur.contact.captchaError);
 });

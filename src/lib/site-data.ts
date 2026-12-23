@@ -42,6 +42,8 @@ export const business = {
   siteUrl: "https://karwanehasnat.com",
   /** Google Analytics measurement ID (G-…). Leave empty to switch visitor statistics off. See src/lib/analytics.ts. */
   googleAnalyticsId: "G-GR8VHQ4FR0",
+  /** Cloudflare Turnstile site key (public) for the captcha on the enquiry form. Its secret key is only in Supabase. */
+  turnstileSiteKey: "",
   /** Tax number (NTN) printed on invoices. Leave empty to hide it. */
   ntn: "",
 };

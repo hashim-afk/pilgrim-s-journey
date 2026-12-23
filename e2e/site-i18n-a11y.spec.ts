@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
-import { passRobotCheck, FakeBackend, useFakeBackend } from "./fake-backend";
+import { captchaReady, FakeBackend, useFakeBackend } from "./fake-backend";
 
 // Public enquiry form, Urdu, keyboard use and layouts at phone-to-desktop widths – all against the fake backend.
 
@@ -18,7 +18,7 @@ test("an enquiry from the contact page is saved and appears in the admin", async
   await page.locator('select[name="package"]').selectOption({ index: 1 });
   await page.locator('input[name="travellers"]').fill("3");
   await page.locator('input[name="month"]').fill("2027-01");
-  await passRobotCheck(page);
+  await captchaReady(page);
   const [wa] = await Promise.all([
     page.waitForEvent("popup"),
     page.locator('form button[type="submit"]').click(),

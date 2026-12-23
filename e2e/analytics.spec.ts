@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
-import { passRobotCheck, FakeBackend, useFakeBackend } from "./fake-backend";
+import { captchaReady, FakeBackend, useFakeBackend } from "./fake-backend";
 
 // Google Analytics (src/lib/analytics.ts): on the live address only, never in the admin, and never with a
 // customer's details. The live address is played by the test server; nothing reaches Google or the real site.
@@ -45,7 +45,7 @@ test("live address: visits, WhatsApp taps and enquiries are counted, without the
   await page.locator('[name="phone"]').fill("0300-1234567");
   await page.locator('[name="package"]').selectOption({ index: 1 });
   await page.locator('[name="month"]').fill("2027-01");
-  await passRobotCheck(page);
+  await captchaReady(page);
   await page.locator('form button[type="submit"]').click();
   await expect.poll(async () => JSON.stringify(await sent(page))).toContain("generate_lead");
   const link = page.getByTestId("enquiry-status").locator('a[href*="Zubaida"]');

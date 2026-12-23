@@ -1,7 +1,7 @@
 import { PageHeader, SocialLinks } from "@/components/site-shell";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Loader2, Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   classifySave,
@@ -12,10 +12,11 @@ import {
   phoneIsValid,
   rememberedEnquiryId,
   rememberEnquiryId,
+  submitEnquiry,
   type EnquiryRow,
   type SaveOutcome,
 } from "@/lib/enquiry-submit";
-import { getCheckAnswer, stillUsable, type TimedAnswer } from "@/lib/enquiry-check";
+import { Captcha, type CaptchaHandle } from "@/components/captcha";
 import { CopyButton } from "@/components/copy-button";
 import { PaymentDetails } from "@/components/payment-details";
 import { trackEvent } from "@/lib/analytics";
@@ -92,23 +93,8 @@ function Contact() {
     return () => window.removeEventListener(LANG_SWITCH_EVENT, keep);
   }, []);
 
-  // The "I'm not a robot" box. Ticking it works out the check, so the answer is ready before send is pressed
-  // (WhatsApp must open inside that press). Each answer works once: a retry or another enquiry gets a new one in save().
-  const [check, setCheck] = useState<"off" | "working" | "done" | "error">("off");
-  const answer = useRef<TimedAnswer | null>(null);
-  async function tick(event: ChangeEvent<HTMLInputElement>) {
-    event.currentTarget.setCustomValidity("");
-    if (!event.currentTarget.checked) return setCheck("off");
-    if (stillUsable(answer.current)) return setCheck("done");
-    setCheck("working");
-    try {
-      answer.current = await getCheckAnswer(getSupabase());
-      setCheck("done");
-    } catch (e) {
-      console.error("Could not complete the check", e);
-      setCheck("error");
-    }
-  }
+  const captcha = useRef<CaptchaHandle>(null);
+  const [captchaMissing, setCaptchaMissing] = useState(false);
 
   async function save(a: Attempt) {
     if (saving.current) return;
@@ -116,13 +102,10 @@ function Contact() {
     setOutcome("saving");
     let result: SaveOutcome;
     try {
-      // Visitors can only add an enquiry, through this function and with a completed check; they can't read any back.
-      const sb = getSupabase();
-      const ready = stillUsable(answer.current) ? answer.current : await getCheckAnswer(sb);
-      answer.current = null;
-      const { error, status } = await sb.rpc("submit_enquiry", { p_check: ready.answer, p_enquiry: a.row });
-      result = classifySave({ error, status });
-      if (error) console.error("Could not save enquiry", result, error.message);
+      const token = await captcha.current!.take();
+      const reply = await submitEnquiry(getSupabase(), token, a.row);
+      result = classifySave(reply);
+      if (reply.error) console.error("Could not save enquiry", result, reply.error.message);
     } catch (e) {
       result = "uncertain";
       console.error("Could not save enquiry", result, e);
@@ -140,9 +123,11 @@ function Contact() {
     const phoneField = form.elements.namedItem("phone") as HTMLInputElement;
     nameField.setCustomValidity(nameIsValid(nameField.value) ? "" : c.nameRequired);
     phoneField.setCustomValidity(phoneIsValid(phoneField.value) ? "" : c.phoneRequired);
-    const box = form.elements.namedItem("not-a-robot") as HTMLInputElement;
-    box.setCustomValidity(box.checked ? "" : c.robotRequired);
     if (!form.reportValidity()) return;
+    // WhatsApp has to open inside this press, so the captcha must have its answer already.
+    const passed = captcha.current?.ready() ?? false;
+    setCaptchaMissing(!passed);
+    if (!passed) return;
     const data = new FormData(form);
     const { id: _unused, ...details } = enquiryRow("", data, lang);
     const signature = enquirySignature(details);
@@ -185,16 +170,8 @@ function Contact() {
           <label className={`${label} sm:col-span-2`}>{c.month} <span className="text-destructive">*</span><input className="field mt-2 min-h-12" name="month" type="month" required /></label>
           <label className={`${label} sm:col-span-2`}>{c.message} <span className="font-normal text-muted-foreground">{c.optional}</span><textarea className="field mt-2 min-h-32 resize-y" name="message" placeholder={c.messagePlaceholder} /></label>
           <p className="text-sm leading-6 text-muted-foreground sm:col-span-2">{t.privacy.formNote} <Link to="/privacy" className="font-medium text-primary underline underline-offset-4">{t.privacy.formLink}</Link></p>
-          <div className="sm:col-span-2">
-            {/* It has an id and no name, so it is not part of what the form sends or keeps when the language changes. */}
-            <label className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg border border-border px-4 text-sm font-medium sm:w-80">
-              {check === "working" && <Loader2 aria-hidden className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" />}
-              <input id="not-a-robot" type="checkbox" checked={check === "working" || check === "done"} disabled={!ready || check === "working"} onChange={(e) => void tick(e)} className={check === "working" ? "sr-only" : "h-5 w-5 shrink-0 accent-primary"} />
-              {c.robot}
-            </label>
-            <p role="status" data-check={check} className={check === "error" ? "mt-2 text-sm leading-6 text-destructive" : "sr-only"}>{check === "working" ? c.robotWorking : check === "done" ? c.robotDone : check === "error" ? c.robotError : ""}</p>
-          </div>
-          <div className="sm:col-span-2"><Button type="submit" variant="navy" size="lg" className="w-full sm:w-auto" disabled={!ready || check === "working" || outcome === "saving"} aria-disabled={!ready || check === "working" || outcome === "saving"} aria-describedby={ready ? undefined : "enquiry-not-ready"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button>
+          <div className="sm:col-span-2"><Captcha ref={captcha} />{captchaMissing && <p role="alert" className="mt-2 text-sm leading-6 text-destructive">{c.captchaRequired}</p>}</div>
+          <div className="sm:col-span-2"><Button type="submit" variant="navy" size="lg" className="w-full sm:w-auto" disabled={!ready || outcome === "saving"} aria-disabled={!ready || outcome === "saving"} aria-describedby={ready ? undefined : "enquiry-not-ready"}><Send className="rtl:-scale-x-100" /> {c.submit}</Button>
             {!ready && <div id="enquiry-not-ready" data-testid="enquiry-not-ready" className="mt-3 space-y-3 text-sm leading-6 text-muted-foreground">{/* Shown before the app is running, when the page is still the server's HTML: in both languages. */}<p lang="en" dir="ltr">{en.contact.formNotReady}</p><p lang="ur" dir="rtl">{ur.contact.formNotReady}</p><div className="flex flex-wrap gap-3"><Button asChild variant="outline"><a href={business.whatsappUrl} target="_blank" rel="noopener noreferrer"><MessageCircle /> {c.whatsapp}</a></Button><Button asChild variant="outline"><a href={`tel:${business.phone.replaceAll("-", "")}`}><Phone /> {c.call.split("{phone}")[0]}<Ltr>{business.phone}</Ltr>{c.call.split("{phone}")[1]}</a></Button></div></div>}
           </div>
         </form>
