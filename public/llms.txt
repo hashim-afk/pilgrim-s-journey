@@ -26,19 +26,19 @@
 
 ## Pages
 
-- [Home](https://karwan-e-hasnat.vercel.app/): services, how booking works, upcoming groups and FAQ
-- [Umrah packages](https://karwan-e-hasnat.vercel.app/packages): 15-day, 21-day and family packages, group dates, hotel distance, documents, cost estimator, payment
-- [Hotels](https://karwan-e-hasnat.vercel.app/hotels): hotels in Makkah and Madinah, with category and distance from the Haram
-- [About](https://karwan-e-hasnat.vercel.app/about): who runs the agency and how it works
-- [Contact](https://karwan-e-hasnat.vercel.app/contact): WhatsApp, phone, office address and enquiry form
-- [Umrah from Rawalpindi, Islamabad, Murree and Kashmir](https://karwan-e-hasnat.vercel.app/umrah-rawalpindi-islamabad): how to visit the office or book from nearby cities
-- [Gallery](https://karwan-e-hasnat.vercel.app/gallery): photos from the agency's groups
-- [Privacy](https://karwan-e-hasnat.vercel.app/privacy): what the enquiry form collects and how to have it deleted
+- [Home](https://karwanehasnat.com/): services, how booking works, upcoming groups and FAQ
+- [Umrah packages](https://karwanehasnat.com/packages): 15-day, 21-day and family packages, group dates, hotel distance, documents, cost estimator, payment
+- [Hotels](https://karwanehasnat.com/hotels): hotels in Makkah and Madinah, with category and distance from the Haram
+- [About](https://karwanehasnat.com/about): who runs the agency and how it works
+- [Contact](https://karwanehasnat.com/contact): WhatsApp, phone, office address and enquiry form
+- [Umrah from Rawalpindi, Islamabad, Murree and Kashmir](https://karwanehasnat.com/umrah-rawalpindi-islamabad): how to visit the office or book from nearby cities
+- [Gallery](https://karwanehasnat.com/gallery): photos from the agency's groups
+- [Privacy](https://karwanehasnat.com/privacy): what the enquiry form collects and how to have it deleted
 
-Every page is also available in Urdu under /ur, for example https://karwan-e-hasnat.vercel.app/ur/packages.
+Every page is also available in Urdu under /ur, for example https://karwanehasnat.com/ur/packages.
 
 ## Free Umrah guides
 
-- [How to perform Umrah step by step](https://karwan-e-hasnat.vercel.app/guides/umrah-step-by-step)
-- [Umrah packing list](https://karwan-e-hasnat.vercel.app/guides/umrah-packing-list)
-- [Umrah with elderly parents](https://karwan-e-hasnat.vercel.app/guides/umrah-with-elderly-parents)
+- [How to perform Umrah step by step](https://karwanehasnat.com/guides/umrah-step-by-step)
+- [Umrah packing list](https://karwanehasnat.com/guides/umrah-packing-list)
+- [Umrah with elderly parents](https://karwanehasnat.com/guides/umrah-with-elderly-parents)

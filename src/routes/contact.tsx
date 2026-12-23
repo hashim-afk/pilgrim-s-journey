@@ -17,6 +17,7 @@ import {
 } from "@/lib/enquiry-submit";
 import { CopyButton } from "@/components/copy-button";
 import { PaymentDetails } from "@/components/payment-details";
+import { trackEvent } from "@/lib/analytics";
 import { business, whatsappLink } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { getSupabase } from "@/lib/supabase";
@@ -131,6 +132,7 @@ function Contact() {
     // Open WhatsApp now, inside the click (browsers block pop-ups opened later), then save a copy for the admin panel.
     const next: Attempt = { id, signature, row, waUrl, waOpened: openWhatsApp(waUrl) };
     setAttempt(next);
+    trackEvent("generate_lead"); // the fact that an enquiry was sent, never its details
     void save(next);
   }
 

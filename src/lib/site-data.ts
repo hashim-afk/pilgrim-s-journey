@@ -32,9 +32,11 @@ export const business = {
   /**
    * Full public website address (no trailing slash). Used for Google canonical links,
    * the sitemap, share previews and business details for search engines.
-   * Change this when a custom domain (e.g. https://www.karwanehasnat.com) is connected.
+   * The old karwan-e-hasnat.vercel.app address still opens the site, but search engines are pointed here.
    */
-  siteUrl: "https://karwan-e-hasnat.vercel.app",
+  siteUrl: "https://karwanehasnat.com",
+  /** Google Analytics measurement ID (G-…). Leave empty to switch visitor statistics off. See src/lib/analytics.ts. */
+  googleAnalyticsId: "G-GR8VHQ4FR0",
   /** Tax number (NTN) printed on invoices. Leave empty to hide it. */
   ntn: "",
 };
