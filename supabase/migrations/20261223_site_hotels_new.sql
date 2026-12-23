@@ -1,7 +1,7 @@
 -- Ten hotels that were not on the website yet: seven from the hotel files and three from the package posters
 -- (both shared in December 2026). Distance, shuttle and category are copied from the posters dated 15 and 22 Dec 2026;
--- six hotels are not on the posters, so theirs are estimates (`estimate` in hotel-details.ts), shown as "About … m".
--- Replace them with confirmed figures under Admin → Hotels.
+-- six hotels are not on the posters, so theirs come from other agencies' published figures, checked
+-- against map pins where possible. All distances are approximate and the website shows them as "About … m".
 -- Photos, area and facilities are in src/lib/hotel-details.ts (matched by name and city).
 -- Data only, safe to run twice. Deploy the website first: until then these would show as plain names.
 insert into public.site_hotels (name, city, category, distance_m, shuttle, sort_order) values

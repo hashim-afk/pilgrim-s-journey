@@ -13,7 +13,7 @@ test("a visitor opens a hotel, looks through its photos and goes back to the sam
   await expect(page.getByRole("link", { name: "Qila Ajyad" })).toHaveCount(0);
   await page.getByRole("link", { name: "Rua Taiba" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Rua Taiba" })).toBeVisible();
-  await expect(page.getByText("200 m from Haram")).toBeVisible();
+  await expect(page.getByText("About 200 m from Haram")).toBeVisible();
   const ask = page.getByRole("complementary").getByRole("link", { name: "Ask on WhatsApp" });
   expect(decodeURIComponent((await ask.getAttribute("href"))!)).toContain("Rua Taiba in Madinah");
 

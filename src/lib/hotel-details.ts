@@ -5,6 +5,7 @@
  *  - `area` and `map` are copied from the map lists; a hotel without them was not on the list.
  *  - `seen` lists only what is visible in that hotel's own photos. Don't add a facility the photos don't show.
  *  - Distance, shuttle and category are NOT here: they come from the admin and stay editable there.
+ *    All distances are approximate (owner, 23 Dec 2026), so the website always writes "About … m".
  *
  * A hotel is matched by its saved name and city, so if you rename one in the admin, add the new name to `match`.
  * Photos are public/hotel-photos/<slug>/<number>-<width>.webp, in the order of `photos` (the first is the cover).
@@ -18,11 +19,6 @@ export type Facility = "lounge" | "lifts" | "dining" | "prayer" | "shop" | "kitc
 export type HotelDetail = {
   slug: string; city: HotelCity; match: string[]; name: Localized;
   area?: Localized; map?: string;
-  /**
-   * Metres, when the saved distance is an estimate (other agencies' published figures checked against map pins, Dec 2026).
-   * Shown as "About …" while the admin still holds this number; type in a confirmed distance and "About" goes away.
-   */
-  estimate?: number;
   about?: Localized; seen: Facility[]; photos: PhotoKind[];
 };
 
@@ -93,7 +89,7 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["exterior", "lobby", "lobby", "room", "room", "room", "dining", "lifts", "bathroom"],
   },
   {
-    slug: "jawharat-diyar-al-matar", estimate: 1300, city: "makkah", match: ["JAWHARAT DIYAR AL MATAR"], name: { en: "Jawharat Diyar Al Matar", ur: "جوہرۃ دیار المطر" },
+    slug: "jawharat-diyar-al-matar", city: "makkah", match: ["JAWHARAT DIYAR AL MATAR"], name: { en: "Jawharat Diyar Al Matar", ur: "جوہرۃ دیار المطر" },
     area: { en: "Ibrahim Khalil Road, Misfalah", ur: "ابراہیم خلیل روڈ، مسفلہ" },
     about: {
       en: "A straightforward stay with a large carpeted prayer room inside the hotel, a roomy lobby and rooms with several beds.",
@@ -103,7 +99,7 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["exterior", "lobby", "room", "room", "room", "prayer", "dining", "bathroom"],
   },
   {
-    slug: "tara-al-jawhara", estimate: 800, city: "makkah", match: ["TARA AL JAWHARA"], name: { en: "Tara Al Jawhara", ur: "تارا الجوہرہ" },
+    slug: "tara-al-jawhara", city: "makkah", match: ["TARA AL JAWHARA"], name: { en: "Tara Al Jawhara", ur: "تارا الجوہرہ" },
     about: {
       en: "A marble lobby with plenty of seating, a grocery shop off the lobby, and a carpeted prayer hall and dining hall inside the hotel.",
       ur: "سنگِ مرمر کی لابی میں بیٹھنے کی کافی جگہ، ساتھ ہی ضرورت کی چیزوں کی دکان، اور ہوٹل کے اندر نماز اور کھانے کے الگ ہال۔",
@@ -112,7 +108,7 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["lobby", "exterior", "lobby", "room", "room", "dining", "prayer", "shop", "bathroom"],
   },
   {
-    slug: "blora-moazan", estimate: 400, city: "makkah", match: ["BLORA MOAZAN"], name: { en: "Blora Moazan", ur: "بلورہ موذن" },
+    slug: "blora-moazan", city: "makkah", match: ["BLORA MOAZAN"], name: { en: "Blora Moazan", ur: "بلورہ موذن" },
     about: {
       en: "Modern rooms with soft lighting, including larger rooms with four or more beds, and a long sitting area by the lifts.",
       ur: "ہلکی روشنی والے جدید کمرے، جن میں چار یا زیادہ بستروں والے بڑے کمرے بھی ہیں، اور لفٹوں کے پاس بیٹھنے کی لمبی جگہ۔",
@@ -123,7 +119,7 @@ export const hotelDetails: HotelDetail[] = [
   // No photos were in the files for these: they are listed by name, with their area when it was on the map list.
   { slug: "bullorah-aldurrah", city: "makkah", match: ["BLORA TUR DURRA", "BLORA TUL DURRA"], name: { en: "Bullorah Aldurrah", ur: "بلورۃ الدرہ" }, area: ibrahimKhalil, seen: [], photos: [] },
   { slug: "emaar-andalusia", city: "makkah", match: ["EMAR ANDULUSIA"], name: { en: "Emaar Andalusia", ur: "اعمار اندلسیہ" }, area: ibrahimKhalil, seen: [], photos: [] },
-  { slug: "multaqa-ibadat", estimate: 800, city: "makkah", match: ["MULTAQA IBADAT"], name: { en: "Multaqa Ibadat", ur: "ملتقیٰ عبادات" }, area: { en: "Hijra Road, Misfalah", ur: "ہجرہ روڈ، مسفلہ" }, seen: [], photos: [] },
+  { slug: "multaqa-ibadat", city: "makkah", match: ["MULTAQA IBADAT"], name: { en: "Multaqa Ibadat", ur: "ملتقیٰ عبادات" }, area: { en: "Hijra Road, Misfalah", ur: "ہجرہ روڈ، مسفلہ" }, seen: [], photos: [] },
   { slug: "kiswa-tower", city: "makkah", match: ["KISWA TOWER"], name: { en: "Al Kiswah Towers", ur: "الکسوہ ٹاورز" }, seen: [], photos: [] },
   { slug: "ajwa-ziafa", city: "makkah", match: ["AJWA ZIAFA"], name: { en: "Ajwa Ziafa", ur: "عجوہ ضیافہ" }, seen: [], photos: [] },
   { slug: "hiba-hijra-5", city: "makkah", match: ["HIBA HIJRA 5"], name: { en: "Hiba Hijra 5", ur: "ہبہ ہجرہ 5" }, seen: [], photos: [] },
@@ -220,7 +216,7 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["room", "room", "room", "room", "bathroom", "bathroom"],
   },
   {
-    slug: "rua-zehbi", estimate: 550, city: "madina", match: ["RUA ZEHBI"], name: { en: "Rua Zehbi", ur: "رؤیٰ ذہبی" },
+    slug: "rua-zehbi", city: "madina", match: ["RUA ZEHBI"], name: { en: "Rua Zehbi", ur: "رؤیٰ ذہبی" },
     area: { en: "Qurban Road, Bilal Masjid side", ur: "قربان روڈ، مسجد بلال کی طرف" },
     about: {
       en: "A gleaming lobby and new-looking rooms with a desk, wardrobe and a table for two. The dining hall seats a whole group.",
@@ -230,7 +226,7 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["lobby", "lobby", "room", "room", "room", "room", "dining", "lifts", "bathroom"],
   },
   {
-    slug: "karam-golden", estimate: 300, city: "madina", match: ["KARAM GOLDEN"], name: { en: "Karam Golden", ur: "کرم گولڈن" },
+    slug: "karam-golden", city: "madina", match: ["KARAM GOLDEN"], name: { en: "Karam Golden", ur: "کرم گولڈن" },
     // The map list's "Karam Dhabia" on Qurban Road is a different hotel, so no area is given here.
     about: {
       en: "Four-bed rooms with panelled walls and soft ceiling lights, and modern bathrooms with a glass shower screen.",

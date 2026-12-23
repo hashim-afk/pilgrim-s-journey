@@ -29,9 +29,9 @@ export function useHotelText() {
   };
 }
 
-export function Distance({ metres, about = false }: { metres: number; about?: boolean }) {
+export function Distance({ metres }: { metres: number }) {
   const { t } = useI18n();
-  const [before = "", after = ""] = (about ? t.hotels.distanceAbout : t.hotels.distance).split("{m}");
+  const [before = "", after = ""] = t.hotels.distance.split("{m}");
   return <span>{before}<Ltr>{distanceLabel(metres, "{m}")}</Ltr>{after}</span>;
 }
 
@@ -44,7 +44,7 @@ export function HotelFacts({ hotel, className = "" }: { hotel: SiteHotel; classN
   const icon = "h-4 w-4 shrink-0 text-secondary";
   return (
     <ul className={`flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium ${className}`}>
-      {hotel.distance_m && <li className={item}><Footprints className={icon} aria-hidden="true" /><Distance metres={hotel.distance_m} about={detailOf(hotel)?.estimate === hotel.distance_m} /></li>}
+      {hotel.distance_m && <li className={item}><Footprints className={icon} aria-hidden="true" /><Distance metres={hotel.distance_m} /></li>}
       {hotel.shuttle && <li className={item}><Bus className={icon} aria-hidden="true" />{h.shuttle}</li>}
       {hotel.category !== "none" && <li className={item}><Star className={icon} aria-hidden="true" />{h.categories[hotel.category]}</li>}
     </ul>
