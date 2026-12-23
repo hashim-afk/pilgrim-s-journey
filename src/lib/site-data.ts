@@ -28,7 +28,7 @@ export const business = {
   /** Social pages, linked from the footer and the contact page. Leave one empty to hide its link. */
   facebook: "https://www.facebook.com/karwaneHasnat3232/",
   instagram: "https://www.instagram.com/karwanehasnat/",
-  airlines: ["Saudia (Saudi Arabian Airlines)", "PIA", "airblue", "SereneAir"],
+  airlines: ["Saudia (Saudi Arabian Airlines)", "PIA", "airblue"],
   /**
    * Full public website address (no trailing slash). Used for Google canonical links,
    * the sitemap, share previews and business details for search engines.
@@ -198,7 +198,7 @@ export const priceLists: PriceList[] = [
     ticket: { en: "Flight ticket not included", ur: "ہوائی ٹکٹ شامل نہیں" },
     ticketIncluded: false,
     // Season dates: Saudi Ministry of Hajj and Umrah calendar for 1448 AH (haj.gov.sa, 17 May 2026).
-    note: { en: "Saudi Arabia issues the last Umrah visas of the season on 9 March 2027, and pilgrims must leave by 7 April. Send your documents well before Eid.", ur: "سعودی عرب اس سیزن کے آخری عمرہ ویزے 9 مارچ 2027 کو جاری کرے گا، اور زائرین کی واپسی 7 اپریل تک ضروری ہے۔ اپنی دستاویزات عید سے کافی پہلے بھیج دیں۔" },
+    note: { en: "Saudi Arabia issues the last Umrah visas of the season on 9 March 2027. Pilgrims must arrive by 23 March and leave by 7 April. Send your documents well before Eid.", ur: "سعودی عرب اس سیزن کے آخری عمرہ ویزے 9 مارچ 2027 کو جاری کرے گا۔ زائرین کا 23 مارچ تک پہنچنا اور 7 اپریل تک واپس آنا ضروری ہے۔ اپنی دستاویزات عید سے کافی پہلے بھیج دیں۔" },
     updated: "2026-12-22",
     showUntil: "2027-03-08",
     packages: [
@@ -275,7 +275,7 @@ export const departures: Departure[] = [
     durations: [15, 21],
     departureCity: fromIslamabadOrLahore,
     status: "Booking open",
-    note: { en: "After Eid ul-Fitr. Flight ticket not included. Visas must be issued by 9 March 2027.", ur: "عید الفطر کے بعد۔ ہوائی ٹکٹ شامل نہیں۔ ویزا 9 مارچ 2027 تک لگنا ضروری ہے۔" },
+    note: { en: "After Eid ul-Fitr. Flight ticket not included. Visas must be issued by 9 March 2027, and you must arrive by 23 March.", ur: "عید الفطر کے بعد۔ ہوائی ٹکٹ شامل نہیں۔ ویزا 9 مارچ 2027 تک لگنا اور 23 مارچ تک پہنچنا ضروری ہے۔" },
   },
   {
     name: { en: "12 Rabi ul-Awwal in Madinah", ur: "12 ربیع الاول، مدینہ منورہ میں" },

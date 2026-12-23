@@ -24,7 +24,7 @@ const itineraryIcons = [Plane, Clock3, Hotel, Plane];
 function Packages() {
   const { t } = useI18n();
   const { packages, estimator } = useContent();
-  // Without a single saved rate the tool can't show a figure, so it isn't called a cost estimator yet.
+  // Without a single saved rate the tool can't show a figure, so it stays hidden; the price lists above answer the question.
   const hasRates = Object.values(estimator.baseRates ?? {}).some((r) => typeof r === "number" && r > 0);
   const p = t.packages;
   return <>
@@ -41,7 +41,7 @@ function Packages() {
 
     <section id="departures" className="section-space scroll-mt-20 border-t border-border"><div className="page-container"><SectionHeading eyebrow={p.departuresEyebrow} title={p.departuresTitle} text={p.departuresText} /><div className="mt-10"><DeparturesList /></div></div></section>
 
-    <section id="estimator" className="section-space scroll-mt-20 border-t border-border"><div className="page-container"><SectionHeading eyebrow={t.estimator.eyebrow} title={hasRates ? t.estimator.title : t.estimator.titleNoRates} text={t.estimator.text} /><div className="mt-9"><CostEstimator /></div></div></section>
+    {hasRates && <section id="estimator" className="section-space scroll-mt-20 border-t border-border"><div className="page-container"><SectionHeading eyebrow={t.estimator.eyebrow} title={t.estimator.title} text={t.estimator.text} /><div className="mt-9"><CostEstimator /></div></div></section>}
 
     <section className="section-space bg-muted/60"><div className="page-container"><SectionHeading eyebrow={p.itineraryEyebrow} title={p.itineraryTitle} /><ol className="mt-10 grid gap-6 sm:grid-cols-2 md:grid-cols-4">{p.itinerary.map((s, i) => { const Icon = itineraryIcons[i]; return <li key={s.title} className="border-t border-foreground/15 pt-5"><div className="flex items-center justify-between"><span className="font-mono text-sm text-muted-foreground"><Ltr>0{i + 1}</Ltr></span>{Icon && <Icon className={`h-[18px] w-[18px] text-muted-foreground rtl:-scale-x-100 ${i === 3 ? "-scale-x-100 rtl:scale-x-100" : ""}`} />}</div><h3 className="mt-3 text-lg font-medium">{s.title}</h3><p className="mt-2 leading-7 text-muted-foreground">{s.text}</p></li>; })}</ol></div></section>
 

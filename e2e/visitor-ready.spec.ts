@@ -40,13 +40,12 @@ test("without group photos, the gallery isn't linked and About has no empty phot
   await expect(page.getByText("will be added soon")).toHaveCount(0);
 });
 
-test("without saved rates, the packages page offers a price instead of a cost estimator", async ({
-  page,
-}) => {
+test("without saved rates, the packages page leaves the cost estimator out", async ({ page }) => {
   await useFakeBackend(page, new FakeBackend());
   await page.goto("/packages");
-  await expect(page.getByRole("heading", { name: "Get a price for your trip" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Umrah packages from Pakistan" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Umrah cost estimator" })).toHaveCount(0);
+  await expect(page.locator("#estimator")).toHaveCount(0);
 });
 
 test("a wrong address is explained in English and Urdu, with a way back and WhatsApp", async ({

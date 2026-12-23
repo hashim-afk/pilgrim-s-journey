@@ -47,6 +47,18 @@ export function faqsWithPrices(t: Dict, lang: SiteLang, now?: Date): Faq[] {
   );
 }
 
+/**
+ * The "from" price for a package still saved as "Price on enquiry", taken from the current lists that include the
+ * ticket. Null for a package with its own saved price, for the family package, and once no such list is current.
+ */
+export function fromPrice(item: { id: string; price: { en: string } }, now?: Date): number | null {
+  if (item.price.en.trim().toLowerCase() !== "price on enquiry") return null;
+  const min = lowestWithTicket(now);
+  if (item.id === "standard") return min?.d15 ?? null;
+  if (item.id === "extended") return min?.d21 ?? null;
+  return null;
+}
+
 /** Lowest current prices that include the flight ticket, for the page about Rawalpindi and Islamabad. */
 export function lowestWithTicket(now?: Date): { d15: number; d21: number } | null {
   const lists = currentPriceLists(now).filter((l) => l.ticketIncluded);

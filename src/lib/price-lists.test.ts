@@ -4,6 +4,7 @@ import { ur } from "@/i18n/ur";
 import {
   currentPriceLists,
   faqsWithPrices,
+  fromPrice,
   lowest,
   lowestWithTicket,
   pakistanToday,
@@ -27,6 +28,16 @@ describe("price lists", () => {
           if (n !== null) expect(p.days21![i]).toBeGreaterThan(n);
         });
       }
+  });
+  it("a package without its own price shows the lowest current price with the ticket", () => {
+    const ask = { price: { en: "Price on enquiry" } };
+    const now = day("2026-12-23");
+    expect(fromPrice({ id: "standard", ...ask }, now)).toBe(245000);
+    expect(fromPrice({ id: "extended", ...ask }, now)).toBe(257000);
+    expect(fromPrice({ id: "family", ...ask }, now)).toBeNull();
+    expect(fromPrice({ id: "standard", price: { en: "PKR 300,000" } }, now)).toBeNull();
+    // Only the after-Eid list, without the ticket, is left by then.
+    expect(fromPrice({ id: "standard", ...ask }, day("2027-03-01"))).toBeNull();
   });
   it("a list is shown on its last day and hidden the day after", () => {
     expect(currentPriceLists(day("2027-01-31")).map((l) => l.id)).toEqual([
