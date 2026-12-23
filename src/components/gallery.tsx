@@ -5,10 +5,10 @@ import { business } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { fmt, Ltr, useI18n } from "@/i18n/context";
 
-type Photo = { src: string; caption: { en: string; ur: string }; season: string };
+export type Photo = { src: string; caption: { en: string; ur: string }; season: string };
 
 /** Full-screen viewer with previous/next, swipe and keyboard support. */
-function Lightbox({ photos, index, setIndex }: { photos: Photo[]; index: number | null; setIndex: (fn: (i: number | null) => number | null) => void }) {
+export function Lightbox({ photos, index, setIndex }: { photos: Photo[]; index: number | null; setIndex: (fn: (i: number | null) => number | null) => void }) {
   const { t, l, dir } = useI18n();
   const touchX = useRef<number | null>(null);
   const n = photos.length;

@@ -1,3 +1,11 @@
+/** Hotels with their own page, /hotels/<name>. A test keeps this in step with src/lib/hotel-details.ts. */
+export const hotelSlugs = [
+  "qila-ajyad", "luluat-al-tawheed", "masar-al-aez", "voco-makkah", "arafat-al-dhahbiya", "jadda-al-khalil",
+  "jawharat-diyar-al-matar", "tara-al-jawhara", "blora-moazan",
+  "novotel-madinah", "rua-taiba", "widyar-al-madina", "rua-al-khair", "ansar-plus", "diyar-al-hijaz", "dar-ajyal-1",
+  "rua-al-salam", "kinan-madina", "rua-zehbi", "karam-golden",
+];
+
 /**
  * Public page addresses. Each page has an English address (/about) and an Urdu one (/ur/about), so Google can list
  * both. Routes are written once, without /ur: src/router.tsx removes the prefix when reading an address and adds it
@@ -8,6 +16,7 @@ export const publicPaths = [
   "/about",
   "/packages",
   "/hotels",
+  ...hotelSlugs.map((slug) => `/hotels/${slug}`),
   "/contact",
   "/umrah-rawalpindi-islamabad",
   "/gallery",

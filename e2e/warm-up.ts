@@ -26,6 +26,7 @@ const PUBLIC_PAGES = [
   "/about",
   "/packages",
   "/hotels",
+  "/hotels/qila-ajyad",
   "/gallery",
   "/contact",
   "/umrah-rawalpindi-islamabad",
