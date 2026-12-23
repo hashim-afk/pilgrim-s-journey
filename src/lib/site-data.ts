@@ -14,9 +14,9 @@ export const business = {
   nameUr: "کاروانِ حسنات ٹریول اینڈ ٹورز",
   licence: "LHR/7826",
   chiefExecutive: { en: "Safdar Abbasi", ur: "صفدر عباسی" } as Localized,
-  whatsapp: ["0300-5003232", "0315-4488600"],
-  whatsappUrl: "https://wa.me/923005003232",
-  whatsappAltUrl: "https://wa.me/923154488600",
+  whatsapp: ["0315-4488600", "0300-5003232"],
+  whatsappUrl: "https://wa.me/923154488600",
+  whatsappAltUrl: "https://wa.me/923005003232",
   phone: "051-4853348",
   email: "karwanehasnattravel@gmail.com",
   office: {
