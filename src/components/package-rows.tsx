@@ -19,7 +19,7 @@ export function PackageRows({ packages, compact = false }: { packages: SiteConte
                 {item.badge && <span className="ms-3 align-middle text-[13px] font-medium text-secondary">{l(item.badge)}</span>}
               </h3>
               {compact
-                ? <p className="mt-1.5 leading-7 text-muted-foreground">{features.slice(0, 3).join(", ")}</p>
+                ? <p className="mt-1.5 leading-7 text-muted-foreground">{features.slice(0, 3).join(t.common.listComma)}</p>
                 : <ul className="mt-3 grid gap-x-6 gap-y-1.5 text-[15px] leading-6 text-muted-foreground md:grid-cols-2">{features.map((f, i) => <li key={i} className="flex gap-2"><span aria-hidden="true" className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-muted-foreground" />{f}</li>)}</ul>}
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:flex-col sm:items-end sm:pt-1">

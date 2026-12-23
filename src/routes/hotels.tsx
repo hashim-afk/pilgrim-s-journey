@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/site-shell";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Bus, Footprints, Hotel } from "lucide-react";
+import { Bus, Footprints } from "lucide-react";
 import { pageHead } from "@/lib/seo";
 import { coverOf, distanceLabel, fetchHotels, HOTEL_CITIES, HOTELS_HERO_URL, hotelsIn, type HotelCity, type SiteHotel } from "@/lib/hotels";
 import { dicts, fmt, Ltr, useI18n } from "@/i18n/context";
@@ -51,6 +51,9 @@ function HotelsBrowser({ hotels, failed }: { hotels: SiteHotel[]; failed: boolea
   const label = (c: HotelCity) => (c === "makkah" ? h.makkah : h.madina);
   const cityName = (c: HotelCity) => (c === "makkah" ? h.cityMakkah : h.cityMadina);
   const list = hotelsIn(hotels, city);
+  // Hotels with a photo come first; the others are smaller cards without an empty picture.
+  const withPhoto = list.filter((x) => coverOf(x));
+  const withoutPhoto = list.filter((x) => !coverOf(x));
 
   // Arrow keys move between the two tabs (Home/End too), as screen-reader users expect.
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -89,9 +92,13 @@ function HotelsBrowser({ hotels, failed }: { hotels: SiteHotel[]; failed: boolea
         ) : list.length === 0 ? (
           <p className="card-surface mx-auto max-w-xl p-6 text-center text-muted-foreground">{fmt(h.empty, { city: cityName(city) })}</p>
         ) : (
-          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {list.map((hotel) => <li key={hotel.id} className="flex"><HotelCard hotel={hotel} cityName={cityName(hotel.city)} /></li>)}
-          </ul>
+          <div className="space-y-6">
+            {[withPhoto, withoutPhoto].filter((group) => group.length > 0).map((group, i) => (
+              <ul key={i} className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {group.map((hotel) => <li key={hotel.id} className="flex"><HotelCard hotel={hotel} cityName={cityName(hotel.city)} /></li>)}
+              </ul>
+            ))}
+          </div>
         )}
       </div>
     </div></section>
@@ -108,18 +115,15 @@ function HotelCard({ hotel, cityName }: { hotel: SiteHotel; cityName: string }) 
   const [before = "", after = ""] = h.distance.split("{m}");
   return (
     <article className="card-surface flex w-full flex-col overflow-hidden">
-      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-        {cover ? (
+      {cover && (
+        <div className="relative aspect-[4/3] overflow-hidden bg-muted">
           <img src={cover.url} alt={fmt(h.photoAlt, { name: hotel.name, city: cityName })} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-        ) : (
-          <div role="img" aria-label={fmt(h.noPhoto, { name: hotel.name })} className="flex h-full w-full items-center justify-center bg-gradient-to-br from-muted to-secondary/10">
-            <Hotel className="h-12 w-12 text-primary/30" aria-hidden="true" strokeWidth={1.5} />
-          </div>
-        )}
-        {category && <span className="absolute start-3 top-3 rounded-sm bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground shadow-sm">{category}</span>}
-      </div>
+          {category && <span className="absolute start-3 top-3 rounded-sm bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground shadow-sm">{category}</span>}
+        </div>
+      )}
       <div className="flex flex-1 flex-col gap-3 p-5">
         <h2 dir="ltr" className="text-start font-display text-xl leading-snug break-words rtl:text-end">{hotel.name}</h2>
+        {!cover && category && <p className="text-sm font-semibold text-primary">{category}</p>}
         {(distance || hotel.shuttle) && (
           <ul className="mt-auto flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
             {distance && <li className="inline-flex items-center gap-1.5"><Footprints className="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" /><span>{before}<Ltr>{distance}</Ltr>{after}</span></li>}

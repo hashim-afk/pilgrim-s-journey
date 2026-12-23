@@ -144,7 +144,7 @@ function Contact() {
   const label = "block text-sm font-medium";
   return <>
     <PageHeader title={c.title} intro={c.intro} />
-    <section className="section-space"><div className="page-container grid gap-8 lg:grid-cols-[.85fr_1.15fr]">
+    <section className="section-space"><div className="page-container grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]">
       <div className="card-surface h-fit p-6 md:p-8"><h2 className="font-display text-2xl">{c.reachTitle}</h2><p className="mt-2 text-sm leading-7 text-muted-foreground">{c.reachText}</p>
         <div className="mt-6 divide-y divide-border">{contacts.map(({ icon: Icon, label: lab, value, href, ltr }) => <div key={lab} className="flex min-w-0 items-start gap-3 py-4"><Icon className="mt-1 h-[18px] w-[18px] shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1"><p className="text-[13px] text-muted-foreground">{lab}</p><a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel={href.startsWith("http") ? "noreferrer" : undefined} className="mt-1 block break-words font-medium leading-6 underline-offset-4 hover:underline">{ltr ? <Ltr>{value}</Ltr> : value}</a></div><CopyButton value={value} label={lab} /></div>)}</div>
         <Button asChild variant="outline" className="mt-5"><a href={business.directions} target="_blank" rel="noreferrer"><MapPin /> {c.directions}</a></Button>
