@@ -3,8 +3,7 @@
  * classification of the save result (D8, 2026-10-21).
  *
  * Idempotency, as the enquiries table actually is (read on staging and, read-only, on production, 2026-10-21:
- * `id uuid default gen_random_uuid()` primary key, the only unique constraint; no triggers or rules; visitors may
- * INSERT every column, the rule only requires status 'new' and no admin note): the browser chooses the enquiry's id
+ * `id uuid default gen_random_uuid()` primary key, the only unique constraint; no triggers or rules): the browser chooses the enquiry's id
  * itself and sends the SAME id on every attempt for the same details. If an earlier attempt was saved (even when its
  * answer was lost), the database refuses the repeat with a duplicate-key error on enquiries_pkey, so one id can never
  * become two rows.
@@ -13,7 +12,8 @@
  * read enquiries), so it cannot verify the record's details. It treats the record as this enquiry's earlier attempt
  * because the id is random (122 bits), was created in this tab, and is only ever reused for identical details;
  * another submission arriving with the same id would need someone to alter this tab's stored id on purpose.
- * The insert asks for nothing back (Prefer: return=minimal), so no read permission is needed.
+ * Since 2026-12-23 the enquiry is sent through the submit_enquiry database function, together with the spam check's
+ * answer (enquiry-check.ts). It answers a repeated id as saved instead of with the duplicate-key error.
  */
 import { writeOutcomeUnknown, type WriteReply } from "./write-outcome";
 

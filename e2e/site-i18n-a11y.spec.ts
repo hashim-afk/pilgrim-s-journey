@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
-import { FakeBackend, useFakeBackend } from "./fake-backend";
+import { passRobotCheck, FakeBackend, useFakeBackend } from "./fake-backend";
 
 // Public enquiry form, Urdu, keyboard use and layouts at phone-to-desktop widths – all against the fake backend.
 
@@ -18,6 +18,7 @@ test("an enquiry from the contact page is saved and appears in the admin", async
   await page.locator('select[name="package"]').selectOption({ index: 1 });
   await page.locator('input[name="travellers"]').fill("3");
   await page.locator('input[name="month"]').fill("2027-01");
+  await passRobotCheck(page);
   const [wa] = await Promise.all([
     page.waitForEvent("popup"),
     page.locator('form button[type="submit"]').click(),
@@ -120,7 +121,15 @@ for (const width of [320, 375, 390, 768, 1024, 1440]) {
       const o = await overflow(page);
       if (o > 0) problems.push(`ur #${h}: ${o}px`);
     }
-    for (const p of ["/", "/packages", "/contact", "/gallery", "/privacy", "/umrah-rawalpindi-islamabad", "/ur/umrah-rawalpindi-islamabad"]) {
+    for (const p of [
+      "/",
+      "/packages",
+      "/contact",
+      "/gallery",
+      "/privacy",
+      "/umrah-rawalpindi-islamabad",
+      "/ur/umrah-rawalpindi-islamabad",
+    ]) {
       await page.goto(p);
       await page.waitForLoadState("networkidle");
       const o = await overflow(page);

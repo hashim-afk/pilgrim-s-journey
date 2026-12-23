@@ -8,6 +8,7 @@
  * and proofs buckets, and the two email functions. The database rules that matter to the tests are copied from
  * the live triggers and the 2026-10-12 migrations (receipt numbers, invoice totals, balance checks, history).
  */
+import { createHash } from "node:crypto";
 import type { Page, Route } from "@playwright/test";
 import { FAKE_SUPABASE_URL } from "./fake-env";
 
@@ -410,8 +411,9 @@ export class FakeBackend {
       // The rules in supabase/migrations/20261018_site_hotels.sql (checks, trigger and unique index).
       row.name = String(row.name ?? "").trim();
       const len = String(row.name).length;
-      if (len < 1 || len > 120) return "new row violates check constraint \"site_hotels_name_check\"";
-      if (!["makkah", "madina"].includes(String(row.city))) return "violates check constraint (city)";
+      if (len < 1 || len > 120) return 'new row violates check constraint "site_hotels_name_check"';
+      if (!["makkah", "madina"].includes(String(row.city)))
+        return "violates check constraint (city)";
       const d = row.distance_m;
       if (d !== null && d !== undefined && !(Number(d) > 0 && Number(d) <= 50000))
         return "violates check constraint (distance_m)";
@@ -465,8 +467,30 @@ export class FakeBackend {
     }
   }
 
+  private challenges = new Set<string>();
   private rpc(name: string, a: Row): { status: number; body: unknown } {
     const err = (message: string, status = 400) => ({ status, body: { message, code: "P0001" } });
+    // The enquiry form's spam check (20261224): one use per answer, as in the real functions.
+    if (name === "enquiry_challenge") {
+      const salt = `${uuid()}.`;
+      const challenge = createHash("sha256").update(`${salt}700`).digest("hex");
+      this.challenges.add(challenge);
+      return { status: 200, body: { salt, challenge, signature: "fake", max: 1000 } };
+    }
+    if (name === "submit_enquiry") {
+      const check = a["p_check"] as Row;
+      if (check?.["number"] !== 700 || !this.challenges.delete(String(check["challenge"])))
+        return err("enquiry_check_failed");
+      const row = {
+        ...(a["p_enquiry"] as Row),
+        status: "new",
+        admin_note: null,
+        created_at: now(),
+      } as Row;
+      const rows = this.db["enquiries"]!;
+      if (!rows.some((r) => r["id"] === row["id"])) rows.push(row);
+      return { status: 204, body: null };
+    }
     if (name === "is_admin") return { status: 200, body: !this.opts.notAdmin };
     if (
       this.opts.oldDatabase &&
@@ -781,7 +805,11 @@ export class FakeBackend {
       });
 
     if (path.startsWith("/auth/v1/token") && this.opts.rejectPassword)
-      return json(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+      return json(400, {
+        code: 400,
+        error_code: "invalid_credentials",
+        msg: "Invalid login credentials",
+      });
     if (path.startsWith("/auth/v1/"))
       return json(200, {
         id: "u1",
@@ -890,7 +918,8 @@ export class FakeBackend {
             : undefined;
         const row: Row = existing ? { ...existing, ...r } : { id: uuid(), ...r };
         const e = this.beforeWrite(table, row, existing ?? null);
-        if (e) return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
+        if (e)
+          return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
         if (existing) Object.assign(existing, row);
         else rows.push(row);
         this.afterWrite(table, row);
@@ -904,7 +933,8 @@ export class FakeBackend {
       for (const r of hit) {
         const next = { ...r, ...patch };
         const e = this.beforeWrite(table, next, r);
-        if (e) return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
+        if (e)
+          return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
         Object.assign(r, next);
         this.afterWrite(table, r);
       }
@@ -956,4 +986,11 @@ export async function useFakeBackend(page: Page, backend: FakeBackend, lang: "en
     [JSON.stringify(session), lang],
   );
   await page.route(`${ORIGIN}/**`, (route) => backend.handle(route));
+}
+
+/** Tick "I'm not a robot" on the enquiry form and wait until its check is done. */
+export async function passRobotCheck(page: Page) {
+  const box = page.locator("#not-a-robot");
+  if (!(await box.isChecked())) await box.check();
+  await page.locator('[data-check="done"]').waitFor({ state: "attached" });
 }
