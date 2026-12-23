@@ -30,7 +30,7 @@ function Page() {
   const done = Object.values(checked).filter(Boolean).length;
 
   return (
-    <GuideLayout title={g.title} intro={g.intro} toc={g.sections}>
+    <GuideLayout guide="packing" title={g.title} intro={g.intro} toc={g.sections}>
       <div className="sticky top-20 z-10 -mx-1 mb-6 flex items-center justify-between gap-3 rounded-md border border-border bg-card/95 px-4 py-2 backdrop-blur">
         <span className="text-sm font-semibold">{fmt(t.guides.packedProgress, { done: "\u2066" + done + "\u2069", total: "\u2066" + total + "\u2069" })}</span>
         <Button variant="ghost" size="sm" onClick={reset} className="min-h-11"><RotateCcw className="h-4 w-4" /> {t.guides.reset}</Button>

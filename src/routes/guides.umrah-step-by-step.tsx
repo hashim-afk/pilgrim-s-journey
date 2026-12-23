@@ -14,5 +14,5 @@ export const Route = createFileRoute("/guides/umrah-step-by-step")({
 
 function Page() {
   const g = useI18n().t.guides.items.stepByStep;
-  return <GuideLayout title={g.title} intro={g.intro} toc={g.sections}><GuideSections sections={g.sections} /></GuideLayout>;
+  return <GuideLayout guide="stepByStep" title={g.title} intro={g.intro} toc={g.sections}><GuideSections sections={g.sections} /></GuideLayout>;
 }

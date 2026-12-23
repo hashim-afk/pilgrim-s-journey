@@ -28,6 +28,7 @@ export const business = {
   /** Social pages, linked from the footer and the contact page. Leave one empty to hide its link. */
   facebook: "https://www.facebook.com/karwaneHasnat3232/",
   instagram: "https://www.instagram.com/karwanehasnat/",
+  youtube: "https://www.youtube.com/@karwan-e-hasnat",
   airlines: ["Saudia (Saudi Arabian Airlines)", "PIA", "airblue"],
   /**
    * Full public website address (no trailing slash). Used for Google canonical links,
