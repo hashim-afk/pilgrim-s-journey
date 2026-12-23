@@ -66,8 +66,9 @@ export const hotelDetails: HotelDetail[] = [
     seen: ["lounge", "dining", "tv"],
     photos: ["exterior", "lobby", "lobby", "room", "room", "room", "dining", "bathroom"],
   },
+  // One hotel, two names: the agency's posters write "Jawra Bait (Arafat Zehbi)"; the sign on the building says Arafat Al Dhahbiya.
   {
-    slug: "arafat-al-dhahbiya", city: "makkah", match: ["ARAFAT AL DHAHBIYA"], name: { en: "Arafat Al Dhahbiya", ur: "عرفات الذہبیہ" },
+    slug: "arafat-al-dhahbiya", city: "makkah", match: ["JAWRA BAIT", "JAWRA BAIT (ARAFAT ZEHBI)", "ARAFAT AL DHAHBIYA"], name: { en: "Jawra Bait (Arafat Al Dhahbiya)", ur: "جورہ بیت (عرفات الذہبیہ)" },
     area: ibrahimKhalil,
     about: {
       en: "Warm wood-panelled interiors with a quiet carpeted lounge, a dining hall and rooms with single beds.",
@@ -115,12 +116,12 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["room", "room", "lobby", "room", "room", "room", "lifts", "bathroom"],
   },
   // No photos were in the files for these: they are listed by name, with their area when it was on the map list.
-  { slug: "bullorah-aldurrah", city: "makkah", match: ["BLORA TUR DURRA"], name: { en: "Bullorah Aldurrah", ur: "بلورۃ الدرہ" }, area: ibrahimKhalil, seen: [], photos: [] },
+  { slug: "bullorah-aldurrah", city: "makkah", match: ["BLORA TUR DURRA", "BLORA TUL DURRA"], name: { en: "Bullorah Aldurrah", ur: "بلورۃ الدرہ" }, area: ibrahimKhalil, seen: [], photos: [] },
   { slug: "emaar-andalusia", city: "makkah", match: ["EMAR ANDULUSIA"], name: { en: "Emaar Andalusia", ur: "اعمار اندلسیہ" }, area: ibrahimKhalil, seen: [], photos: [] },
   { slug: "multaqa-ibadat", city: "makkah", match: ["MULTAQA IBADAT"], name: { en: "Multaqa Ibadat", ur: "ملتقیٰ عبادات" }, area: { en: "Hijra Road, Misfalah", ur: "ہجرہ روڈ، مسفلہ" }, seen: [], photos: [] },
   { slug: "kiswa-tower", city: "makkah", match: ["KISWA TOWER"], name: { en: "Al Kiswah Towers", ur: "الکسوہ ٹاورز" }, seen: [], photos: [] },
   { slug: "ajwa-ziafa", city: "makkah", match: ["AJWA ZIAFA"], name: { en: "Ajwa Ziafa", ur: "عجوہ ضیافہ" }, seen: [], photos: [] },
-  { slug: "jawra-bait", city: "makkah", match: ["JAWRA BAIT"], name: { en: "Jawra Bait", ur: "جورہ بیت" }, seen: [], photos: [] },
+  { slug: "hiba-hijra-5", city: "makkah", match: ["HIBA HIJRA 5"], name: { en: "Hiba Hijra 5", ur: "ہبہ ہجرہ 5" }, seen: [], photos: [] },
 
   /* Madinah */
   {
@@ -233,6 +234,9 @@ export const hotelDetails: HotelDetail[] = [
     seen: ["lifts", "ac", "tv", "hairdryer"],
     photos: ["room", "room", "room", "lifts", "bathroom", "bathroom"],
   },
+  // Named on the December 2026 package posters; no photos or area yet.
+  { slug: "zawar-international", city: "madina", match: ["ZAWAR INTERNATIONAL"], name: { en: "Zawar International", ur: "زوار انٹرنیشنل" }, seen: [], photos: [] },
+  { slug: "najoom-al-fiddi", city: "madina", match: ["NAJOOM AL FIDDI"], name: { en: "Najoom Al Fiddi", ur: "نجوم الفضی" }, seen: [], photos: [] },
 ];
 
 /** "Jafria (Masar  al-Aez)" and "JAFRIA (MASAR AL-AEZ)" are the same hotel. */
