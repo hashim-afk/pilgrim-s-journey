@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
 import { ur } from "@/i18n/ur";
-import { langPath, publicPaths, splitLang } from "./site-paths";
+import { hotelSlugs, langPath, publicPaths, splitLang } from "./site-paths";
 
 describe("English and Urdu page addresses", () => {
   it("go there and back for every public page", () => {
@@ -23,7 +23,9 @@ describe("English and Urdu page addresses", () => {
   it("include every page in src/routes, so none is missing from the sitemap", () => {
     const pages = readdirSync("src/routes")
       .filter((f) => f.endsWith(".tsx") && !["__root.tsx", "admin.tsx"].includes(f))
-      .map((f) => "/" + f.replace(/\.tsx$/, "").replace(/(^|\.)index$/, "").replaceAll(".", "/"));
+      .map((f) => "/" + f.replace(/\.tsx$/, "").replace(/(^|\.)index$/, "").replaceAll(".", "/"))
+      // One file serves every hotel page.
+      .flatMap((p) => (p === "/hotels/$slug" ? hotelSlugs.map((s) => `/hotels/${s}`) : [p]));
     expect(pages.sort()).toEqual([...publicPaths].sort());
   });
 

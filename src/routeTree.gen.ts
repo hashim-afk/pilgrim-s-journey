@@ -14,7 +14,6 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as GalleryRouteImport } from './routes/gallery'
-import { Route as HotelsRouteImport } from './routes/hotels'
 import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -23,6 +22,8 @@ import { Route as GuidesIndexRouteImport } from './routes/guides.index'
 import { Route as GuidesUmrahPackingListRouteImport } from './routes/guides.umrah-packing-list'
 import { Route as GuidesUmrahStepByStepRouteImport } from './routes/guides.umrah-step-by-step'
 import { Route as GuidesUmrahWithElderlyParentsRouteImport } from './routes/guides.umrah-with-elderly-parents'
+import { Route as HotelsIndexRouteImport } from './routes/hotels.index'
+import { Route as HotelsSlugRouteImport } from './routes/hotels.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -47,11 +48,6 @@ const ContactRoute = ContactRouteImport.update({
 const GalleryRoute = GalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HotelsRoute = HotelsRouteImport.update({
-  id: '/hotels',
-  path: '/hotels',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PackagesRoute = PackagesRouteImport.update({
@@ -96,6 +92,16 @@ const GuidesUmrahWithElderlyParentsRoute =
     path: '/guides/umrah-with-elderly-parents',
     getParentRoute: () => rootRouteImport,
   } as any)
+const HotelsIndexRoute = HotelsIndexRouteImport.update({
+  id: '/hotels/',
+  path: '/hotels/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HotelsSlugRoute = HotelsSlugRouteImport.update({
+  id: '/hotels/$slug',
+  path: '/hotels/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -103,7 +109,6 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
-  '/hotels': typeof HotelsRoute
   '/packages': typeof PackagesRoute
   '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -111,7 +116,9 @@ export interface FileRoutesByFullPath {
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
+  '/hotels/$slug': typeof HotelsSlugRoute
   '/guides/': typeof GuidesIndexRoute
+  '/hotels/': typeof HotelsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -119,7 +126,6 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
-  '/hotels': typeof HotelsRoute
   '/packages': typeof PackagesRoute
   '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -127,7 +133,9 @@ export interface FileRoutesByTo {
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
+  '/hotels/$slug': typeof HotelsSlugRoute
   '/guides': typeof GuidesIndexRoute
+  '/hotels': typeof HotelsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -136,7 +144,6 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/contact': typeof ContactRoute
   '/gallery': typeof GalleryRoute
-  '/hotels': typeof HotelsRoute
   '/packages': typeof PackagesRoute
   '/privacy': typeof PrivacyRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -144,7 +151,9 @@ export interface FileRoutesById {
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
+  '/hotels/$slug': typeof HotelsSlugRoute
   '/guides/': typeof GuidesIndexRoute
+  '/hotels/': typeof HotelsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -154,7 +163,6 @@ export interface FileRouteTypes {
     | '/admin'
     | '/contact'
     | '/gallery'
-    | '/hotels'
     | '/packages'
     | '/privacy'
     | '/sitemap.xml'
@@ -162,7 +170,9 @@ export interface FileRouteTypes {
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
+    | '/hotels/$slug'
     | '/guides/'
+    | '/hotels/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -170,7 +180,6 @@ export interface FileRouteTypes {
     | '/admin'
     | '/contact'
     | '/gallery'
-    | '/hotels'
     | '/packages'
     | '/privacy'
     | '/sitemap.xml'
@@ -178,7 +187,9 @@ export interface FileRouteTypes {
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
+    | '/hotels/$slug'
     | '/guides'
+    | '/hotels'
   id:
     | '__root__'
     | '/'
@@ -186,7 +197,6 @@ export interface FileRouteTypes {
     | '/admin'
     | '/contact'
     | '/gallery'
-    | '/hotels'
     | '/packages'
     | '/privacy'
     | '/sitemap.xml'
@@ -194,7 +204,9 @@ export interface FileRouteTypes {
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
     | '/guides/umrah-with-elderly-parents'
+    | '/hotels/$slug'
     | '/guides/'
+    | '/hotels/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -203,7 +215,6 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   ContactRoute: typeof ContactRoute
   GalleryRoute: typeof GalleryRoute
-  HotelsRoute: typeof HotelsRoute
   PackagesRoute: typeof PackagesRoute
   PrivacyRoute: typeof PrivacyRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -211,7 +222,9 @@ export interface RootRouteChildren {
   GuidesUmrahPackingListRoute: typeof GuidesUmrahPackingListRoute
   GuidesUmrahStepByStepRoute: typeof GuidesUmrahStepByStepRoute
   GuidesUmrahWithElderlyParentsRoute: typeof GuidesUmrahWithElderlyParentsRoute
+  HotelsSlugRoute: typeof HotelsSlugRoute
   GuidesIndexRoute: typeof GuidesIndexRoute
+  HotelsIndexRoute: typeof HotelsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -249,13 +262,6 @@ declare module '@tanstack/react-router' {
       path: '/gallery'
       fullPath: '/gallery'
       preLoaderRoute: typeof GalleryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/hotels': {
-      id: '/hotels'
-      path: '/hotels'
-      fullPath: '/hotels'
-      preLoaderRoute: typeof HotelsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/packages': {
@@ -314,6 +320,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuidesUmrahWithElderlyParentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hotels/': {
+      id: '/hotels/'
+      path: '/hotels'
+      fullPath: '/hotels/'
+      preLoaderRoute: typeof HotelsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hotels/$slug': {
+      id: '/hotels/$slug'
+      path: '/hotels/$slug'
+      fullPath: '/hotels/$slug'
+      preLoaderRoute: typeof HotelsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -323,7 +343,6 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   ContactRoute: ContactRoute,
   GalleryRoute: GalleryRoute,
-  HotelsRoute: HotelsRoute,
   PackagesRoute: PackagesRoute,
   PrivacyRoute: PrivacyRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
@@ -331,7 +350,9 @@ const rootRouteChildren: RootRouteChildren = {
   GuidesUmrahPackingListRoute: GuidesUmrahPackingListRoute,
   GuidesUmrahStepByStepRoute: GuidesUmrahStepByStepRoute,
   GuidesUmrahWithElderlyParentsRoute: GuidesUmrahWithElderlyParentsRoute,
+  HotelsSlugRoute: HotelsSlugRoute,
   GuidesIndexRoute: GuidesIndexRoute,
+  HotelsIndexRoute: HotelsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
