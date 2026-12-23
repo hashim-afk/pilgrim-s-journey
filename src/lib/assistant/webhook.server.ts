@@ -4,7 +4,14 @@ import { waitUntil } from "@vercel/functions";
 import { fetchSiteContent } from "../content";
 import { SUPABASE_URL } from "../supabase-config";
 import { askClaude } from "./brain";
-import { parseWebhook, sendReply, signatureIsValid, type Incoming } from "./channels";
+import {
+  parseWebhook,
+  parseYCloud,
+  sendReply,
+  signatureIsValid,
+  yCloudSignatureIsValid,
+  type Incoming,
+} from "./channels";
 import { buildFacts } from "./facts";
 import { handleIncoming, type Deps } from "./flow";
 import { supabaseStore } from "./store";
@@ -24,21 +31,33 @@ export async function handleWebhook(
   request: Request,
   run: (messages: Incoming[]) => void = answerInBackground,
 ): Promise<Response> {
-  const secrets = [env("META_APP_SECRET"), env("INSTAGRAM_APP_SECRET")].filter(Boolean);
+  // YCloud delivers WhatsApp; Meta delivers Facebook and Instagram. Each has its own signature.
+  const yCloud = request.headers.get("ycloud-signature");
+  const secrets = (
+    yCloud === null
+      ? [env("META_APP_SECRET"), env("INSTAGRAM_APP_SECRET")]
+      : [env("YCLOUD_WEBHOOK_SECRET")]
+  ).filter(Boolean);
   if (!secrets.length || !env("SUPABASE_SECRET_KEY") || !env("ANTHROPIC_API_KEY"))
     return new Response("Not configured", { status: 503 });
   const body = await request.text();
-  if (!(await signatureIsValid(body, request.headers.get("x-hub-signature-256"), secrets)))
-    return new Response("Forbidden", { status: 403 });
+  const genuine =
+    yCloud === null
+      ? await signatureIsValid(body, request.headers.get("x-hub-signature-256"), secrets)
+      : await yCloudSignatureIsValid(body, yCloud, secrets[0]!);
+  if (!genuine) return new Response("Forbidden", { status: 403 });
   let payload: unknown;
   try {
     payload = JSON.parse(body);
   } catch {
     return new Response("Bad request", { status: 400 });
   }
-  const messages = parseWebhook(payload, { phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID") });
+  const messages =
+    yCloud === null
+      ? parseWebhook(payload, { phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID") })
+      : parseYCloud(payload, { number: env("WHATSAPP_NUMBER") });
   if (messages.length) run(messages);
-  return new Response("ok"); // answered at once; Meta repeats slow deliveries
+  return new Response("ok"); // answered at once; slow deliveries are repeated
 }
 
 function answerInBackground(messages: Incoming[]) {
@@ -58,6 +77,8 @@ function liveDeps(): Deps {
   });
   const claude = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
   const channels = {
+    yCloudKey: env("YCLOUD_API_KEY"),
+    whatsappNumber: env("WHATSAPP_NUMBER"),
     whatsappToken: env("WHATSAPP_TOKEN"),
     phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID"),
     messengerToken: env("MESSENGER_TOKEN"),

@@ -6,7 +6,7 @@ and the switch under Admin → Enquiries.
 
 ## How it works
 
-1. Meta calls `/api/assistant/webhook` (`src/routes/api.assistant.webhook.ts`). The signature is checked and Meta gets its answer at once.
+1. Meta (Facebook, Instagram) and YCloud (WhatsApp) call `/api/assistant/webhook` (`src/routes/api.assistant.webhook.ts`). The signature is checked and the call is answered at once.
 2. `src/lib/assistant/flow.ts` stores the message, waits a few seconds for the customer to finish, and asks Claude for a reply.
 3. Claude gets the rules in `prompt.ts` and the facts in `facts.ts`. The facts are the website's own prices, hotels, group dates and FAQs, read each time.
 4. On a handover the chat stops being answered and the lead is saved as an enquiry.
@@ -18,27 +18,37 @@ Staff give a chat back with "Let the assistant answer".
 ## Turning it on
 
 1. **Database:** run `supabase/migrations/20261223_enquiry_assistant.sql` on staging, then production. Undo: `supabase/rollback/20261223_enquiry_assistant_rollback.sql`.
-2. **Meta:** a Meta app in the agency's business portfolio, connected to the Facebook page, the Instagram professional account and the WhatsApp number.
-   - A number used in the WhatsApp Business app stays usable on the phone only if it is connected through a Meta partner ("coexistence"). A new number can be added to the app directly.
+2. **WhatsApp, through YCloud:** Meta only lets a partner connect a number that stays in use in the WhatsApp Business app ("coexistence").
+   - Before: app version 2.24.17 or newer, the phone at hand, and an admin of the agency's Meta business portfolio.
+   - In YCloud: WhatsApp accounts → Create Channel → WhatsApp Business APP Coexistence → Connect, then scan the QR code from the app.
+   - Webhook address: `https://karwanehasnat.com/api/assistant/webhook`. Events: `whatsapp.inbound_message.received` and `whatsapp.smb.message.echoes` only.
+   - Afterwards: linked computers are signed out and must be linked again, broadcast lists become read-only, and the app must be opened at least every 13 days or the connection ends.
+   - Not confirmed until sign-up: that YCloud's free plan includes an API key and webhooks (its "custom apps" need a paid plan, from $39 a month billed yearly), and that it accepts this Pakistani number (Pakistan isn't on its list of unsupported countries).
+   - Without YCLOUD_API_KEY the code talks to Meta directly, which suits a separate number that is not in the phone app.
+3. **Facebook and Instagram:** a Meta app in the agency's business portfolio, connected to the Facebook page and the Instagram professional account.
    - Meta's documentation says Instagram Standard Access is enough for an account the business owns. Check in the app dashboard whether Messenger needs App Review.
-   - Webhook address: `https://karwanehasnat.com/api/assistant/webhook`. Fields: WhatsApp `messages` and `smb_message_echoes`; Page `messages` and `message_echoes`; Instagram `messages`.
-3. **Vercel environment variables (Production only, marked sensitive):**
+   - Webhook address: `https://karwanehasnat.com/api/assistant/webhook`. Fields: Page `messages` and `message_echoes`; Instagram `messages`.
+4. **Vercel environment variables (Production only, marked sensitive):**
 
-   | Name | What it is |
-   | --- | --- |
-   | `ANTHROPIC_API_KEY` | Claude API key, with a monthly spend limit set in the Console |
-   | `SUPABASE_SECRET_KEY` | Supabase secret key (server only) |
-   | `META_VERIFY_TOKEN` | Any long random text, typed again in Meta's webhook form |
-   | `META_APP_SECRET` | Meta app → Basic settings |
-   | `INSTAGRAM_APP_SECRET` | Instagram login's own app secret, if used |
-   | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | System user token and number id |
-   | `MESSENGER_TOKEN` | Page access token |
-   | `INSTAGRAM_TOKEN` | Instagram access token (long-lived tokens expire and must be renewed) |
+   | Name                                         | What it is                                                            |
+   | -------------------------------------------- | --------------------------------------------------------------------- |
+   | `ANTHROPIC_API_KEY`                          | Claude API key, with a monthly spend limit set in the Console         |
+   | `SUPABASE_SECRET_KEY`                        | Supabase secret key (server only)                                     |
+   | `META_VERIFY_TOKEN`                          | Any long random text, typed again in Meta's webhook form              |
+   | `META_APP_SECRET`                            | Meta app → Basic settings                                             |
+   | `INSTAGRAM_APP_SECRET`                       | Instagram login's own app secret, if used                             |
+   | `WHATSAPP_NUMBER`                            | The WhatsApp Business number, such as +92…                            |
+   | `YCLOUD_API_KEY`                             | YCloud → Developers                                                   |
+   | `YCLOUD_WEBHOOK_SECRET`                      | The signing secret of the YCloud webhook                              |
+   | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Only for a number connected to Meta directly, without YCloud          |
+   | `MESSENGER_TOKEN`                            | Page access token                                                     |
+   | `INSTAGRAM_TOKEN`                            | Instagram access token (long-lived tokens expire and must be renewed) |
 
-4. **Privacy page:** say that an automated assistant answers chats and that messages are processed by Anthropic's Claude. Claude Opus 5.6 needs 30-day data retention.
-5. Switch it on under Admin → Enquiries, and send a test message on each channel.
+5. **Privacy page:** say that an automated assistant answers chats and that messages are processed by YCloud and Anthropic's Claude. Claude Opus 5.6 needs 30-day data retention.
+6. Switch it on under Admin → Enquiries, and send a test message on each channel.
 
 ## Costs that grow with use
 
+- YCloud: advertises a free plan and no fee on top of Meta's prices (checked December 2026).
 - Meta: from 1 October 2026 each WhatsApp number gets 1,000 free replies a month, then pays per reply. Check Meta's rate card for Pakistan.
 - Claude: billed per reply. The model is set in `src/lib/assistant/brain.ts`.

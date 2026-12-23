@@ -103,7 +103,21 @@ export function supabaseStore(db: SupabaseClient): Store {
             .eq("contact_id", msg.contactId)
             .maybeSingle(),
         ) as Row | null;
-      let row = await found();
+      // A WhatsApp event may carry the customer's user id, their number, or both. Match on the number too, so that
+      // a staff reply always stops the assistant in the chat it belongs to.
+      const foundByPhone = async () =>
+        msg.phone
+          ? (check(
+              await db
+                .from("assistant_conversations")
+                .select(COLUMNS)
+                .eq("channel", msg.channel)
+                .eq("phone", msg.phone)
+                .limit(1)
+                .maybeSingle(),
+            ) as Row | null)
+          : null;
+      let row = (await found()) ?? (await foundByPhone());
       if (!row) {
         check(
           await db.from("assistant_conversations").upsert(

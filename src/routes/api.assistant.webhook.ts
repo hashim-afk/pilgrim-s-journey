@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { handleWebhook, verifyWebhook } from "@/lib/assistant/webhook.server";
 
-/** Meta calls this address for new WhatsApp, Facebook and Instagram messages. Setup: docs/enquiry-assistant.md */
+/** Meta (Facebook, Instagram) and YCloud (WhatsApp) call this address for new messages. Setup: docs/enquiry-assistant.md */
 export const Route = createFileRoute("/api/assistant/webhook")({
   server: {
     handlers: {

@@ -1,6 +1,11 @@
 import type { Channel } from "./prompt";
 
-/** Turning Meta's webhook deliveries into plain messages, and sending replies back. No database or AI in here. */
+/**
+ * Turning webhook deliveries into plain messages, and sending replies back. No database or AI in here.
+ *
+ * Facebook and Instagram come straight from Meta. A WhatsApp number that stays usable in the WhatsApp Business app has
+ * to be connected through a Meta partner; that is YCloud, which has its own message format, signature and send address.
+ */
 export type Incoming = {
   /** customer: someone wrote to the agency. staff: a person replied from the phone app or Meta's inbox. */
   from: "customer" | "staff";
@@ -143,6 +148,28 @@ function parsePage(entry: Json, channel: "messenger" | "instagram"): Incoming[] 
   });
 }
 
+const digits = (s: string) => s.replace(/\D/g, "");
+
+/** One YCloud event: a customer's message, or one that staff sent from the WhatsApp Business app. */
+export function parseYCloud(payload: unknown, opts: { number: string }): Incoming[] {
+  const event = obj(payload);
+  const inbound = event["type"] === "whatsapp.inbound_message.received";
+  if (!inbound && event["type"] !== "whatsapp.smb.message.echoes") return [];
+  const m = obj(event[inbound ? "whatsappInboundMessage" : "whatsappMessage"]);
+  const ours = digits(str(m[inbound ? "to" : "from"]));
+  if (!ours || ours !== digits(opts.number) || m["groupId"]) return [];
+  const phone = digits(str(m[inbound ? "from" : "to"]));
+  const userId = inbound ? str(m["fromUserId"]) : str(m["recipientUserId"]) || str(m["toUserId"]);
+  const parsed = whatsappMessage(
+    { ...m, id: str(m["wamid"]) || str(m["id"]) },
+    inbound ? "customer" : "staff",
+    userId || phone,
+    phone,
+    (inbound && str(obj(m["customerProfile"])["name"])) || null,
+  );
+  return parsed ? [parsed] : [];
+}
+
 export function parseWebhook(payload: unknown, opts: { phoneNumberId: string }): Incoming[] {
   const p = obj(payload);
   return list(p["entry"]).flatMap((entry) => {
@@ -154,6 +181,19 @@ export function parseWebhook(payload: unknown, opts: { phoneNumberId: string }):
   });
 }
 
+async function hmacMatches(text: string, hex: string, secret: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const signature = Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  return crypto.subtle.verify("HMAC", key, signature, enc.encode(text));
+}
+
 /** Meta signs every delivery with the app secret. Instagram's own login uses a second secret, so any configured one may match. */
 export async function signatureIsValid(
   body: string,
@@ -162,19 +202,21 @@ export async function signatureIsValid(
 ): Promise<boolean> {
   const hex = /^sha256=([0-9a-f]{64})$/i.exec(header ?? "")?.[1];
   if (!hex) return false;
-  const signature = Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16));
-  const enc = new TextEncoder();
-  for (const secret of secrets.filter(Boolean)) {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["verify"],
-    );
-    if (await crypto.subtle.verify("HMAC", key, signature, enc.encode(body))) return true;
-  }
+  for (const secret of secrets.filter(Boolean))
+    if (await hmacMatches(body, hex, secret)) return true;
   return false;
+}
+
+/** YCloud signs the time and the body together ("t=…,s=…"). An old signature is refused so a copied delivery can't be replayed. */
+export async function yCloudSignatureIsValid(
+  body: string,
+  header: string | null,
+  secret: string,
+  now = Date.now(),
+): Promise<boolean> {
+  const [, time, hex] = /^t=(\d+),\s*s=([0-9a-f]{64})$/i.exec(header ?? "") ?? [];
+  if (!secret || !time || !hex || Math.abs(now / 1000 - Number(time)) > 300) return false;
+  return hmacMatches(`${time}.${body}`, hex, secret);
 }
 
 /** Splits at line ends or spaces so that no part is over the channel's limit. Instagram counts bytes, and Urdu uses two or more per letter. */
@@ -202,6 +244,9 @@ export function splitText(text: string, maxBytes: number): string[] {
 }
 
 export type ChannelConfig = {
+  /** Set when the WhatsApp number is connected through YCloud; otherwise replies go straight to Meta. */
+  yCloudKey: string;
+  whatsappNumber: string;
   whatsappToken: string;
   phoneNumberId: string;
   messengerToken: string;
@@ -210,7 +255,49 @@ export type ChannelConfig = {
 
 const GRAPH = "v26.0";
 
-/** Sends one reply and returns Meta's id for each part. Throws when Meta refuses it. */
+function request(cfg: ChannelConfig, channel: Channel, contactId: string, text: string) {
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+  if (channel === "messenger")
+    return {
+      url: `https://graph.facebook.com/${GRAPH}/me/messages`,
+      headers: bearer(cfg.messengerToken),
+      body: { recipient: { id: contactId }, messaging_type: "RESPONSE", message: { text } },
+    };
+  if (channel === "instagram")
+    return {
+      url: `https://graph.instagram.com/${GRAPH}/me/messages`,
+      headers: bearer(cfg.instagramToken),
+      body: { recipient: { id: contactId }, message: { text } },
+    };
+  // A customer whose number is hidden is addressed by user id instead.
+  const isPhone = /^\d+$/.test(contactId);
+  if (cfg.yCloudKey)
+    return {
+      url: "https://api.ycloud.com/v2/whatsapp/messages/sendDirectly",
+      headers: { "X-API-Key": cfg.yCloudKey },
+      body: {
+        from: `+${digits(cfg.whatsappNumber)}`,
+        ...(isPhone ? { to: `+${contactId}` } : { recipient: contactId }),
+        type: "text",
+        text: { body: text },
+      },
+    };
+  return {
+    url: `https://graph.facebook.com/${GRAPH}/${cfg.phoneNumberId}/messages`,
+    headers: bearer(cfg.whatsappToken),
+    body: {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      ...(isPhone ? { to: contactId } : { recipient: contactId }),
+      type: "text",
+      text: { body: text },
+    },
+  };
+}
+
+const LIMIT: Record<Channel, number> = { whatsapp: 4000, messenger: 1900, instagram: 950 };
+
+/** Sends one reply and returns WhatsApp's or Meta's id for each part. Throws when it is refused. */
 export async function sendReply(
   cfg: ChannelConfig,
   channel: Channel,
@@ -218,51 +305,26 @@ export async function sendReply(
   text: string,
   fetcher: typeof fetch = fetch,
 ): Promise<string[]> {
-  const target = {
-    whatsapp: {
-      url: `https://graph.facebook.com/${GRAPH}/${cfg.phoneNumberId}/messages`,
-      token: cfg.whatsappToken,
-      limit: 4000,
-    },
-    messenger: {
-      url: `https://graph.facebook.com/${GRAPH}/me/messages`,
-      token: cfg.messengerToken,
-      limit: 1900,
-    },
-    instagram: {
-      url: `https://graph.instagram.com/${GRAPH}/me/messages`,
-      token: cfg.instagramToken,
-      limit: 950,
-    },
-  }[channel];
   const ids: string[] = [];
-  for (const part of splitText(text, target.limit)) {
-    const body =
-      channel === "whatsapp"
-        ? {
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            ...(/^\d+$/.test(contactId) ? { to: contactId } : { recipient: contactId }),
-            type: "text",
-            text: { body: part },
-          }
-        : {
-            recipient: { id: contactId },
-            ...(channel === "messenger" ? { messaging_type: "RESPONSE" } : {}),
-            message: { text: part },
-          };
-    const res = await fetcher(target.url, {
+  for (const part of splitText(text, LIMIT[channel])) {
+    const { url, headers, body } = request(cfg, channel, contactId, part);
+    const res = await fetcher(url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${target.token}`, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     });
     const answer = obj(await res.json().catch(() => null));
-    if (!res.ok)
+    if (!res.ok || answer["status"] === "failed")
       throw new Error(
-        `${channel} refused the message (${res.status}): ${str(obj(answer["error"])["message"]).slice(0, 200)}`,
+        `${channel} refused the message (${res.status}): ${(str(obj(answer["error"])["message"]) || str(answer["errorMessage"])).slice(0, 200)}`,
       );
-    ids.push(str(answer["message_id"]) || str(list(answer["messages"])[0]?.["id"]));
+    ids.push(
+      str(answer["message_id"]) ||
+        str(list(answer["messages"])[0]?.["id"]) ||
+        str(answer["wamid"]) ||
+        str(answer["id"]),
+    );
   }
   return ids.filter(Boolean);
 }

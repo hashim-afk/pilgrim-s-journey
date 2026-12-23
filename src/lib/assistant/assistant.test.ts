@@ -3,7 +3,15 @@ import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultContent } from "../content";
 import { askClaude, toTurns } from "./brain";
-import { parseWebhook, sendReply, signatureIsValid, splitText, type Incoming } from "./channels";
+import {
+  parseWebhook,
+  parseYCloud,
+  sendReply,
+  signatureIsValid,
+  splitText,
+  yCloudSignatureIsValid,
+  type Incoming,
+} from "./channels";
 import { buildFacts } from "./facts";
 import {
   handleIncoming,
@@ -149,6 +157,77 @@ describe("reading Meta's messages", () => {
 const sign = (body: string, secret = "s3cret") =>
   `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 
+/** Shapes from YCloud's own webhook examples (docs.ycloud.com, "Webhook examples"). */
+const yc = (message: object) => ({
+  id: "evt_1",
+  type: "whatsapp.inbound_message.received",
+  apiVersion: "v2",
+  whatsappInboundMessage: {
+    id: "y1",
+    wamid: "wamid.1",
+    from: "+923001234567",
+    to: "+923150000000",
+    customerProfile: { name: "Ali" },
+    type: "text",
+    text: { body: "Salam" },
+    ...message,
+  },
+});
+const ycEcho = (message: object) => ({
+  type: "whatsapp.smb.message.echoes",
+  whatsappMessage: {
+    id: "y2",
+    wamid: "wamid.2",
+    from: "+923150000000",
+    to: "+923001234567",
+    type: "text",
+    text: { body: "I will call you" },
+    ...message,
+  },
+});
+const parseYc = (p: unknown) => parseYCloud(p, { number: "+92 315 0000000" });
+
+describe("reading WhatsApp through YCloud", () => {
+  it("reads a customer's message with name and number", () => {
+    expect(parseYc(yc({}))).toEqual([
+      {
+        from: "customer",
+        channel: "whatsapp",
+        contactId: "923001234567",
+        externalId: "wamid.1",
+        name: "Ali",
+        phone: "923001234567",
+        text: "Salam",
+        kind: "text",
+      },
+    ]);
+  });
+  it("reads a customer whose number is hidden", () => {
+    const [m] = parseYc(yc({ from: undefined, fromUserId: "PK.1" }));
+    expect(m).toMatchObject({ contactId: "PK.1", phone: null });
+  });
+  it("sees a reply typed on the WhatsApp Business app as staff", () => {
+    expect(parseYc(ycEcho({ toUserId: "PK.1" }))[0]).toMatchObject({
+      from: "staff",
+      contactId: "PK.1",
+      phone: "923001234567",
+      externalId: "wamid.2",
+      name: null,
+    });
+  });
+  it("marks photos and voice notes, and skips groups, reactions, other numbers and other events", () => {
+    const [photo] = parseYc(yc({ type: "image", image: { caption: "passport" } }));
+    expect(photo).toMatchObject({ kind: "file", text: "[photo] passport" });
+    expect(parseYc(yc({ type: "audio", audio: {} }))[0]?.kind).toBe("voice");
+    expect(parseYc(yc({ groupId: "g" }))).toEqual([]);
+    expect(parseYc(yc({ type: "reaction", reaction: { emoji: "x" } }))).toEqual([]);
+    expect(parseYc(yc({ to: "+923000000000" }))).toEqual([]);
+    expect(parseYc({ ...yc({}), type: "whatsapp.message.updated" })).toEqual([]);
+    expect(parseYCloud(yc({ to: undefined }), { number: "" })).toEqual([]);
+    expect(parseYc(null)).toEqual([]);
+  });
+});
+
 describe("webhook", () => {
   afterEach(() => vi.unstubAllEnvs());
   const configure = () => {
@@ -186,6 +265,36 @@ describe("webhook", () => {
     expect((await handleWebhook(post(body, sign(body)), run)).status).toBe(200);
     expect(run).toHaveBeenCalledOnce();
   });
+  it("accepts YCloud's deliveries only with a fresh signature made with its secret", async () => {
+    const text = JSON.stringify(yc({}));
+    const now = Math.floor(Date.now() / 1000);
+    const signed = (t: number, secret = "yc", b = text) =>
+      `t=${t},s=${createHmac("sha256", secret).update(`${t}.${b}`).digest("hex")}`;
+    expect(await yCloudSignatureIsValid(text, signed(now), "yc")).toBe(true);
+    expect(await yCloudSignatureIsValid(`${text} `, signed(now), "yc")).toBe(false);
+    expect(await yCloudSignatureIsValid(text, signed(now - 600), "yc")).toBe(false);
+    expect(await yCloudSignatureIsValid(text, signed(now, ""), "")).toBe(false);
+
+    const deliver = (signature: string, run: (m: Incoming[]) => void) =>
+      handleWebhook(
+        new Request("https://x.test/api/assistant/webhook", {
+          method: "POST",
+          body: text,
+          headers: { "YCloud-Signature": signature },
+        }),
+        run,
+      );
+    const run = vi.fn();
+    configure();
+    vi.stubEnv("WHATSAPP_NUMBER", "+923150000000");
+    // The Meta secret must not open the YCloud door.
+    expect((await deliver(signed(now, "s3cret"), run)).status).toBe(503);
+    vi.stubEnv("YCLOUD_WEBHOOK_SECRET", "yc");
+    expect((await deliver(signed(now, "s3cret"), run)).status).toBe(403);
+    expect(run).not.toHaveBeenCalled();
+    expect((await deliver(signed(now), run)).status).toBe(200);
+    expect(run.mock.calls[0]?.[0]).toMatchObject([{ text: "Salam" }]);
+  });
   it("answers Meta's address check only with the right token", async () => {
     const check = (t: string) =>
       verifyWebhook(
@@ -209,6 +318,8 @@ describe("sending", () => {
   });
   it("addresses a WhatsApp number and a hidden-number customer the way Meta expects, and reports a refusal", async () => {
     const cfg = {
+      yCloudKey: "",
+      whatsappNumber: "",
       whatsappToken: "t",
       phoneNumberId: "PN",
       messengerToken: "t",
@@ -226,6 +337,45 @@ describe("sending", () => {
     expect(bodies[1]).toMatchObject({ recipient: "PK.2" });
     const no = async () => Response.json({ error: { message: "outside window" } }, { status: 400 });
     await expect(sendReply(cfg, "instagram", "S", "hi", no as typeof fetch)).rejects.toThrow(
+      "outside window",
+    );
+  });
+});
+
+describe("sending through YCloud", () => {
+  const cfg = {
+    yCloudKey: "yk",
+    whatsappNumber: "+92 315 0000000",
+    whatsappToken: "",
+    phoneNumberId: "",
+    messengerToken: "t",
+    instagramToken: "t",
+  };
+  it("uses YCloud for WhatsApp only, and returns WhatsApp's id so its echo is recognised", async () => {
+    const ok = vi.fn(async () => Response.json({ id: "y9", wamid: "wamid.9", status: "sent" }));
+    const send = (channel: Channel, to: string) =>
+      sendReply(cfg, channel, to, "hi", ok as unknown as typeof fetch);
+    expect(await send("whatsapp", "923001234567")).toEqual(["wamid.9"]);
+    await send("whatsapp", "PK.1");
+    await send("messenger", "F1");
+    const calls = (ok.mock.calls as unknown as Array<[string, RequestInit]>).map(([url, init]) => ({
+      url,
+      headers: init.headers as Record<string, string>,
+      body: JSON.parse(String(init.body)),
+    }));
+    expect(calls[0]).toMatchObject({
+      url: "https://api.ycloud.com/v2/whatsapp/messages/sendDirectly",
+      headers: { "X-API-Key": "yk" },
+      body: { from: "+923150000000", to: "+923001234567", type: "text", text: { body: "hi" } },
+    });
+    expect(calls[1]?.body).toMatchObject({ recipient: "PK.1" });
+    expect(calls[1]?.body.to).toBeUndefined();
+    expect(calls[2]?.url).toContain("graph.facebook.com");
+    expect(calls[2]?.headers["X-API-Key"]).toBeUndefined();
+  });
+  it("reports a message YCloud accepted but WhatsApp refused", async () => {
+    const no = async () => Response.json({ status: "failed", errorMessage: "outside window" });
+    await expect(sendReply(cfg, "whatsapp", "923", "hi", no as typeof fetch)).rejects.toThrow(
       "outside window",
     );
   });
