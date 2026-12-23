@@ -2,13 +2,16 @@
  * English UI text. The Urdu file (ur.ts) must have exactly the same keys.
  * Business facts (phone, licence, packages, departures…) live in src/lib/site-data.ts.
  */
+/** `kind: "cost"` marks the answer that gets the current prices added (src/lib/price-lists.ts). */
+export type Faq = { kind?: "cost"; q: string; a: string };
+
 export const en = {
   meta: { langName: "English" },
   // Titles and descriptions shown by Google. Keep titles under about 60 characters and descriptions under about 155.
   seo: {
     home: { title: "Umrah Packages from Pakistan | Karwan-e-Hasnat, Rawalpindi", description: "Based in Rawalpindi, serving all of Pakistan. 15 and 21-day group Umrah or your own family dates, with visa, flights, hotels, transport and ziyarat." },
     about: { title: "About Karwan-e-Hasnat | Umrah Agency in Rawalpindi", description: "Umrah and Hajj travel agency on 6th Road, Rawalpindi, run by Safdar Abbasi. Visit the office, call or WhatsApp before you book." },
-    packages: { title: "15 & 21 Day Umrah Packages from Pakistan | Karwan-e-Hasnat", description: "15-day, 21-day and family Umrah packages for pilgrims from all over Pakistan, with groups in Ramadan, Shawwal and winter. Ask for a price on WhatsApp." },
+    packages: { title: "Umrah Package Prices 2027, 15 & 21 Days | Karwan-e-Hasnat", description: "Umrah package prices from Pakistan for 15 and 21 days: winter, Ramadan 2027 and after Eid, with hotel names, distance from the Haram and room type." },
     hotels: { title: "Umrah Hotels in Makkah & Madinah | Karwan-e-Hasnat", description: "Hotels we book for Umrah in Makkah and Madinah, with photos, category, distance from the Haram and shuttle service." },
     contact: { title: "Contact Karwan-e-Hasnat | Umrah Agency, 6th Road Rawalpindi", description: "WhatsApp 0315-4488600, call 051-4853348 or visit our office at Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi." },
     gallery: { title: "Umrah Group Photos | Karwan-e-Hasnat Travel & Tours", description: "Photos from Karwan-e-Hasnat Travel & Tours Umrah groups in Makkah and Madinah." },
@@ -90,7 +93,7 @@ export const en = {
     groupsText: "Our groups usually go in these four seasons. Ramadan seats, especially for the last ten nights, are booked first, so it helps to ask a few months ahead.",
     seasons: [
       { title: "Ramadan", text: "The last ten nights fill first." },
-      { title: "Shawwal", text: "Straight after Eid ul-Fitr." },
+      { title: "Shawwal", text: "After Eid ul-Fitr. Visas close early, so apply before Eid." },
       { title: "December–January", text: "During the winter school holidays." },
       { title: "12 Rabi ul-Awwal", text: "Spent in Madinah." },
     ],
@@ -106,7 +109,7 @@ export const en = {
     faqTitle: "Questions people ask us",
     faqs: [
       { q: "How long has Karwan-e-Hasnat been operating?", a: "More than 15 years. In that time we have arranged Umrah for 5,000+ pilgrims." },
-      { q: "How much does Umrah cost from Pakistan?", a: "It depends on the month, the airline and how close your hotel is to the Haram. Ramadan and the December holidays cost more than quieter months. Send us your month and the number of travellers on WhatsApp and we will reply with a current price." },
+      { kind: "cost", q: "How much does Umrah cost from Pakistan?", a: "It depends on the month, the airline and how close your hotel is to the Haram. Ramadan and the December holidays cost more than quieter months. Send us your month and the number of travellers on WhatsApp and we will reply with a current price." },
       { q: "How long does the Umrah visa take?", a: "It varies with the season and Saudi rules at the time. Send your documents as early as you can and we will tell you the current processing time." },
       { q: "What documents do I need for Umrah?", a: "A passport valid for at least six months, two passport-size photos with a white background and a copy of your CNIC. A vaccination certificate may also be needed under current rules." },
       { q: "Which airports do your groups fly from?", a: "Our groups fly from Islamabad or Lahore. The departure city for each group is shown in the group dates on our packages page." },
@@ -115,7 +118,7 @@ export const en = {
       { q: "Do you arrange Hajj?", a: "We help with Hajj registration and paperwork. Hajj places and dates are set each year by the government, so contact us early for this year’s details." },
       { q: "Where is your office?", a: "Flat #2, 1st Floor, Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi. You are welcome to visit us to talk through your plans." },
       { q: "Is Karwan-e-Hasnat Travel & Tours the same as Karwan-e-Hasnat-o-Barkat?", a: "No. Karwan-e-Hasnat Travel & Tours (licence LHR/7826, 6th Road, Rawalpindi) is a separate agency and has no connection with Karwan-e-Hasnat-o-Barkat Pvt. Ltd." },
-    ],
+    ] as Faq[],
   },
   about: {
     eyebrow: "About us",
@@ -136,7 +139,31 @@ export const en = {
   packages: {
     eyebrow: "Packages and prices",
     title: "Umrah packages from Pakistan",
-    intro: "Prices change with the season, airfares and hotel distance, so we quote every booking for your dates. Choose a package below and message us your month and group size.",
+    intro: "Prices per person for 15 and 21 days, by hotel and room type. Airfares and hotel rates can change, so we confirm the final price for your dates before you book.",
+    prices: {
+      title: "Umrah package prices",
+      from: "from {price}",
+      included: "Includes visa, transport, hotels in Makkah and Madinah, and ziyarat in both cities.",
+      updated: "Prices per person in PKR, updated {date}. Distances are approximate, from the Haram. Tap a hotel name to see its photos.",
+      caption: "Umrah package prices per person in PKR: {title}",
+      package: "Package {n}",
+      makkah: "Makkah",
+      madinah: "Madinah",
+      duration: "Days",
+      rooms: { sharing: "Sharing", quad: "Quad", triple: "Triple", double: "Double" },
+      metres: "about {n} m",
+      stars: "{n} star",
+      shuttle: "shuttle",
+      central: "in Markaziya",
+      onRequest: "Price on request",
+      notOffered: "Not offered",
+      otherHotels: "3, 4 and 5-star hotels can also be arranged. Tell us what you need.",
+      ask: "Ask about these packages",
+      localLine: "Current packages with flights start from {d15} per person for 15 days and {d21} for 21 days.",
+      costWith: "{season}: from {d15} per person for 15 days and {d21} for 21 days, with the flight ticket.",
+      costWithout: "{season}: from {d15} for 15 days and {d21} for 21 days, without the flight ticket.",
+      costEnd: "These are our lowest prices, in a shared room. Hotels closer to the Haram and rooms for two cost more. The full list is on our packages page.",
+    },
     enquire: "Ask on WhatsApp",
     payLink: "How to pay",
     itineraryEyebrow: "The trip at a glance",

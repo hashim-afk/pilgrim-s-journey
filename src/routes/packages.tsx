@@ -4,6 +4,7 @@ import { ArrowRight, Check, Clock3, CreditCard, Hotel, Plane } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { CtaBand, PageHeader, SectionHeading } from "@/components/site-shell";
 import { PackageRows } from "@/components/package-rows";
+import { PriceLists } from "@/components/price-lists";
 import { DeparturesList } from "@/components/departures";
 import { CostEstimator } from "@/components/estimator";
 import { PackagePosters } from "@/components/gallery";
@@ -29,7 +30,9 @@ function Packages() {
   return <>
     <PageHeader title={p.title} intro={p.intro} />
 
-    <section className="section-space pt-12 md:pt-16"><div className="page-container">
+    <PriceLists />
+
+    <section className="section-space border-t border-border"><div className="page-container">
       <PackageRows packages={packages} />
       <Link to="/contact" hash="how-to-pay" className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline"><CreditCard className="h-4 w-4" /> {p.payLink} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link>
     </div></section>

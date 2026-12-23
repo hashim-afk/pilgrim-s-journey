@@ -79,7 +79,7 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["lobby", "exterior", "lobby", "room", "room", "room", "dining", "lifts", "bathroom"],
   },
   {
-    slug: "jadda-al-khalil", city: "makkah", match: ["JADDA AL KHALIL"], name: { en: "Jadda Al Khalil", ur: "جادۃ الخلیل" },
+    slug: "jadda-al-khalil", city: "makkah", match: ["JADDA AL KHALIL", "JADA KHALIL"], name: { en: "Jadda Al Khalil", ur: "جادۃ الخلیل" },
     area: ibrahimKhalil,
     about: {
       en: "A high-rise with several lifts, two sitting areas and a buffet-style dining room. Rooms are plain, with separate single beds.",

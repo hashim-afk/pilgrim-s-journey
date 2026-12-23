@@ -51,10 +51,7 @@ export function useI18n() {
   return ctx;
 }
 
-/** Replace {name} placeholders. */
-export function fmt(text: string, vars: Record<string, string | number>) {
-  return text.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ""));
-}
+export { fmt } from "@/lib/fmt";
 
 /** Keeps phone numbers, licence numbers, emails and prices left-to-right inside Urdu text. */
 export function Ltr({ children, className = "" }: { children: ReactNode; className?: string }) {

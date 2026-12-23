@@ -10,17 +10,18 @@ import { GuideCards } from "@/components/guide-cards";
 import { business } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
 import { faqSchema, pageHead } from "@/lib/seo";
+import { faqsWithPrices } from "@/lib/price-lists";
 import { dicts, Ltr, useI18n } from "@/i18n/context";
 import hero from "@/assets/haram-hero.jpg";
 import group from "@/assets/group-departure.jpg";
 
 export const Route = createFileRoute("/")({
-  head: ({ match }) => pageHead({ path: "/", lang: match.context.lang, ...dicts[match.context.lang].seo.home, jsonLd: [faqSchema(dicts[match.context.lang].home.faqs)] }),
+  head: ({ match }) => pageHead({ path: "/", lang: match.context.lang, ...dicts[match.context.lang].seo.home, jsonLd: [faqSchema(faqsWithPrices(dicts[match.context.lang], match.context.lang))] }),
   component: Home,
 });
 
 function Home() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { packages } = useContent();
   const h = t.home;
   return <>
@@ -56,7 +57,7 @@ function Home() {
 
     <section className="section-space border-t border-border"><div className="page-container">
       <div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading title={h.departuresTitle} /><Link to="/packages" hash="departures" className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline">{h.departuresAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div>
-      <div className="mt-10"><DeparturesList limit={4} /></div>
+      <div className="mt-10"><DeparturesList limit={5} /></div>
     </div></section>
 
     <section className="section-space border-t border-border"><div className="page-container grid gap-12 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]">
@@ -78,7 +79,7 @@ function Home() {
 
     <section className="section-space border-t border-border"><div className="page-container"><div className="flex flex-wrap items-end justify-between gap-4"><SectionHeading title={h.guidesTitle} /><Link to="/guides" className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline">{h.guidesAll} <ArrowRight className="h-4 w-4 rtl:-scale-x-100" /></Link></div><div className="mt-10"><GuideCards /></div></div></section>
 
-    <section className="section-space border-t border-border"><div className="page-container grid gap-10 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]"><SectionHeading title={h.faqTitle} /><Accordion type="single" collapsible className="border-t border-border">{h.faqs.map((f, i) => <AccordionItem key={i} value={`faq-${i}`} className="border-border"><AccordionTrigger className="min-h-14 text-start text-base font-medium">{f.q}</AccordionTrigger><AccordionContent forceMount className="text-base leading-7 text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}</Accordion></div></section>
+    <section className="section-space border-t border-border"><div className="page-container grid gap-10 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]"><SectionHeading title={h.faqTitle} /><Accordion type="single" collapsible className="border-t border-border">{faqsWithPrices(t, lang).map((f, i) => <AccordionItem key={i} value={`faq-${i}`} className="border-border"><AccordionTrigger className="min-h-14 text-start text-base font-medium">{f.q}</AccordionTrigger><AccordionContent forceMount className="text-base leading-7 text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}</Accordion></div></section>
 
     <CtaBand />
   </>;
