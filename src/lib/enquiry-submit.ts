@@ -13,8 +13,10 @@
  * read enquiries), so it cannot verify the record's details. It treats the record as this enquiry's earlier attempt
  * because the id is random (122 bits), was created in this tab, and is only ever reused for identical details;
  * another submission arriving with the same id would need someone to alter this tab's stored id on purpose.
- * The insert asks for nothing back (Prefer: return=minimal), so no read permission is needed.
+ * Since December 2026 the enquiry goes through the submit-enquiry function, which checks the captcha and passes the
+ * database's own answer on, so all of the above still holds.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeOutcomeUnknown, type WriteReply } from "./write-outcome";
 
 /** The outcome shown to the customer. */
@@ -159,6 +161,21 @@ export function rememberEnquiryId(
 }
 
 type SaveReply = WriteReply & { error: { code?: unknown; message?: unknown } | null };
+
+/** Sends the enquiry with its captcha answer. An error keeps the function's own status and { code, message }. */
+export async function submitEnquiry(
+  sb: SupabaseClient,
+  token: string,
+  enquiry: EnquiryRow,
+): Promise<SaveReply> {
+  const { error } = await sb.functions.invoke("submit-enquiry", { body: { token, enquiry } });
+  if (!error) return { error: null };
+  // Only a refusal by the function itself carries its Response; without one there was no answer (status 0).
+  const res = (error as { context?: unknown }).context;
+  if (!(res instanceof Response)) return { status: 0, error: { message: String(error) } };
+  const body = (await res.json().catch(() => null)) as { code?: unknown; message?: unknown } | null;
+  return { status: res.status, error: body ?? { message: res.statusText } };
+}
 
 /** The repeat of an already saved enquiry: duplicate key on the primary key, and only that constraint. */
 export function isAlreadySaved(reply: SaveReply): boolean {

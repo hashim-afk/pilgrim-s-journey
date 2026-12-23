@@ -410,8 +410,9 @@ export class FakeBackend {
       // The rules in supabase/migrations/20261018_site_hotels.sql (checks, trigger and unique index).
       row.name = String(row.name ?? "").trim();
       const len = String(row.name).length;
-      if (len < 1 || len > 120) return "new row violates check constraint \"site_hotels_name_check\"";
-      if (!["makkah", "madina"].includes(String(row.city))) return "violates check constraint (city)";
+      if (len < 1 || len > 120) return 'new row violates check constraint "site_hotels_name_check"';
+      if (!["makkah", "madina"].includes(String(row.city)))
+        return "violates check constraint (city)";
       const d = row.distance_m;
       if (d !== null && d !== undefined && !(Number(d) > 0 && Number(d) <= 50000))
         return "violates check constraint (distance_m)";
@@ -464,6 +465,8 @@ export class FakeBackend {
         });
     }
   }
+
+  private usedTokens = new Set<string>();
 
   private rpc(name: string, a: Row): { status: number; body: unknown } {
     const err = (message: string, status = 400) => ({ status, body: { message, code: "P0001" } });
@@ -781,7 +784,11 @@ export class FakeBackend {
       });
 
     if (path.startsWith("/auth/v1/token") && this.opts.rejectPassword)
-      return json(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+      return json(400, {
+        code: 400,
+        error_code: "invalid_credentials",
+        msg: "Invalid login credentials",
+      });
     if (path.startsWith("/auth/v1/"))
       return json(200, {
         id: "u1",
@@ -792,6 +799,21 @@ export class FakeBackend {
     if (path.startsWith("/functions/v1/")) {
       if (this.opts.fail?.has(`fn:${path.split("/").pop()}`)) return json(500, { error: "failed" });
       const body = JSON.parse(req.postData() || "{}") as Row;
+      if (path.endsWith("submit-enquiry")) {
+        // As supabase/functions/submit-enquiry: a captcha answer works once, then the table's own rules apply.
+        const token = String(body["token"] ?? "");
+        if (!token.startsWith("fake-token-") || this.usedTokens.has(token))
+          return json(403, { code: "captcha_failed", message: "Captcha not accepted" });
+        this.usedTokens.add(token);
+        const row = { ...(body["enquiry"] as Row) };
+        const e = this.beforeWrite("enquiries", row, null);
+        if (e)
+          return e.startsWith("duplicate key")
+            ? json(409, { code: "23505", message: e })
+            : json(400, { code: "23514", message: e });
+        this.db["enquiries"]!.push(row);
+        return route.fulfill({ status: 201, headers: { "access-control-allow-origin": "*" } });
+      }
       if (path.endsWith("send-voucher")) {
         const p = this.db.agency_payments!.find((x) => x.id === body.id);
         if (p) Object.assign(p, { emailed_at: now(), emailed_to: body.to });
@@ -890,7 +912,8 @@ export class FakeBackend {
             : undefined;
         const row: Row = existing ? { ...existing, ...r } : { id: uuid(), ...r };
         const e = this.beforeWrite(table, row, existing ?? null);
-        if (e) return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
+        if (e)
+          return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
         if (existing) Object.assign(existing, row);
         else rows.push(row);
         this.afterWrite(table, row);
@@ -904,7 +927,8 @@ export class FakeBackend {
       for (const r of hit) {
         const next = { ...r, ...patch };
         const e = this.beforeWrite(table, next, r);
-        if (e) return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
+        if (e)
+          return json(400, { message: e, code: e.startsWith("duplicate key") ? "23505" : "23514" });
         Object.assign(r, next);
         this.afterWrite(table, r);
       }
@@ -930,6 +954,24 @@ export class FakeBackend {
 }
 
 /** Sign in as an admin (a session in the browser's storage) and send every Supabase request to `backend`. */
+export const TURNSTILE = "https://challenges.cloudflare.com/**";
+const FAKE_TURNSTILE = `(() => {
+  let give;
+  window.turnstile = {
+    render(el, o) {
+      el.textContent = "Captcha (test)";
+      give = () => setTimeout(() => o.callback("fake-token-" + Math.random()), 20);
+      give();
+      return "w1";
+    },
+    reset() { give(); },
+    remove() {},
+  };
+})()`;
+/** Wait until the enquiry form's captcha has its answer, as it does within a moment for most visitors. */
+export const captchaReady = (page: Page) =>
+  page.locator('[data-captcha="ready"]').waitFor({ state: "attached" });
+
 export async function useFakeBackend(page: Page, backend: FakeBackend, lang: "en" | "ur" = "en") {
   const exp = Math.floor(Date.now() / 1000) + 3600;
   const session = {
@@ -956,4 +998,8 @@ export async function useFakeBackend(page: Page, backend: FakeBackend, lang: "en
     [JSON.stringify(session), lang],
   );
   await page.route(`${ORIGIN}/**`, (route) => backend.handle(route));
+  // Cloudflare's captcha script, replaced by one that passes by itself with a new answer each time.
+  await page.route(TURNSTILE, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: FAKE_TURNSTILE }),
+  );
 }

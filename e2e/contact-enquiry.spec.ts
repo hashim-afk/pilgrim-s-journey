@@ -3,14 +3,20 @@ import { en } from "../src/i18n/en";
 import { ur } from "../src/i18n/ur";
 import { expect, test } from "./test";
 // Imported under another name: a Playwright helper, not a React hook (the hooks lint rule goes by the name).
-import { FakeBackend, ORIGIN, useFakeBackend as routeToFakeBackend } from "./fake-backend";
+import {
+  captchaReady,
+  TURNSTILE,
+  FakeBackend,
+  ORIGIN,
+  useFakeBackend as routeToFakeBackend,
+} from "./fake-backend";
 
 // The public enquiry form (D8, 2026-10-21): the customer is told whether the enquiry was saved, refused or not
 // confirmed; WhatsApp is only reported as opened when a window really opened; retries never create a second record.
 // Fake backend only. A visitor, not signed in. WhatsApp itself is answered locally and never reached.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const ENQUIRIES = `${ORIGIN}/rest/v1/enquiries**`;
+const ENQUIRIES = `${ORIGIN}/functions/v1/submit-enquiry`;
 
 async function visitor(
   page: Page,
@@ -45,13 +51,14 @@ const status = (page: Page) => page.getByTestId("enquiry-status");
 function recordInserts(page: Page) {
   const ids: string[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().startsWith(`${ORIGIN}/rest/v1/enquiries`))
-      ids.push(String(JSON.parse(r.postData() ?? "{}").id));
+    if (r.method() === "POST" && r.url() === ENQUIRIES)
+      ids.push(String(JSON.parse(r.postData() ?? "{}").enquiry.id));
   });
   return ids;
 }
 /** Send the form and return the WhatsApp window once it has reached wa.me. */
 async function sendAndGetWhatsApp(page: Page) {
+  await captchaReady(page);
   const [popup] = await Promise.all([page.waitForEvent("popup"), submit(page).click()]);
   await popup.waitForURL(/^https:\/\/wa\.me\//);
   return popup;
@@ -202,7 +209,7 @@ test("saved but the answer was lost: retry is recognised as already saved, no se
     loseAnswer = false;
     // The database saves the enquiry, then the answer never reaches the browser.
     be.db.enquiries!.push({
-      ...JSON.parse(r.request().postData()!),
+      ...JSON.parse(r.request().postData()!).enquiry,
       status: "new",
       admin_note: null,
       created_at: new Date().toISOString(),
@@ -492,7 +499,7 @@ test("saved but the answer was lost, then the page is reloaded: sending the same
     loseAnswer = false;
     // The database saves the enquiry, then the answer never reaches the browser.
     be.db.enquiries!.push({
-      ...JSON.parse(r.request().postData()!),
+      ...JSON.parse(r.request().postData()!).enquiry,
       status: "new",
       admin_note: null,
       created_at: new Date().toISOString(),
@@ -564,7 +571,7 @@ test("answer lost in English, customer switches to Urdu and sends the same detai
     if (!loseAnswer || r.request().method() !== "POST") return r.fallback();
     loseAnswer = false;
     be.db.enquiries!.push({
-      ...JSON.parse(r.request().postData()!),
+      ...JSON.parse(r.request().postData()!).enquiry,
       status: "new",
       admin_note: null,
       created_at: new Date().toISOString(),
@@ -711,4 +718,78 @@ test("the not-ready notice is shown in both languages (also before the app runs)
   await expect(notice.locator('p[lang="ur"][dir="rtl"]')).toHaveText(ur.contact.formNotReady);
   await expect(notice.locator('p[lang="en"][dir="ltr"]')).toHaveText(en.contact.formNotReady);
   await context.close();
+});
+
+test("captcha: until it has passed, nothing opens or is sent; every send carries a new answer", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  const ids = recordInserts(page);
+  const tokens: string[] = [];
+  page.on("request", (r) => {
+    if (r.url() === ENQUIRIES && r.method() === "POST")
+      tokens.push(JSON.parse(r.postData()!).token);
+  });
+  let pass = () => {};
+  const held = new Promise<void>((res) => (pass = res));
+  await visitor(page, context, be);
+  await page.route(TURNSTILE, async (r) => {
+    await held;
+    return r.fallback();
+  });
+  await page.reload();
+  await expect(submit(page)).toBeEnabled();
+  let popups = 0;
+  page.on("popup", () => popups++);
+  await fill(page);
+  await submit(page).click();
+  await expect(page.getByText(en.contact.captchaRequired)).toBeVisible();
+  await page.waitForTimeout(500); // give a wrongly opened window or request time to appear
+  expect(popups).toBe(0);
+  expect(ids).toHaveLength(0);
+
+  pass();
+  await sendAndGetWhatsApp(page);
+  await expect(page.getByText(en.contact.captchaRequired)).toHaveCount(0);
+  await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
+  await page.locator('input[name="travellers"]').fill("5");
+  await sendAndGetWhatsApp(page);
+  await expect.poll(() => new Set(tokens).size).toBe(2);
+  await expect.poll(() => be.db.enquiries!.filter((e) => e.name === "Bilal Ahmed").length).toBe(2);
+});
+
+test("captcha refused: the customer is told the enquiry was not recorded, and can try again", async ({
+  page,
+  context,
+}) => {
+  const be = new FakeBackend();
+  await visitor(page, context, be);
+  let refuse = true;
+  await page.route(ENQUIRIES, (r: Route) =>
+    refuse && r.request().method() === "POST"
+      ? r.fulfill({
+          status: 403,
+          headers: { "access-control-allow-origin": "*" },
+          json: { code: "captcha_failed", message: "Captcha not accepted" },
+        })
+      : r.fallback(),
+  );
+  await fill(page);
+  await sendAndGetWhatsApp(page);
+  await expect(status(page).getByRole("alert")).toHaveText(en.contact.failed);
+  await expectDirectContact(page);
+  refuse = false;
+  await status(page).getByRole("button", { name: en.contact.retry }).click();
+  await expect(status(page).locator('[data-outcome="saved"]')).toBeVisible();
+});
+
+test("captcha blocked from loading: says so in Urdu and points to WhatsApp and phone", async ({
+  page,
+  context,
+}) => {
+  await visitor(page, context, new FakeBackend(), "ur");
+  await page.route(TURNSTILE, (r) => r.abort("blockedbyclient"));
+  await page.reload();
+  await expect(page.locator('[data-captcha="error"]')).toContainText(ur.contact.captchaError);
 });
