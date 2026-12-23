@@ -10,7 +10,7 @@ export const en = {
     about: { title: "About Karwan-e-Hasnat | Umrah Agency in Rawalpindi", description: "Umrah and Hajj travel agency on 6th Road, Rawalpindi, run by Safdar Abbasi. Visit the office, call or WhatsApp before you book." },
     packages: { title: "15 & 21 Day Umrah Packages from Pakistan | Karwan-e-Hasnat", description: "15-day, 21-day and family Umrah packages for pilgrims from all over Pakistan, with groups in Ramadan, Shawwal and winter. Ask for a price on WhatsApp." },
     hotels: { title: "Umrah Hotels in Makkah & Madinah | Karwan-e-Hasnat", description: "Hotels we book for Umrah in Makkah and Madinah, with photos, category, distance from the Haram and shuttle service." },
-    contact: { title: "Contact Karwan-e-Hasnat | Umrah Agency, 6th Road Rawalpindi", description: "WhatsApp 0300-5003232, call 051-4853348 or visit our office at Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi." },
+    contact: { title: "Contact Karwan-e-Hasnat | Umrah Agency, 6th Road Rawalpindi", description: "WhatsApp 0315-4488600, call 051-4853348 or visit our office at Al-Mustafa Plaza, near Midway Centrum, 6th Road, Rawalpindi." },
     gallery: { title: "Umrah Group Photos | Karwan-e-Hasnat Travel & Tours", description: "Photos from Karwan-e-Hasnat Travel & Tours Umrah groups in Makkah and Madinah." },
     guides: { title: "Umrah Guides for Pakistani Pilgrims | Karwan-e-Hasnat", description: "Free Umrah guides for pilgrims from Pakistan: how to perform Umrah step by step, a packing checklist, and Umrah with elderly parents." },
   },

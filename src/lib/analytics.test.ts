@@ -11,7 +11,7 @@ describe("Google Analytics", () => {
       expect(analyticsAllowed("G-TEST", site, host)).toBe(false);
   });
   it("counts contact links by kind, so an enquiry's name and phone in the link are never sent", () => {
-    expect(contactEvent("https://wa.me/923005003232?text=Name%3A%20Ali")).toBe("whatsapp_click");
+    expect(contactEvent("https://wa.me/923154488600?text=Name%3A%20Ali")).toBe("whatsapp_click");
     expect(contactEvent("tel:0514853348")).toBe("phone_click");
     expect(contactEvent("mailto:a@b.com")).toBe("email_click");
     expect(contactEvent("/packages")).toBeNull();

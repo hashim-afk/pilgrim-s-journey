@@ -65,7 +65,7 @@ async function expectFormKept(page: Page) {
 }
 async function expectDirectContact(page: Page) {
   const wa = status(page).getByRole("link", { name: en.contact.openWhatsapp });
-  await expect(wa).toHaveAttribute("href", /^https:\/\/wa\.me\/923005003232\?text=.*Bilal%20Ahmed/);
+  await expect(wa).toHaveAttribute("href", /^https:\/\/wa\.me\/923154488600\?text=.*Bilal%20Ahmed/);
   await expect(status(page).getByRole("link", { name: /Call 051-4853348/ })).toHaveAttribute(
     "href",
     "tel:0514853348",
@@ -646,7 +646,7 @@ for (const mode of ["app code never arrives", "JavaScript switched off"] as cons
     await expect(notice).toContainText(en.contact.formNotReady);
     await expect(notice.getByRole("link", { name: en.contact.whatsapp })).toHaveAttribute(
       "href",
-      "https://wa.me/923005003232",
+      "https://wa.me/923154488600",
     );
     await expect(notice.getByRole("link", { name: /Call 051-4853348/ })).toHaveAttribute(
       "href",
