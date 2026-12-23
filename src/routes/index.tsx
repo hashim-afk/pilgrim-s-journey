@@ -6,6 +6,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { CtaBand, SectionHeading } from "@/components/site-shell";
 import { DeparturesList, NextGroupPass } from "@/components/departures";
 import { PackageRows } from "@/components/package-rows";
+import { AirlineLogos } from "@/components/airline-logos";
 import { GuideCards } from "@/components/guide-cards";
 import { business } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
@@ -45,9 +46,9 @@ function Home() {
       </div>
     </section>
 
-    <section className="border-y border-border bg-muted/50"><div className="page-container grid gap-6 py-8 text-sm md:grid-cols-[auto_1fr] md:items-center md:gap-10">
-      <p className="text-muted-foreground">{h.trustAirlines}</p>
-      <p className="flex flex-wrap gap-x-8 gap-y-2 text-[15px] font-medium">{business.airlines.map((a) => <Ltr key={a}>{a}</Ltr>)}</p>
+    <section className="border-y border-border bg-muted/50"><div className="page-container py-10 text-center">
+      <h2 className="text-[15px] font-normal text-muted-foreground">{h.trustAirlines}</h2>
+      <AirlineLogos className="mt-7" />
     </div></section>
 
     <section className="section-space"><div className="page-container grid gap-12 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)]">
