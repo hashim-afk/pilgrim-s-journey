@@ -54,7 +54,7 @@ export const en = {
   home: {
     urduLine: "عمرہ اور حج کی بکنگ جاری ہے",
     title: "Umrah from Pakistan, arranged in person",
-    subtitle: "Visa, flights, Haram hotels and ziyarat, from a licensed office on 6th Road, Rawalpindi.",
+    subtitle: "Visa, flights, hotels in Makkah and Madinah, and ziyarat, from a licensed office on 6th Road, Rawalpindi.",
     nextGroup: "Next group",
     factLicence: "Government licence",
     factYears: "Arranging Umrah",
@@ -70,7 +70,7 @@ export const en = {
     servicesText: "Your quote lists each of these separately, so you can see what you are paying for.",
     services: [
       { title: "Umrah visa and insurance", text: "You send us the documents. We prepare the visa application, add the insurance that comes with it and tell you when it is approved." },
-      { title: "Return flights", text: "Flights from Islamabad or Lahore on Saudia, PIA, airblue or SereneAir, booked for your dates." },
+      { title: "Return flights", text: "Flights from Islamabad or Lahore on Saudia, PIA or airblue, booked for your dates." },
       { title: "Hotels in Makkah and Madinah", text: "You choose how close to the Haram you want to stay. We give you the hotel name and walking distance before you confirm." },
       { title: "Transport and ziyarat", text: "Airport transfers, the road journey between Makkah and Madinah, and ziyarat of the main sites in both cities." },
     ],
@@ -79,7 +79,7 @@ export const en = {
     steps: [
       { title: "Message us your month", text: "Tell us when you want to go, how many people are travelling and whether anyone needs extra help." },
       { title: "Get a written quote", text: "We send the hotel, distance, airline and price on WhatsApp. Ask us anything before you decide." },
-      { title: "Send your documents", text: "Passport, photos and a CNIC copy. Send clear photos on WhatsApp or bring them to the office." },
+      { title: "Send your passport", text: "It is all we need for the visa. Send a clear photo on WhatsApp or bring it to the office." },
       { title: "Travel", text: "Before you leave, we share your tickets, hotel details and group timings." },
     ],
     packagesEyebrow: "Packages",
@@ -111,7 +111,7 @@ export const en = {
       { q: "How long has Karwan-e-Hasnat been operating?", a: "More than 15 years. In that time we have arranged Umrah for 5,000+ pilgrims." },
       { kind: "cost", q: "How much does Umrah cost from Pakistan?", a: "It depends on the month, the airline and how close your hotel is to the Haram. Ramadan and the December holidays cost more than quieter months. Send us your month and the number of travellers on WhatsApp and we will reply with a current price." },
       { q: "How long does the Umrah visa take?", a: "It varies with the season and Saudi rules at the time. Send your documents as early as you can and we will tell you the current processing time." },
-      { q: "What documents do I need for Umrah?", a: "A passport valid for at least six months, two passport-size photos with a white background and a copy of your CNIC. A vaccination certificate may also be needed under current rules." },
+      { q: "What documents do I need for Umrah?", a: "For the visa, only your passport. It must be valid for at least seven more months. To travel, you also need a NADRA vaccination certificate for polio and meningitis." },
       { q: "Which airports do your groups fly from?", a: "Our groups fly from Islamabad or Lahore. The departure city for each group is shown in the group dates on our packages page." },
       { q: "Can elderly parents travel with your group?", a: "Yes. Tell us how far they can walk and what help they need. We can then suggest a hotel close to the Haram and plan a slower pace for them." },
       { q: "Can we pay in instalments?", a: "It depends on the package and how far away the departure date is. Ask when you request your quote and we will explain the options." },
@@ -143,6 +143,7 @@ export const en = {
     prices: {
       title: "Umrah package prices",
       from: "from {price}",
+      withTicket: "with flight ticket",
       included: "Includes visa, transport, hotels in Makkah and Madinah, and ziyarat in both cities.",
       updated: "Prices per person in PKR, updated {date}. Distances are approximate, from the Haram. Tap a hotel name to see its photos.",
       caption: "Umrah package prices per person in PKR: {title}",
@@ -170,7 +171,7 @@ export const en = {
     itineraryTitle: "What a 21-day Umrah usually looks like",
     itinerary: [
       { title: "Depart", text: "Flight from Islamabad or Lahore to Jeddah" },
-      { title: "Makkah", text: "About 12 nights near the Haram" },
+      { title: "Makkah", text: "About 12 nights, at the hotel you choose" },
       { title: "Madinah", text: "About 8 nights, with ziyarat" },
       { title: "Return", text: "Flight back to Pakistan" },
     ],
@@ -183,7 +184,7 @@ export const en = {
       { title: "Shuttle", text: "Hotel bus to the Haram, usually the cheapest option." },
     ],
     docsTitle: "Documents you will need",
-    docs: ["Passport valid for at least 6 months", "2 passport-size photos (white background)", "CNIC copy", "Vaccination certificate, if required"],
+    docs: ["For the visa: passport valid for at least 7 more months", "To travel: NADRA vaccination certificate (polio and meningitis)"],
     hajjEyebrow: "Planning Hajj?",
     hajjTitle: "Contact us early",
     hajjText: "Hajj places and dates are set by the government each year. We can help with registration and tell you what is needed this year.",
@@ -215,7 +216,6 @@ export const en = {
   estimator: {
     eyebrow: "Budget",
     title: "Umrah cost estimator",
-    titleNoRates: "Get a price for your trip",
     text: "Pick your options and send them to us on WhatsApp. We confirm the final price after checking flights and hotel availability.",
     package: "Package",
     hotel: "Hotel distance",
@@ -371,9 +371,9 @@ export const en = {
     intro: "Our office is on 6th Road, Rawalpindi. If you live close by, come and talk through your plans. If you live further away, you can start on WhatsApp.",
     packagesLink: "See Umrah packages and group dates",
     sections: [
-      { id: "rawalpindi", title: "Rawalpindi", body: ["Our office is on the first floor of Al-Mustafa Plaza, near Midway Centrum on 6th Road. You can bring your passport, photos and CNIC copy with you, and ask your questions in person before you pay."] },
+      { id: "rawalpindi", title: "Rawalpindi", body: ["Our office is on the first floor of Al-Mustafa Plaza, near Midway Centrum on 6th Road. You can bring your passport with you, and ask your questions in person before you pay."] },
       { id: "islamabad", title: "Islamabad", body: ["The Metrobus from Pak Secretariat towards Saddar stops at 6th Road, after PIMS and Faizabad. Message us when you get off and we will guide you to the office.", "If you can’t come during the day, send us your month and the number of travellers on WhatsApp and we will reply with a written quote."] },
-      { id: "murree", title: "Murree and the Galiyat", body: ["You don’t need to come down to Rawalpindi to get a price. Tell us your month on WhatsApp and send clear photos of your documents.", "In winter, snow can slow the road from Murree. Allow extra time to reach the airport, or stay the night before in Rawalpindi or Islamabad."] },
+      { id: "murree", title: "Murree and the Galiyat", body: ["You don’t need to come down to Rawalpindi to get a price. Tell us your month on WhatsApp and send a clear photo of your passport.", "In winter, snow can slow the road from Murree. Allow extra time to reach the airport, or stay the night before in Rawalpindi or Islamabad."] },
       { id: "kashmir", title: "Kashmir", body: ["The journey to our office is a long one, so ask us everything by phone or WhatsApp first. Your quote names the hotel, its distance from the Haram, the airline and the transport, so your family can read it together at home.", "If relatives are joining you from different towns, tell us at the start so we can quote for everyone together."] },
       { id: "nearby", title: "Nearby cities", body: ["We also help families from Taxila, Wah Cantt, Attock, Gujar Khan, Jhelum, Chakwal, Haripur and Abbottabad. If your city isn’t listed, message us anyway: we serve pilgrims from all over Pakistan."] },
     ],
@@ -409,7 +409,7 @@ export const en = {
         description: "Umrah packing checklist for pilgrims from Pakistan: documents, ihram, footwear, medicines, fragrance-free toiletries and the Saudi type G plug adapter.",
         intro: "Tick items as you pack. Your ticks are saved on this device.",
         sections: [
-          { id: "documents", title: "Documents", items: ["Passport (valid 6+ months)", "Visa and insurance copies", "Flight tickets", "CNIC", "Hotel details", "Vaccination certificate, if required", "Photocopies of everything, kept separately"] },
+          { id: "documents", title: "Documents", items: ["Passport (valid 7+ months)", "Visa and insurance copies", "Flight tickets", "CNIC", "Hotel details", "NADRA vaccination certificate (polio and meningitis)", "Photocopies of everything, kept separately"] },
           { id: "ihram", title: "Ihram and clothing", items: ["Two sets of ihram (men)", "Ihram belt with pocket", "Modest, comfortable clothing (women)", "Light everyday clothes", "A light shawl or jacket for air-conditioned mosques"] },
           { id: "footwear", title: "Footwear", items: ["Comfortable walking shoes", "Open sandals for ihram", "A small bag to carry your shoes in the mosque"] },
           { id: "health", title: "Medicines and health", items: ["Regular medicines with prescriptions", "Pain relief and fever tablets", "Plasters and blister care", "Oral rehydration sachets", "Face masks"] },

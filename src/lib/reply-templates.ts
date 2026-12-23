@@ -51,7 +51,7 @@ export function buildReply(kind: ReplyKind, lang: ReplyLang, e: EnquiryLike, pac
       case "details":
         return `السلام علیکم ${name}،\n\nکاروانِ حسنات سے رابطہ کرنے کا شکریہ۔ درست قیمت بتانے کے لیے براہِ کرم یہ معلومات بھیج دیں:\n1. سفر کی پسندیدہ تاریخیں\n2. بڑوں اور بچوں کی تعداد\n3. ہوٹل کی ترجیح (حرم کے قریب، پیدل فاصلے پر یا شٹل)\n4. روانگی کا شہر (اسلام آباد یا لاہور)\n\nجزاک اللہ خیر۔`;
       case "docs":
-        return `السلام علیکم ${name}،\n\nعمرہ ویزا کے لیے براہِ کرم یہ دستاویزات بھیج دیں:\n• پاسپورٹ (کم از کم 6 ماہ کی میعاد)، پہلے صفحے کی واضح تصویر\n• سفید بیک گراؤنڈ والی 2 پاسپورٹ سائز تصاویر\n• شناختی کارڈ کی کاپی\n• ویکسینیشن سرٹیفکیٹ، اگر درکار ہو\n\nآپ واضح تصاویر یہیں واٹس ایپ پر بھیج سکتے ہیں یا المصطفیٰ پلازہ، سکستھ روڈ، راولپنڈی میں ہمارے دفتر تشریف لا سکتے ہیں۔`;
+        return `السلام علیکم ${name}،\n\nعمرہ ویزا کے لیے ہمیں صرف آپ کا پاسپورٹ چاہیے، جس کی میعاد میں کم از کم 7 ماہ باقی ہوں۔ براہِ کرم پہلے صفحے کی واضح تصویر بھیج دیں۔\n\nسفر کے لیے پولیو اور گردن توڑ بخار (میننجائٹس) کی ویکسین کا نادرا سرٹیفکیٹ بھی ضروری ہے۔\n\nآپ تصویر یہیں واٹس ایپ پر بھیج سکتے ہیں یا پاسپورٹ لے کر المصطفیٰ پلازہ، سکستھ روڈ، راولپنڈی میں ہمارے دفتر تشریف لا سکتے ہیں۔`;
       case "followup":
         return `السلام علیکم ${name}،\n\nآپ کی عمرہ انکوائری${pkg ? ` (${pkg})` : ""} کے سلسلے میں یاد دہانی۔ آنے والے گروپس میں نشستیں محدود ہیں، اگر آپ نشست محفوظ کروانا چاہیں یا کوئی سوال ہو تو ضرور بتائیں۔\n\nجزاک اللہ خیر،\nکاروانِ حسنات ٹریول اینڈ ٹورز`;
     }
@@ -64,7 +64,7 @@ export function buildReply(kind: ReplyKind, lang: ReplyLang, e: EnquiryLike, pac
     case "details":
       return `Assalam-o-Alaikum ${name},\n\nThank you for contacting Karwan-e-Hasnat. To prepare an accurate quote, could you please confirm:\n1. Your preferred travel dates\n2. Number of adults and children\n3. Hotel preference (close to the Haram, walking distance or shuttle)\n4. Departure city (Islamabad or Lahore)\n\nJazakAllah khair.`;
     case "docs":
-      return `Assalam-o-Alaikum ${name},\n\nFor the Umrah visa, please send us:\n• Passport (valid for at least 6 months), a clear photo of the first page\n• 2 passport-size photos with a white background\n• CNIC copy\n• Vaccination certificate, if required\n\nYou can send clear photos here on WhatsApp or bring them to our office at Al-Mustafa Plaza, 6th Road, Rawalpindi.`;
+      return `Assalam-o-Alaikum ${name},\n\nFor the Umrah visa, we only need your passport, valid for at least 7 more months. Please send a clear photo of the first page.\n\nTo travel, you will also need a NADRA vaccination certificate for polio and meningitis.\n\nYou can send the photo here on WhatsApp or bring your passport to our office at Al-Mustafa Plaza, 6th Road, Rawalpindi.`;
     case "followup":
       return `Assalam-o-Alaikum ${name},\n\nJust following up on your Umrah enquiry${pkg ? ` for the ${pkg}` : ""}. Seats on the coming groups are limited, so please let us know if you would like us to reserve a place or if you have any questions.\n\nJazakAllah khair,\nKarwan-e-Hasnat Travel & Tours`;
   }
