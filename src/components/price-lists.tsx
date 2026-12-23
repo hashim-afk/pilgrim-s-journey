@@ -1,13 +1,17 @@
+import { Link } from "@tanstack/react-router";
 import { MessageCircle } from "lucide-react";
 import { SectionHeading } from "@/components/site-shell";
+import { detailOf } from "@/lib/hotel-details";
+import type { HotelCity } from "@/lib/hotels";
 import { currentPriceLists, lowest, pkr } from "@/lib/price-lists";
 import { whatsappLink, type PriceHotel, type PriceList, type RoomPrices } from "@/lib/site-data";
 import { fmt, Ltr, useI18n } from "@/i18n/context";
 
 const ROOMS = ["sharing", "quad", "triple", "double"] as const;
 
-function HotelNames({ hotels }: { hotels: PriceHotel[] }) {
-  const { t } = useI18n();
+/** Hotels under the names the Hotels page uses, each leading to its own page when it has one. */
+function HotelNames({ hotels, city }: { hotels: PriceHotel[]; city: HotelCity }) {
+  const { t, l } = useI18n();
   const p = t.packages.prices;
   return hotels.map((h, i) => {
     const facts = [
@@ -16,10 +20,22 @@ function HotelNames({ hotels }: { hotels: PriceHotel[] }) {
       h.metres && fmt(p.metres, { n: h.metres.toLocaleString("en-US") }),
       h.shuttle && p.shuttle,
     ].filter(Boolean);
+    const detail = detailOf({ name: h.name, city });
+    const name = detail ? l(detail.name) : <Ltr>{h.name}</Ltr>;
     return (
       <span key={h.name}>
         {i > 0 && " / "}
-        <Ltr>{h.name}</Ltr>{" "}
+        {detail && detail.photos.length > 0 ? (
+          <Link
+            to="/hotels/$slug"
+            params={{ slug: detail.slug }}
+            className="text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+          >
+            {name}
+          </Link>
+        ) : (
+          name
+        )}{" "}
         <span className="text-sm font-normal text-muted-foreground">
           ({facts.join(t.common.listComma)})
         </span>
@@ -109,11 +125,11 @@ function PriceTable({ list }: { list: PriceList }) {
                 <span className="sr-only">{fmt(p.package, { n: i + 1 })}: </span>
                 <span className="block">
                   <span className="font-normal text-muted-foreground">{p.makkah}:</span>{" "}
-                  <HotelNames hotels={pkg.makkah} />
+                  <HotelNames hotels={pkg.makkah} city="makkah" />
                 </span>
                 <span className="block">
                   <span className="font-normal text-muted-foreground">{p.madinah}:</span>{" "}
-                  <HotelNames hotels={pkg.madinah} />
+                  <HotelNames hotels={pkg.madinah} city="madina" />
                 </span>
               </th>
             </tr>

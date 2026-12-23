@@ -109,6 +109,8 @@ export function packageWhatsApp(nameEn: string) {
 /* HOW TO UPDATE: change the numbers, `updated` and `showUntil`.       */
 /*  - Prices are PKR per person. null = not offered in that room type. */
 /*  - A package without `days15`/`days21` shows "Price on request".    */
+/*  - Write hotel names as on the poster. src/lib/hotel-details.ts     */
+/*    (`match`) turns them into the website name and the hotel page.  */
 /*  - After `showUntil` a list hides itself, so old prices never show. */
 /* ------------------------------------------------------------------ */
 export type RoomPrices = [sharing: number | null, quad: number, triple: number, double: number];
@@ -140,9 +142,11 @@ const emarAndulusia: PriceHotel = { name: "Emar Andulusia", metres: 350, stars: 
 const najoomAlFiddi: PriceHotel = { name: "Najoom Al Fiddi", shuttle: true };
 const kinanMadina: PriceHotel = { name: "Kinan Madina", metres: 900 };
 const darAjyal: PriceHotel = { name: "Dar Ajyal 1", metres: 800 };
-const dyarHijaz: PriceHotel = { name: "Dyar Hijaz", metres: 650 };
+/** 600 m on one poster and 650 m on two; 600 as saved under Admin → Hotels. */
+const dyarHijaz: PriceHotel = { name: "Dyar Hijaz", metres: 600 };
 const ansarPlus: PriceHotel = { name: "Ansar Plus", metres: 550 };
-const ruaKhairWidyar: PriceHotel = { name: "Rua Khair / Widyar", metres: 400 };
+const ruaKhair: PriceHotel = { name: "Rua Khair", metres: 400 };
+const widyar: PriceHotel = { name: "Widyar", metres: 400 };
 const ruaTaiba: PriceHotel = { name: "Rua Taiba", metres: 200, central: true };
 const novotel: PriceHotel = { name: "Novotel", metres: 150, stars: 4 };
 
@@ -161,7 +165,7 @@ export const priceLists: PriceList[] = [
       { makkah: [hibaHijra], madinah: [darAjyal], days21: [273000, 283000, 304000, 347000], days15: [257000, 264000, 279000, 308000] },
       { makkah: [loloTouheed], madinah: [dyarHijaz], days21: [277000, 283000, 312000, 358000], days15: [261000, 268000, 285000, 317000] },
       { makkah: [jafria], madinah: [ansarPlus], days21: [283000, 294000, 319000, 369000], days15: [264000, 272000, 289000, 324000] },
-      { makkah: [jawraBait], madinah: [ruaKhairWidyar], days21: [304000, 314000, 345000, 408000], days15: [278000, 285000, 307000, 349000] },
+      { makkah: [jawraBait], madinah: [ruaKhair, widyar], days21: [304000, 314000, 345000, 408000], days15: [278000, 285000, 307000, 349000] },
       { makkah: [jawraBait], madinah: [ruaTaiba], days21: [331000, 351000, 395000, 482000], days15: [295000, 308000, 337000, 397000] },
       { makkah: [bloraTulDurra], madinah: [ruaTaiba], days21: [368000, 384000, 439000, 548000], days15: [322000, 332000, 371000, 445000] },
       { makkah: [emarAndulusia], madinah: [novotel], days21: [null, 431000, 484000, 611000], days15: [null, 367000, 403000, 491000] },
@@ -179,9 +183,9 @@ export const priceLists: PriceList[] = [
     packages: [
       { makkah: [{ name: "Ajwa Ziafa", shuttle: true }], madinah: [najoomAlFiddi], days21: [276000, 289000, 309000, 349000], days15: [262000, 271000, 284000, 312000] },
       { makkah: [{ ...qilaAjyad, shuttle: true }], madinah: [darAjyal], days21: [291000, 303000, 327000, 376000], days15: [272000, 280000, 297000, 331000] },
-      { makkah: [loloTouheed], madinah: [{ ...dyarHijaz, metres: 600 }], days21: [324000, 343000, 379000, 454000], days15: [297000, 310000, 337000, 389000] },
+      { makkah: [loloTouheed], madinah: [dyarHijaz], days21: [324000, 343000, 379000, 454000], days15: [297000, 310000, 337000, 389000] },
       { makkah: [jafria], madinah: [ansarPlus], days21: [327000, 343000, 381000, 457000], days15: [298000, 310000, 336000, 390000] },
-      { makkah: [{ ...jawraBait, name: "Jawra Bait" }], madinah: [ruaKhairWidyar], days21: [340000, 357000, 400000, 486000], days15: [307000, 319000, 349000, 409000] },
+      { makkah: [{ ...jawraBait, name: "Jawra Bait" }], madinah: [ruaKhair, widyar], days21: [340000, 357000, 400000, 486000], days15: [307000, 319000, 349000, 409000] },
       { makkah: [bloraTulDurra], madinah: [ruaTaiba], days21: [377000, 390000, 443000, 551000], days15: [332000, 341000, 379000, 454000] },
       { makkah: [emarAndulusia], madinah: [ruaTaiba], days21: [null, 424000, 481000, 608000], days15: [null, 367000, 408000, 497000] },
       { makkah: [{ name: "Voco", stars: 5, shuttle: true }], madinah: [{ name: "Novotel", stars: 4 }, { name: "Zawar International", stars: 3, metres: 200 }] },
@@ -203,7 +207,7 @@ export const priceLists: PriceList[] = [
       { makkah: [hibaHijra], madinah: [darAjyal], days21: [92000, 102000, 121000, 159000], days15: [78000, 84000, 98000, 125000] },
       { makkah: [loloTouheed], madinah: [dyarHijaz], days21: [93000, 103000, 123000, 163000], days15: [78000, 85000, 99000, 127000] },
       { makkah: [jafria], madinah: [ansarPlus], days21: [101000, 111000, 133000, 177000], days15: [84000, 91000, 106000, 138000] },
-      { makkah: [jawraBait], madinah: [ruaKhairWidyar], days21: [111000, 123000, 149000, 202000], days15: [91000, 99000, 117000, 154000] },
+      { makkah: [jawraBait], madinah: [ruaKhair, widyar], days21: [111000, 123000, 149000, 202000], days15: [91000, 99000, 117000, 154000] },
       { makkah: [jawraBait], madinah: [ruaTaiba], days21: [119000, 132000, 161000, 220000], days15: [96000, 105000, 125000, 165000] },
       { makkah: [bloraTulDurra], madinah: [ruaTaiba], days21: [143000, 152000, 189000, 261000], days15: [114000, 119000, 145000, 196000] },
       { makkah: [emarAndulusia], madinah: [novotel] },

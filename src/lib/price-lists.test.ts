@@ -8,6 +8,7 @@ import {
   lowestWithTicket,
   pakistanToday,
 } from "./price-lists";
+import { detailOf } from "./hotel-details";
 import { priceLists } from "./site-data";
 
 const day = (d: string) => new Date(`${d}T12:00:00+05:00`);
@@ -35,6 +36,15 @@ describe("price lists", () => {
     ]);
     expect(currentPriceLists(day("2027-02-01")).map((l) => l.id)).toEqual(["ramadan", "after-eid"]);
     expect(currentPriceLists(day("2027-03-09"))).toEqual([]);
+  });
+  it("every hotel on a price list is one the Hotels page knows, so names and links always match", () => {
+    for (const list of priceLists)
+      for (const p of list.packages) {
+        for (const h of p.makkah)
+          expect(detailOf({ name: h.name, city: "makkah" }), h.name).toBeTruthy();
+        for (const h of p.madinah)
+          expect(detailOf({ name: h.name, city: "madina" }), h.name).toBeTruthy();
+      }
   });
   it("uses the date in Pakistan", () => {
     expect(pakistanToday(new Date("2027-01-31T19:30:00Z"))).toBe("2027-02-01");
