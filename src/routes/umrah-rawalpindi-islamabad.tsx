@@ -5,7 +5,8 @@ import { GuideSections } from "@/components/guide-layout";
 import { CtaBand, PageHeader } from "@/components/site-shell";
 import { business } from "@/lib/site-data";
 import { pageHead } from "@/lib/seo";
-import { dicts, useI18n } from "@/i18n/context";
+import { lowestWithTicket, pkr } from "@/lib/price-lists";
+import { dicts, fmt, useI18n } from "@/i18n/context";
 
 // One page for the cities near the office, so people searching from there find something useful. Keep it one page:
 // Google treats a near-copy per city as spam ("doorway abuse").
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/umrah-rawalpindi-islamabad")({
 function LocalPage() {
   const { t, l } = useI18n();
   const p = t.local;
+  const from = lowestWithTicket();
   return (
     <>
       <PageHeader title={p.title} intro={p.intro} />
@@ -28,6 +30,7 @@ function LocalPage() {
         <div className="page-container">
           <div className="max-w-3xl">
             <GuideSections sections={p.sections} />
+            {from && <p className="mb-8 text-lg leading-8">{fmt(t.packages.prices.localLine, { d15: pkr(from.d15), d21: pkr(from.d21) })}</p>}
             <address className="border-t border-border pt-8 not-italic leading-8">
               {l(business.office)}
             </address>
