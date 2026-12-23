@@ -19,6 +19,7 @@ import { SiteShell } from "@/components/site-shell";
 import { LanguageProvider, langBootScript } from "@/i18n/context";
 import { langOfHref } from "@/lib/site-paths";
 import { business } from "@/lib/site-data";
+import { updateAnalytics } from "@/lib/analytics";
 import { ContentProvider, fetchSiteContent } from "@/lib/content";
 import { Button } from "@/components/ui/button";
 
@@ -134,6 +135,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const content = Route.useLoaderData();
   const isAdmin = useLocation({ select: (l) => l.pathname.startsWith("/admin") });
+  useEffect(() => updateAnalytics(isAdmin), [isAdmin]);
 
   return (
     <QueryClientProvider client={queryClient}>

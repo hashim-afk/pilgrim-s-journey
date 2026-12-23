@@ -11,10 +11,10 @@ test("the server sends each language complete, with its own title and links to t
   expect(en).toMatch(/<html[^>]* lang="en" dir="ltr"/);
   expect(ur).toMatch(/<html[^>]* lang="ur" dir="rtl"/);
   expect(ur).toMatch(/<title>[^<]*عمرہ پیکجز/);
-  expect(ur).toContain('rel="canonical" href="https://karwan-e-hasnat.vercel.app/ur/packages"');
+  expect(ur).toContain('rel="canonical" href="https://karwanehasnat.com/ur/packages"');
   for (const html of [en, ur]) {
     expect(html).toMatch(/hrefLang="ur" href="[^"]*\/ur\/packages"/);
-    expect(html).toMatch(/hrefLang="x-default" href="[^"]*app\/packages"/);
+    expect(html).toMatch(/hrefLang="x-default" href="[^"]*com\/packages"/);
   }
   expect(ur).toContain('href="/ur/contact"');
   // Closed FAQ answers are in the page for search engines.

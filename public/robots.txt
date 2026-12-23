@@ -3,4 +3,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-Sitemap: https://karwan-e-hasnat.vercel.app/sitemap.xml
+Sitemap: https://karwanehasnat.com/sitemap.xml
