@@ -1,12 +1,15 @@
 import { PageHeader } from "@/components/site-shell";
+import { HotelCard, HotelLines } from "@/components/hotels";
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState, type KeyboardEvent } from "react";
-import { Bus, Footprints } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
 import { pageHead } from "@/lib/seo";
-import { coverOf, distanceLabel, fetchHotels, HOTEL_CITIES, HOTELS_HERO_URL, hotelsIn, type HotelCity, type SiteHotel } from "@/lib/hotels";
-import { dicts, fmt, Ltr, useI18n } from "@/i18n/context";
+import { detailOf, photosOf } from "@/lib/hotel-details";
+import { fetchHotels, HOTEL_CITIES, HOTELS_HERO_URL, hotelsIn, type HotelCity, type SiteHotel } from "@/lib/hotels";
+import { dicts, fmt, useI18n } from "@/i18n/context";
 
-export const Route = createFileRoute("/hotels")({
+export const Route = createFileRoute("/hotels/")({
+  // The chosen city is in the address, so coming back from a Madinah hotel opens the Madinah list again.
+  validateSearch: (search: Record<string, unknown>): { city?: "madina" } => (search["city"] === "madina" ? { city: "madina" } : {}),
   head: ({ match }) => pageHead({ path: "/hotels", lang: match.context.lang, ...dicts[match.context.lang].seo.hotels }),
   loader: () => fetchHotels(),
   staleTime: 60_000,
@@ -35,8 +38,8 @@ function HotelsPending() {
     <section className="section-space"><div className="page-container">
       <p role="status" className="sr-only">{t.hotels.loading}</p>
       <div aria-hidden="true" className="mx-auto h-14 max-w-md animate-pulse rounded-lg bg-muted" />
-      <div aria-hidden="true" className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((i) => <div key={i} className="card-surface overflow-hidden"><div className="aspect-[4/3] animate-pulse bg-muted" /><div className="space-y-3 p-5"><div className="h-5 w-2/3 animate-pulse rounded bg-muted" /><div className="h-4 w-1/2 animate-pulse rounded bg-muted" /></div></div>)}
+      <div aria-hidden="true" className="mt-10 grid gap-6 md:grid-cols-2 lg:gap-8">
+        {[0, 1].map((i) => <div key={i} className="card-surface overflow-hidden"><div className="aspect-[3/2] animate-pulse bg-muted" /><div className="space-y-3 p-5"><div className="h-5 w-2/3 animate-pulse rounded bg-muted" /><div className="h-4 w-1/2 animate-pulse rounded bg-muted" /></div></div>)}
       </div>
     </div></section>
   </>;
@@ -46,14 +49,16 @@ function HotelsPending() {
 function HotelsBrowser({ hotels, failed }: { hotels: SiteHotel[]; failed: boolean }) {
   const { t, dir } = useI18n();
   const h = t.hotels;
-  const [city, setCity] = useState<HotelCity>("makkah");
+  const city: HotelCity = Route.useSearch().city ?? "makkah";
+  const navigate = Route.useNavigate();
+  const setCity = (c: HotelCity) => void navigate({ search: c === "madina" ? { city: c } : {}, replace: true, resetScroll: false });
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const label = (c: HotelCity) => (c === "makkah" ? h.makkah : h.madina);
   const cityName = (c: HotelCity) => (c === "makkah" ? h.cityMakkah : h.cityMadina);
   const list = hotelsIn(hotels, city);
-  // Hotels with a photo come first; the others are smaller cards without an empty picture.
-  const withPhoto = list.filter((x) => coverOf(x));
-  const withoutPhoto = list.filter((x) => !coverOf(x));
+  const hasPhotos = (x: SiteHotel) => photosOf(x, detailOf(x)).length > 0;
+  const withPhoto = list.filter(hasPhotos);
+  const withoutPhoto = list.filter((x) => !hasPhotos(x));
 
   // Arrow keys move between the two tabs (Home/End too), as screen-reader users expect.
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -81,6 +86,7 @@ function HotelsBrowser({ hotels, failed }: { hotels: SiteHotel[]; failed: boolea
               onClick={() => setCity(c)} onKeyDown={(e) => onKey(e, i)}
               className={`min-h-12 cursor-pointer rounded-lg px-3 text-sm font-bold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 sm:text-base ${active ? "bg-primary text-primary-foreground shadow" : "text-primary hover:bg-muted"}`}>
               {label(c)}
+              {!failed && <span className={`ms-2 text-sm font-medium ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`} aria-hidden="true">{hotelsIn(hotels, c).length}</span>}
             </button>
           );
         })}
@@ -92,45 +98,16 @@ function HotelsBrowser({ hotels, failed }: { hotels: SiteHotel[]; failed: boolea
         ) : list.length === 0 ? (
           <p className="card-surface mx-auto max-w-xl p-6 text-center text-muted-foreground">{fmt(h.empty, { city: cityName(city) })}</p>
         ) : (
-          <div className="space-y-6">
-            {[withPhoto, withoutPhoto].filter((group) => group.length > 0).map((group, i) => (
-              <ul key={i} className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {group.map((hotel) => <li key={hotel.id} className="flex"><HotelCard hotel={hotel} cityName={cityName(hotel.city)} /></li>)}
+          <>
+            {withPhoto.length > 0 && (
+              <ul className="grid gap-6 md:grid-cols-2 lg:gap-8">
+                {withPhoto.map((hotel, i) => <li key={hotel.id} className="flex min-w-0"><HotelCard hotel={hotel} headingLevel="h2" eager={i < 2} /></li>)}
               </ul>
-            ))}
-          </div>
+            )}
+            {withoutPhoto.length > 0 && <HotelLines hotels={withoutPhoto} city={city} />}
+          </>
         )}
       </div>
     </div></section>
-  );
-}
-
-function HotelCard({ hotel, cityName }: { hotel: SiteHotel; cityName: string }) {
-  const { t } = useI18n();
-  const h = t.hotels;
-  const cover = coverOf(hotel);
-  // Only what has been saved is shown: no category for "None", no distance when blank, no shuttle text for "No".
-  const category = hotel.category !== "none" ? h.categories[hotel.category] : null;
-  const distance = distanceLabel(hotel.distance_m, "{m}");
-  const [before = "", after = ""] = h.distance.split("{m}");
-  return (
-    <article className="card-surface flex w-full flex-col overflow-hidden">
-      {cover && (
-        <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-          <img src={cover.url} alt={fmt(h.photoAlt, { name: hotel.name, city: cityName })} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-          {category && <span className="absolute start-3 top-3 rounded-sm bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground shadow-sm">{category}</span>}
-        </div>
-      )}
-      <div className="flex flex-1 flex-col gap-3 p-5">
-        <h2 dir="ltr" className="text-start font-display text-xl leading-snug break-words rtl:text-end">{hotel.name}</h2>
-        {!cover && category && <p className="text-sm font-semibold text-primary">{category}</p>}
-        {(distance || hotel.shuttle) && (
-          <ul className="mt-auto flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
-            {distance && <li className="inline-flex items-center gap-1.5"><Footprints className="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" /><span>{before}<Ltr>{distance}</Ltr>{after}</span></li>}
-            {hotel.shuttle && <li className="inline-flex items-center gap-1.5 rounded-full bg-secondary/10 px-2.5 py-0.5 font-semibold text-primary"><Bus className="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />{h.shuttle}</li>}
-          </ul>
-        )}
-      </div>
-    </article>
   );
 }
