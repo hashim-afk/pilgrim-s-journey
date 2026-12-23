@@ -28,7 +28,12 @@ export const business = {
   /** Social pages, linked from the footer and the contact page. Leave one empty to hide its link. */
   facebook: "https://www.facebook.com/karwaneHasnat3232/",
   instagram: "https://www.instagram.com/karwanehasnat/",
-  airlines: ["Saudia (Saudi Arabian Airlines)", "PIA", "airblue"],
+  /** Shown with their logos on the home page. The logo for each `id` is in src/components/airline-logos.tsx. */
+  airlines: [
+    { id: "saudia", name: "Saudia" },
+    { id: "pia", name: "PIA" },
+    { id: "airblue", name: "airblue" },
+  ] as const,
   /**
    * Full public website address (no trailing slash). Used for Google canonical links,
    * the sitemap, share previews and business details for search engines.

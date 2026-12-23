@@ -6,7 +6,9 @@ import { Toaster } from "@/components/ui/sonner";
 import { useContent } from "@/lib/content";
 import { business } from "@/lib/site-data";
 import { Ltr, useI18n, type Lang } from "@/i18n/context";
-import logo from "@/assets/logo.png";
+// No background, for the site's light header and footer. The admin keeps logo.png: its phone top bar is navy, where
+// the logo's navy lettering would disappear.
+import logo from "@/assets/logo-transparent.png";
 
 const navItems = [
   { key: "home", to: "/" },
