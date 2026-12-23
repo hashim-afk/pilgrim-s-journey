@@ -5,6 +5,7 @@ create extension if not exists pgcrypto;
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if;
 end $$;
 create schema if not exists auth;
 create or replace function auth.jwt() returns jsonb language sql stable as $$
@@ -20,6 +21,11 @@ create or replace function public.fmt_rs(x numeric) returns text language sql im
 $$;
 create sequence public.invoice_number_seq;
 create sequence public.receipt_number_seq;
+
+create table public.enquiries (
+  id uuid primary key default gen_random_uuid(), created_at timestamptz not null default now(), name text not null, phone text not null,
+  package text, travellers integer, preferred_month text, message text, language text, status text not null default 'new', admin_note text
+);
 
 create table public.invoices (
   id uuid primary key default gen_random_uuid(), number text not null, customer_name text not null, customer_phone text not null default '',

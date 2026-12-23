@@ -24,6 +24,7 @@ import { Route as GuidesUmrahStepByStepRouteImport } from './routes/guides.umrah
 import { Route as GuidesUmrahWithElderlyParentsRouteImport } from './routes/guides.umrah-with-elderly-parents'
 import { Route as HotelsIndexRouteImport } from './routes/hotels.index'
 import { Route as HotelsSlugRouteImport } from './routes/hotels.$slug'
+import { Route as ApiAssistantWebhookRouteImport } from './routes/api.assistant.webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -102,6 +103,11 @@ const HotelsSlugRoute = HotelsSlugRouteImport.update({
   path: '/hotels/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAssistantWebhookRoute = ApiAssistantWebhookRouteImport.update({
+  id: '/api/assistant/webhook',
+  path: '/api/assistant/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/hotels/$slug': typeof HotelsSlugRoute
   '/guides/': typeof GuidesIndexRoute
   '/hotels/': typeof HotelsIndexRoute
+  '/api/assistant/webhook': typeof ApiAssistantWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/hotels/$slug': typeof HotelsSlugRoute
   '/guides': typeof GuidesIndexRoute
   '/hotels': typeof HotelsIndexRoute
+  '/api/assistant/webhook': typeof ApiAssistantWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -154,6 +162,7 @@ export interface FileRoutesById {
   '/hotels/$slug': typeof HotelsSlugRoute
   '/guides/': typeof GuidesIndexRoute
   '/hotels/': typeof HotelsIndexRoute
+  '/api/assistant/webhook': typeof ApiAssistantWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -173,6 +182,7 @@ export interface FileRouteTypes {
     | '/hotels/$slug'
     | '/guides/'
     | '/hotels/'
+    | '/api/assistant/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
     | '/hotels/$slug'
     | '/guides'
     | '/hotels'
+    | '/api/assistant/webhook'
   id:
     | '__root__'
     | '/'
@@ -207,6 +218,7 @@ export interface FileRouteTypes {
     | '/hotels/$slug'
     | '/guides/'
     | '/hotels/'
+    | '/api/assistant/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -225,6 +237,7 @@ export interface RootRouteChildren {
   HotelsSlugRoute: typeof HotelsSlugRoute
   GuidesIndexRoute: typeof GuidesIndexRoute
   HotelsIndexRoute: typeof HotelsIndexRoute
+  ApiAssistantWebhookRoute: typeof ApiAssistantWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -334,6 +347,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HotelsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/assistant/webhook': {
+      id: '/api/assistant/webhook'
+      path: '/api/assistant/webhook'
+      fullPath: '/api/assistant/webhook'
+      preLoaderRoute: typeof ApiAssistantWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -353,6 +373,7 @@ const rootRouteChildren: RootRouteChildren = {
   HotelsSlugRoute: HotelsSlugRoute,
   GuidesIndexRoute: GuidesIndexRoute,
   HotelsIndexRoute: HotelsIndexRoute,
+  ApiAssistantWebhookRoute: ApiAssistantWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

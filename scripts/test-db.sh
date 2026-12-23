@@ -29,6 +29,11 @@ for t in invoice_payment_guard record_invoice_payment undo_quote_approval record
   echo "$OUT"
   if echo "$OUT" | grep -qE 'FAILED|ERROR'; then FAIL=1; fi
 done
+echo "# enquiry_assistant (applied twice)"
+OUT=$(run_suite t_assistant "$ROOT/supabase/tests/bootstrap.sql" "$ROOT/supabase/migrations/20261223_enquiry_assistant.sql" \
+  "$ROOT/supabase/migrations/20261223_enquiry_assistant.sql" "$ROOT/supabase/tests/enquiry_assistant.test.sql")
+echo "$OUT"
+if ! echo "$OUT" | grep -q 'ok - ' || echo "$OUT" | grep -qE 'FAILED|ERROR'; then FAIL=1; fi
 echo "# migrations can be run twice"
 "$PGBIN/createdb" $CONN t_twice
 RERUN=$( { psql -X -q -v ON_ERROR_STOP=1 $CONN -d t_twice -f "$ROOT/supabase/tests/bootstrap.sql" \
