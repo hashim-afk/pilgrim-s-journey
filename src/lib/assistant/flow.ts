@@ -6,8 +6,9 @@ import { EMPTY_LEAD, type AssistantReply, type Channel, type Lead } from "./prom
  *
  * - The assistant answers only while a chat's status is "assistant". Once it is "human" it stays silent until staff
  *   press "Let the assistant answer" in the admin.
- * - A chat becomes "human" when the customer is ready to send documents, asks for a person, sends a file, or needs
- *   something the assistant can't answer; when staff reply themselves; and when anything goes wrong.
+ * - A chat becomes "human" when the customer is ready to send documents, asks for a person, sends a file or voice
+ *   note, or needs something the assistant can't answer; when staff reply themselves; and when anything goes wrong.
+ * - Every handover except staff's own reply sends staff an alert.
  * - A handover saves the lead as an ordinary enquiry, so it appears where website enquiries already do.
  */
 export type ChatMessage = {
@@ -29,6 +30,7 @@ export type Conversation = {
 export type HandoverReason =
   | Exclude<AssistantReply["handover"], "none">
   | "sent_file"
+  | "sent_voice"
   | "staff_replied"
   | "too_many_messages"
   | "assistant_error";
@@ -69,6 +71,8 @@ export type Deps = {
   store: Store;
   ask(input: { channel: Channel; lead: Lead; messages: ChatMessage[] }): Promise<AssistantReply>;
   send(channel: Channel, contactId: string, text: string): Promise<string[]>;
+  /** Tells staff on their phone that a chat needs them. */
+  alert(c: Conversation, lead: Lead, summary: string, reason: HandoverReason): Promise<void>;
   wait(ms: number): Promise<void>;
   log(message: string, error: unknown): void;
 };
@@ -145,7 +149,8 @@ async function reply(d: Deps, id: string) {
   if (chat.status !== "assistant" || last?.role !== "customer") return;
 
   const lastReply = messages.map((m) => m.role !== "customer").lastIndexOf(true);
-  const sentFile = messages.slice(lastReply + 1).some((m) => m.kind === "file");
+  const waiting = messages.slice(lastReply + 1);
+  const sent = (kind: Incoming["kind"]) => waiting.some((m) => m.kind === kind);
   const tooMany = messages.filter((m) => m.role === "assistant").length >= MAX_REPLIES;
   const fallback = isUrdu(last.text) ? FALLBACK.ur : FALLBACK.en;
 
@@ -172,9 +177,11 @@ async function reply(d: Deps, id: string) {
       : answer.handover === "none"
         ? null
         : answer.handover;
-  // A photo may be a passport: staff take over whatever the assistant decided.
-  if (sentFile && reason !== "ready_for_documents" && reason !== "not_an_enquiry")
-    reason = "sent_file";
+  // A photo may be a passport, and nobody has heard a voice note: staff take over whatever the assistant decided.
+  if (reason !== "ready_for_documents" && reason !== "not_an_enquiry") {
+    if (sent("file")) reason = "sent_file";
+    else if (sent("voice")) reason = "sent_voice";
+  }
   // An answer with nothing to send would leave the customer waiting.
   if (!reason && !text) reason = "assistant_error";
 
@@ -187,6 +194,7 @@ async function reply(d: Deps, id: string) {
     await d.store.handOver(id, reason);
     if (reason !== "not_an_enquiry")
       await d.store.saveEnquiry(chat, lead, summary, reason, isUrdu(last.text) ? "ur" : "en");
+    await alertStaff(d, chat, lead, summary, reason);
     if (reason === "not_an_enquiry") return;
   }
 
@@ -211,6 +219,22 @@ async function reply(d: Deps, id: string) {
         "assistant_error",
         isUrdu(last.text) ? "ur" : "en",
       );
+      await alertStaff(d, chat, lead, summary, "assistant_error");
     }
+  }
+}
+
+/** The lead is already saved, so a failed alert must not stop the customer's reply. */
+async function alertStaff(
+  d: Deps,
+  chat: Conversation,
+  lead: Lead,
+  summary: string,
+  reason: HandoverReason,
+) {
+  try {
+    await d.alert(chat, lead, summary, reason);
+  } catch (e) {
+    d.log("staff alert was not sent", e);
   }
 }

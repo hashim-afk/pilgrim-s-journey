@@ -7,6 +7,7 @@ import { askClaude } from "./brain";
 import {
   parseWebhook,
   parseYCloud,
+  sendAlert,
   sendReply,
   signatureIsValid,
   yCloudSignatureIsValid,
@@ -14,7 +15,7 @@ import {
 } from "./channels";
 import { buildFacts } from "./facts";
 import { handleIncoming, type Deps } from "./flow";
-import { supabaseStore } from "./store";
+import { CHANNEL_NAME, HANDOVER_TEXT, supabaseStore } from "./store";
 
 const env = (name: string) => process.env[name]?.trim() ?? "";
 
@@ -52,10 +53,13 @@ export async function handleWebhook(
   } catch {
     return new Response("Bad request", { status: 400 });
   }
-  const messages =
+  // Staff answering an alert from their own number are not a customer.
+  const alertNumber = env("ALERT_WHATSAPP_NUMBER").replace(/\D/g, "");
+  const messages = (
     yCloud === null
       ? parseWebhook(payload, { phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID") })
-      : parseYCloud(payload, { number: env("WHATSAPP_NUMBER") });
+      : parseYCloud(payload, { number: env("WHATSAPP_NUMBER") })
+  ).filter((m) => !alertNumber || m.phone !== alertNumber);
   if (messages.length) run(messages);
   return new Response("ok"); // answered at once; slow deliveries are repeated
 }
@@ -79,6 +83,7 @@ function liveDeps(): Deps {
   const channels = {
     yCloudKey: env("YCLOUD_API_KEY"),
     whatsappNumber: env("WHATSAPP_NUMBER"),
+    alertNumber: env("ALERT_WHATSAPP_NUMBER"),
     whatsappToken: env("WHATSAPP_TOKEN"),
     phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID"),
     messengerToken: env("MESSENGER_TOKEN"),
@@ -89,6 +94,13 @@ function liveDeps(): Deps {
     ask: async (input) =>
       askClaude(claude, { ...input, facts: buildFacts(await fetchSiteContent()) }),
     send: (channel, contactId, text) => sendReply(channels, channel, contactId, text),
+    alert: (c, lead, summary, reason) =>
+      sendAlert(channels, {
+        customer: lead.name ?? c.name ?? "A customer",
+        contact: `${CHANNEL_NAME[c.channel]}, ${lead.phone ?? (c.phone ? `+${c.phone}` : "number not given")}`,
+        reason: HANDOVER_TEXT[reason],
+        summary,
+      }),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     // Customer messages never go to the log, only what failed.
     log: (message, error) =>

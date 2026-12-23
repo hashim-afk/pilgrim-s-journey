@@ -28,18 +28,19 @@ const toConversation = (r: Row): Conversation => ({
   enquiryId: r.enquiry_id,
 });
 
-const HANDOVER_TEXT: Record<HandoverReason, string> = {
+export const HANDOVER_TEXT: Record<HandoverReason, string> = {
   ready_for_documents: "Ready to send documents",
   asked_for_person: "Asked for a person",
   existing_customer: "Has a question about an existing booking",
   cannot_answer: "Needs an answer the assistant doesn't have",
   not_an_enquiry: "Not an enquiry",
   sent_file: "Sent a photo or document",
+  sent_voice: "Sent a voice note",
   staff_replied: "Staff replied",
   too_many_messages: "Long chat, needs a person",
   assistant_error: "The assistant could not reply",
 };
-const CHANNEL_NAME: Record<Channel, string> = {
+export const CHANNEL_NAME: Record<Channel, string> = {
   whatsapp: "WhatsApp",
   messenger: "Facebook",
   instagram: "Instagram",

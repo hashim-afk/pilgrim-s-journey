@@ -6,6 +6,7 @@ import { askClaude, toTurns } from "./brain";
 import {
   parseWebhook,
   parseYCloud,
+  sendAlert,
   sendReply,
   signatureIsValid,
   splitText,
@@ -294,6 +295,10 @@ describe("webhook", () => {
     expect(run).not.toHaveBeenCalled();
     expect((await deliver(signed(now), run)).status).toBe(200);
     expect(run.mock.calls[0]?.[0]).toMatchObject([{ text: "Salam" }]);
+    // Staff replying to an alert are not a customer.
+    vi.stubEnv("ALERT_WHATSAPP_NUMBER", "+92 300 1234567");
+    expect((await deliver(signed(now), run)).status).toBe(200);
+    expect(run).toHaveBeenCalledOnce();
   });
   it("answers Meta's address check only with the right token", async () => {
     const check = (t: string) =>
@@ -320,6 +325,7 @@ describe("sending", () => {
     const cfg = {
       yCloudKey: "",
       whatsappNumber: "",
+      alertNumber: "",
       whatsappToken: "t",
       phoneNumberId: "PN",
       messengerToken: "t",
@@ -346,6 +352,7 @@ describe("sending through YCloud", () => {
   const cfg = {
     yCloudKey: "yk",
     whatsappNumber: "+92 315 0000000",
+    alertNumber: "+92 300 0000001",
     whatsappToken: "",
     phoneNumberId: "",
     messengerToken: "t",
@@ -373,6 +380,27 @@ describe("sending through YCloud", () => {
     expect(calls[2]?.url).toContain("graph.facebook.com");
     expect(calls[2]?.headers["X-API-Key"]).toBeUndefined();
   });
+  it("alerts staff with the approved template, and does nothing without an alert number", async () => {
+    const ok = vi.fn(async () => Response.json({ wamid: "a" }));
+    const values = {
+      customer: "Ali",
+      contact: "WhatsApp",
+      reason: "",
+      summary: "15 days\n\n4 people",
+    };
+    await sendAlert({ ...cfg, alertNumber: "" }, values, ok as unknown as typeof fetch);
+    expect(ok).not.toHaveBeenCalled();
+    await sendAlert(cfg, values, ok as unknown as typeof fetch);
+    const init = (ok.mock.calls as unknown as Array<[string, RequestInit]>)[0]![1];
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({ from: "+923150000000", to: "+923000000001", type: "template" });
+    expect(body.template.components[0].parameters.map((p: { text: string }) => p.text)).toEqual([
+      "Ali",
+      "WhatsApp",
+      "-",
+      "15 days 4 people",
+    ]);
+  });
   it("reports a message YCloud accepted but WhatsApp refused", async () => {
     const no = async () => Response.json({ status: "failed", errorMessage: "outside window" });
     await expect(sendReply(cfg, "whatsapp", "923", "hi", no as typeof fetch)).rejects.toThrow(
@@ -396,7 +424,11 @@ function world(answers: Array<Partial<AssistantReply> | Error>) {
   const messages: Array<ChatMessage & { externalId: string | null }> = [];
   const sent: string[] = [];
   const enquiries: Array<ReturnType<typeof enquiryFromLead>> = [];
-  const state = { active: ["whatsapp", "messenger", "instagram"] as Channel[], sendFails: false };
+  const state = {
+    active: ["whatsapp", "messenger", "instagram"] as Channel[],
+    sendFails: false,
+    alertFails: false,
+  };
   const add = (
     role: ChatMessage["role"],
     text: string,
@@ -415,8 +447,13 @@ function world(answers: Array<Partial<AssistantReply> | Error>) {
       ...a,
     };
   });
+  const alerts: string[] = [];
   const deps: Deps = {
     ask,
+    alert: async (_c, _lead, _summary, reason) => {
+      alerts.push(reason);
+      if (state.alertFails) throw new Error("refused");
+    },
     wait: async () => {},
     log: () => {},
     send: async (_c, _id, text) => {
@@ -464,7 +501,7 @@ function world(answers: Array<Partial<AssistantReply> | Error>) {
       kind: "text",
       ...extra,
     });
-  return { chat, messages, sent, enquiries, state, ask, deps, say };
+  return { chat, messages, sent, alerts, enquiries, state, ask, deps, say };
 }
 
 describe("handling a chat", () => {
@@ -480,6 +517,7 @@ describe("handling a chat", () => {
     await w.say("Ramzan 15 din");
     expect(w.chat.status).toBe("assistant");
     expect(w.enquiries).toEqual([]);
+    expect(w.alerts).toEqual([]);
     await w.say("Theek hai, passport bhej deta hoon");
     expect(w.chat).toMatchObject({ status: "human", reason: "ready_for_documents" });
     expect(w.enquiries).toHaveLength(1);
@@ -493,6 +531,7 @@ describe("handling a chat", () => {
     });
     await w.say("hello?");
     expect(w.sent).toHaveLength(2);
+    expect(w.alerts).toEqual(["ready_for_documents"]);
     expect(w.ask).toHaveBeenCalledTimes(2);
   });
   it("stays silent when switched off, or when the channel isn't chosen", async () => {
@@ -539,6 +578,7 @@ describe("handling a chat", () => {
     expect(w.chat.status).toBe("assistant");
     await w.say("Main Safdar bol raha hoon", { from: "staff", externalId: "phone1" });
     expect(w.chat).toMatchObject({ status: "human", reason: "staff_replied" });
+    expect(w.alerts).toEqual([]);
   });
   it("drops a reply when staff take over while it is being written", async () => {
     const w = world([]);
@@ -553,6 +593,20 @@ describe("handling a chat", () => {
     const w = world([{ reply: "Our team will look at this." }]);
     await w.say("[photo]", { kind: "file" });
     expect(w.chat).toMatchObject({ status: "human", reason: "sent_file" });
+    expect(w.enquiries).toHaveLength(1);
+  });
+  it("hands over a voice note, even if the assistant would carry on", async () => {
+    const w = world([{ reply: "A team member will listen and reply here." }]);
+    await w.say("[voice note]", { kind: "voice" });
+    expect(w.chat).toMatchObject({ status: "human", reason: "sent_voice" });
+    expect(w.enquiries[0]?.message).toContain("Sent a voice note");
+    expect(w.alerts).toEqual(["sent_voice"]);
+  });
+  it("still answers the customer and keeps the lead when the alert fails", async () => {
+    const w = world([{ handover: "cannot_answer", reply: "Our team will reply here." }]);
+    w.state.alertFails = true;
+    await w.say("Child fare?");
+    expect(w.sent).toEqual(["Our team will reply here."]);
     expect(w.enquiries).toHaveLength(1);
   });
   it("leaves private messages to staff without replying or making an enquiry", async () => {
@@ -573,6 +627,7 @@ describe("handling a chat", () => {
     await b.say("hi");
     expect(b.chat.status).toBe("human");
     expect(b.enquiries[0]?.message).toContain("not delivered");
+    expect(b.alerts).toEqual(["assistant_error"]);
   });
   it("hands over a chat that goes on too long", async () => {
     const w = world([]);

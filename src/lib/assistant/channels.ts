@@ -247,6 +247,8 @@ export type ChannelConfig = {
   /** Set when the WhatsApp number is connected through YCloud; otherwise replies go straight to Meta. */
   yCloudKey: string;
   whatsappNumber: string;
+  /** Staff's other WhatsApp number, told when a chat needs a person. Empty: no alerts. */
+  alertNumber: string;
   whatsappToken: string;
   phoneNumberId: string;
   messengerToken: string;
@@ -254,8 +256,11 @@ export type ChannelConfig = {
 };
 
 const GRAPH = "v26.0";
+const YCLOUD_SEND = "https://api.ycloud.com/v2/whatsapp/messages/sendDirectly";
 
-function request(cfg: ChannelConfig, channel: Channel, contactId: string, text: string) {
+type Outgoing = { url: string; headers: Record<string, string>; body: Json };
+
+function request(cfg: ChannelConfig, channel: Channel, contactId: string, text: string): Outgoing {
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
   if (channel === "messenger")
     return {
@@ -273,7 +278,7 @@ function request(cfg: ChannelConfig, channel: Channel, contactId: string, text: 
   const isPhone = /^\d+$/.test(contactId);
   if (cfg.yCloudKey)
     return {
-      url: "https://api.ycloud.com/v2/whatsapp/messages/sendDirectly",
+      url: YCLOUD_SEND,
       headers: { "X-API-Key": cfg.yCloudKey },
       body: {
         from: `+${digits(cfg.whatsappNumber)}`,
@@ -295,6 +300,72 @@ function request(cfg: ChannelConfig, channel: Channel, contactId: string, text: 
   };
 }
 
+async function post(
+  name: string,
+  { url, headers, body }: Outgoing,
+  fetcher: typeof fetch,
+): Promise<Json> {
+  const res = await fetcher(url, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const answer = obj(await res.json().catch(() => null));
+  if (!res.ok || answer["status"] === "failed")
+    throw new Error(
+      `${name} refused the message (${res.status}): ${(str(obj(answer["error"])["message"]) || str(answer["errorMessage"])).slice(0, 200)}`,
+    );
+  return answer;
+}
+
+export const ALERT_TEMPLATE = "customer_needs_reply";
+
+/**
+ * Tells staff that a chat needs them. WhatsApp only lets a business start a chat with an approved template, so its
+ * wording lives in YCloud (docs/enquiry-assistant.md) and only these four values are filled in.
+ */
+export async function sendAlert(
+  cfg: ChannelConfig,
+  values: { customer: string; contact: string; reason: string; summary: string },
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  if (!cfg.yCloudKey || !cfg.alertNumber) return;
+  // Template values may not be empty or hold line breaks or long runs of spaces.
+  const value = (s: string, max: number) => ({
+    type: "text",
+    text: s.replace(/\s+/g, " ").trim().slice(0, max) || "-",
+  });
+  await post(
+    "alert",
+    {
+      url: YCLOUD_SEND,
+      headers: { "X-API-Key": cfg.yCloudKey },
+      body: {
+        from: `+${digits(cfg.whatsappNumber)}`,
+        to: `+${digits(cfg.alertNumber)}`,
+        type: "template",
+        template: {
+          name: ALERT_TEMPLATE,
+          language: { code: "en" },
+          components: [
+            {
+              type: "body",
+              parameters: [
+                value(values.customer, 80),
+                value(values.contact, 80),
+                value(values.reason, 80),
+                value(values.summary, 500),
+              ],
+            },
+          ],
+        },
+      },
+    },
+    fetcher,
+  );
+}
+
 const LIMIT: Record<Channel, number> = { whatsapp: 4000, messenger: 1900, instagram: 950 };
 
 /** Sends one reply and returns WhatsApp's or Meta's id for each part. Throws when it is refused. */
@@ -307,18 +378,7 @@ export async function sendReply(
 ): Promise<string[]> {
   const ids: string[] = [];
   for (const part of splitText(text, LIMIT[channel])) {
-    const { url, headers, body } = request(cfg, channel, contactId, part);
-    const res = await fetcher(url, {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
-    });
-    const answer = obj(await res.json().catch(() => null));
-    if (!res.ok || answer["status"] === "failed")
-      throw new Error(
-        `${channel} refused the message (${res.status}): ${(str(obj(answer["error"])["message"]) || str(answer["errorMessage"])).slice(0, 200)}`,
-      );
+    const answer = await post(channel, request(cfg, channel, contactId, part), fetcher);
     ids.push(
       str(answer["message_id"]) ||
         str(list(answer["messages"])[0]?.["id"]) ||
