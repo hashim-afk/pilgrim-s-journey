@@ -36,6 +36,7 @@ import { RecordSplit, SPLIT_QUERY, useSplitView } from "@/components/admin-layou
 // The redesign's stylesheet: linked from this route only, so the public website never loads it.
 import khCss from "@/styles/admin-kh.css?url";
 
+import { AssistantChat, AssistantPanel } from "@/components/admin-assistant";
 import { AgencyTab } from "@/components/admin-agencies";
 import { TicketsTab } from "@/components/admin-tickets";
 import { ProfitReport } from "@/components/admin-reports";
@@ -694,6 +695,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote, record
         <div className="max-w-3xl"><h1 className="kh-h1">{t.enqTitle}</h1>{!(split && openId) && <p className="mt-1 text-sm text-muted-foreground">{t.enqHelp2}</p>}</div>
         <Button variant="outline" onClick={() => void reload()}><RefreshCw /> {t.refresh}</Button>
       </div>
+      {!(split && openId) && <AssistantPanel onOpenEnquiry={onRecord} />}
       <FilterChips chips={chips} value={filter} onChange={setFilter} label={t.filterLabel} />
       <input type="search" dir="auto" className="field h-11" placeholder={t.enqSearch} aria-label={t.enqSearch} value={query} onChange={(e) => setQuery(e.target.value)} />
 
@@ -714,7 +716,7 @@ function Enquiries({ rows, setRows, reload, packages, onInvoice, onQuote, record
                     <span className="block truncate text-sm text-muted-foreground">{facts || t.enqNoDetails}{r.message ? ` — ${r.message}` : ""}</span>
                   </button>
                   <span className="hidden shrink-0 rounded-full border border-border px-2.5 py-0.5 text-xs font-bold text-muted-foreground sm:inline">{statusLabel(r.status)}</span>
-                  {r.phone && !(split && openId) && <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0" aria-label={fill(t.enqCall, { name: r.name })}><a href={`tel:${r.phone.replace(/[^+0-9]/g, "")}`}><Phone /></a></Button>}
+                  {/\d/.test(r.phone) && !(split && openId) && <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0" aria-label={fill(t.enqCall, { name: r.name })}><a href={`tel:${r.phone.replace(/[^+0-9]/g, "")}`}><Phone /></a></Button>}
                 </div>
               </li>
             );
@@ -771,7 +773,7 @@ function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, on
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {r.phone && <Button variant="whatsapp" onClick={() => setReplying((v) => !v)} aria-expanded={replying}><MessageCircle /> {t.enqReply}</Button>}
+        {/\d/.test(r.phone) && <Button variant="whatsapp" onClick={() => setReplying((v) => !v)} aria-expanded={replying}><MessageCircle /> {t.enqReply}</Button>}
         <Button variant="gold" onClick={() => onQuote(r)}><Calculator /> {t.enqMakeQuote}</Button>
         <Button variant="outline" onClick={() => onInvoice(r)}><FileText /> {t.acFromEnquiry}</Button>
         {/* Delete sits in its own menu, away from the everyday buttons; it still asks first. */}
@@ -779,6 +781,7 @@ function EnquiryDetail({ r, packages, statusLabel, update, remove, onInvoice, on
       </div>
       <ConfirmDialog open={confirmDel} onOpenChange={setConfirmDel} title={`${t.del}?`} body={t.uiCantUndo} confirmLabel={t.del} onConfirm={() => remove(r.id)} />
       {replying && <ReplyBar enquiry={r} packages={packages} onSent={() => { if (r.status === "new") void update(r.id, { status: "contacted" }); }} />}
+      <AssistantChat enquiryId={r.id} />
       <NoteField initial={r.admin_note ?? ""} onSave={(admin_note) => update(r.id, { admin_note: admin_note || null }, t.enqNoteSaved)} />
     </div>
   );
