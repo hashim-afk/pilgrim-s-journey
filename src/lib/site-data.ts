@@ -70,7 +70,7 @@ export const packages: Array<{
     duration: { en: "15 days", ur: "15 دن" },
     price: { en: "Price on enquiry", ur: "قیمت رابطہ کرنے پر" },
     features: [
-      { en: "Visa & insurance", ur: "ویزا اور انشورنس" },
+      { en: "Umrah visa", ur: "عمرہ ویزا" },
       { en: "Return flights (not in after-Eid packages)", ur: "آنے جانے کی پروازیں (عید کے بعد والے پیکجز میں نہیں)" },
       { en: "Shared hotel rooms in Makkah and Madinah", ur: "مکہ اور مدینہ میں شیئرنگ ہوٹل کمرے" },
       { en: "Group transport and ziyarat", ur: "گروپ ٹرانسپورٹ اور زیارات" },
@@ -84,7 +84,7 @@ export const packages: Array<{
     badge: { en: "Most requested", ur: "سب سے زیادہ پسندیدہ" },
     featured: true,
     features: [
-      { en: "Visa & insurance", ur: "ویزا اور انشورنس" },
+      { en: "Umrah visa", ur: "عمرہ ویزا" },
       { en: "Return flights (not in after-Eid packages)", ur: "آنے جانے کی پروازیں (عید کے بعد والے پیکجز میں نہیں)" },
       { en: "Choice of hotels, from 350 m to 1,200 m from the Haram", ur: "حرم سے 350 سے 1,200 میٹر تک ہوٹلوں کا انتخاب" },
       { en: "Longer stay in Madinah", ur: "مدینہ منورہ میں زیادہ قیام" },

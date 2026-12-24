@@ -69,7 +69,7 @@ export const en = {
     servicesTitle: "What our Umrah packages include",
     servicesText: "Your quote lists each of these separately, so you can see what you are paying for.",
     services: [
-      { title: "Umrah visa and insurance", text: "You send us the documents. We prepare the visa application, add the insurance that comes with it and tell you when it is approved." },
+      { title: "Umrah visa", text: "You send us the documents. We prepare the visa application and tell you when it is approved." },
       { title: "Return flights", text: "Flights from Islamabad or Lahore on Saudia, PIA or airblue, booked for your dates." },
       { title: "Hotels in Makkah and Madinah", text: "You choose how close to the Haram you want to stay. We give you the hotel name and walking distance before you confirm." },
       { title: "Transport and ziyarat", text: "Airport transfers, the road journey between Makkah and Madinah, and ziyarat of the main sites in both cities." },
@@ -409,7 +409,7 @@ export const en = {
         description: "Umrah packing checklist for pilgrims from Pakistan: documents, ihram, footwear, medicines, fragrance-free toiletries and the Saudi type G plug adapter.",
         intro: "Tick items as you pack. Your ticks are saved on this device.",
         sections: [
-          { id: "documents", title: "Documents", items: ["Passport (valid 7+ months)", "Visa and insurance copies", "Flight tickets", "CNIC", "Hotel details", "NADRA vaccination certificate (polio and meningitis)", "Photocopies of everything, kept separately"] },
+          { id: "documents", title: "Documents", items: ["Passport (valid 7+ months)", "Copy of your visa", "Flight tickets", "CNIC", "Hotel details", "NADRA vaccination certificate (polio and meningitis)", "Photocopies of everything, kept separately"] },
           { id: "ihram", title: "Ihram and clothing", items: ["Two sets of ihram (men)", "Ihram belt with pocket", "Modest, comfortable clothing (women)", "Light everyday clothes", "A light shawl or jacket for air-conditioned mosques"] },
           { id: "footwear", title: "Footwear", items: ["Comfortable walking shoes", "Open sandals for ihram", "A small bag to carry your shoes in the mosque"] },
           { id: "health", title: "Medicines and health", items: ["Regular medicines with prescriptions", "Pain relief and fever tablets", "Plasters and blister care", "Oral rehydration sachets", "Face masks"] },
@@ -420,7 +420,7 @@ export const en = {
       },
       elderly: {
         title: "Umrah with elderly parents: a practical guide",
-        description: "Umrah with elderly parents: choosing a close hotel, wheelchairs for tawaf and sa'i, medicines, a doctor's letter, pacing the days and travel insurance.",
+        description: "Umrah with elderly parents: choosing a close hotel, wheelchairs for tawaf and sa'i, medicines, a doctor's letter and pacing the days.",
         intro: "Taking your parents for Umrah is a great blessing. With some planning, the trip can be comfortable for them too.",
         sections: [
           { id: "hotel", title: "Choose a close hotel", body: ["A hotel within a few minutes’ walk of the Haram makes a big difference. Your parents can return to rest between prayers instead of staying out for long hours."] },
@@ -429,7 +429,6 @@ export const en = {
           { id: "pacing", title: "Pace the days", body: ["Plan Umrah at a quieter time of day and avoid rushing. Spread ziyarat over several days instead of one long trip."] },
           { id: "rest", title: "Rest and water", body: ["Make sure they drink plenty of water, eat regularly and sleep well. Heat and long walks tire people quickly."] },
           { id: "together", title: "Stay together", body: ["Crowds can be overwhelming. Agree on meeting points, keep a hotel card in their pocket and make sure their phone is charged and has your number."] },
-          { id: "insurance", title: "Travel insurance", body: ["Check what the insurance covers, especially for existing conditions. Keep the policy number and helpline handy."] },
         ],
       },
     },
