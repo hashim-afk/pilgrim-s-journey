@@ -51,7 +51,7 @@ function NotFoundComponent() {
     <ProblemPage
       code="404"
       en={["Page not found", "This page doesn't exist or has moved."]}
-      ur={["صفحہ نہیں ملا", "یہ صفحہ موجود نہیں یا اس کا پتہ بدل گیا ہے۔"]}
+      ur={["صفحہ نہیں ملا", "یہ صفحہ ہٹا دیا گیا ہے یا اس کا پتا بدل گیا ہے۔"]}
     >
       <Button asChild><Link to="/">Home / <span lang="ur" className="font-urdu">ہوم</span></Link></Button>
     </ProblemPage>
@@ -68,7 +68,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <ProblemPage
       en={["This page didn't load", "Something went wrong on our side. Please try again, or message us on WhatsApp."]}
-      ur={["صفحہ نہیں کھل سکا", "ہماری طرف سے کوئی مسئلہ ہوا ہے۔ دوبارہ کوشش کریں یا واٹس ایپ پر پیغام بھیجیں۔"]}
+      ur={["صفحہ نہیں کھل سکا", "خرابی ہماری طرف سے ہے۔ دوبارہ کوشش کریں یا واٹس ایپ پر پیغام بھیج دیں۔"]}
     >
       <Button
         onClick={() => {
@@ -97,11 +97,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
+      // Google only shows an icon whose size is a multiple of 48, so 48 (in the .ico), 96 and 192.
+      { rel: "icon", href: "/favicon.ico", sizes: "48x48" },
+      { rel: "icon", href: "/favicon.png", type: "image/png", sizes: "96x96" },
+      { rel: "icon", href: "/icon-192.png", type: "image/png", sizes: "192x192" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=IBM+Plex+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=IBM+Plex+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400..700&display=swap" },
     ],
     scripts: [{ children: langBootScript }, { type: "application/ld+json", children: JSON.stringify(businessSchema()) }, { type: "application/ld+json", children: JSON.stringify(websiteSchema()) }],
   }),

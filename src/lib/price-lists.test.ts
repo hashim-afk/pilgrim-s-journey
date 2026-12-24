@@ -71,9 +71,9 @@ describe("price lists", () => {
       [ur, "ur"],
     ] as const) {
       const cost = (now: Date) => faqsWithPrices(t, lang, now).find((f) => f.kind === "cost")!.a;
-      expect(cost(day("2026-12-24"))).toContain("PKR 245,000");
+      expect(cost(day("2026-12-24"))).toContain(lang === "ur" ? "245,000 روپے" : "PKR 245,000");
       expect(cost(day("2026-12-24"))).not.toMatch(/\{\w+\}/);
-      expect(cost(day("2027-04-01"))).not.toContain("PKR");
+      expect(cost(day("2027-04-01"))).not.toMatch(/PKR|روپے/);
     }
   });
 });

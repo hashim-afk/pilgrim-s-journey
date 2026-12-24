@@ -83,7 +83,7 @@ function PriceTable({ list }: { list: PriceList }) {
   const date = new Date(`${list.updated}T00:00:00Z`).toLocaleDateString(
     lang === "ur" ? "ur-PK-u-nu-latn" : "en-GB",
     { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" },
-  );
+  ).replace("،", ""); // the browser writes "15 دسمبر، 2026"; Urdu needs no comma there
   return (
     <section
       id={`prices-${list.id}`}
@@ -144,7 +144,7 @@ function PriceTable({ list }: { list: PriceList }) {
       <p className="mt-4 text-sm leading-6 text-muted-foreground">{fmt(p.updated, { date })}</p>
       <a
         href={whatsappLink(
-          `Assalam-o-Alaikum, I would like to book or ask about an Umrah package: ${list.title.en}.`,
+          fmt(t.wa.priceList, { title: l(list.title) }),
         )}
         target="_blank"
         rel="noreferrer"
@@ -178,7 +178,7 @@ export function PriceLists() {
                   <span className="block font-medium">{l(list.short)}</span>
                   {from !== null && (
                     <span className="mt-1 block text-[15px]">
-                      {fmt(p.from, { price: pkr(from) })}
+                      {fmt(p.from, { price: pkr(from, t) })}
                     </span>
                   )}
                   <span className="mt-1 block text-sm text-muted-foreground">{l(list.ticket)}</span>

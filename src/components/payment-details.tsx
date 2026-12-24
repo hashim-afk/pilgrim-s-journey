@@ -29,7 +29,7 @@ export function PaymentDetails() {
       ) : (
         <div className="mt-5">
           <p className="leading-7">{t.payment.askTitle}</p>
-          <Button asChild variant="whatsapp" className="mt-4"><a href={whatsappLink("Assalam-o-Alaikum, please share your verified payment details.")} target="_blank" rel="noreferrer"><MessageCircle /> {t.payment.askButton}</a></Button>
+          <Button asChild variant="whatsapp" className="mt-4"><a href={whatsappLink(t.wa.payment)} target="_blank" rel="noreferrer"><MessageCircle /> {t.payment.askButton}</a></Button>
         </div>
       )}
       {instalment && <p className="mt-5 text-sm leading-7"><strong>{t.payment.instalments}:</strong> {instalment}</p>}

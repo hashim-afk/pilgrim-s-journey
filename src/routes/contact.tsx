@@ -127,7 +127,9 @@ function Contact() {
       attempt && attempt.signature === signature ? attempt.id : (rememberedEnquiryId(signature) ?? newEnquiryId());
     rememberEnquiryId(id, signature);
     const row = { ...details, id };
-    const message = ["Assalam-o-Alaikum, I would like to enquire about Umrah travel.", "", `Name: ${row.name}`, `Phone/WhatsApp: ${row.phone}`, `Package: ${data.get("package")}`, `Travellers: ${data.get("travellers")}`, `Preferred month: ${data.get("month")}`, `Message: ${data.get("message") || "—"}`].join("\n");
+    // The saved copy keeps the English package name; the visitor's own message shows the name they picked.
+    const chosen = form.querySelector<HTMLSelectElement>("select[name=package]")?.selectedOptions[0]?.text ?? data.get("package");
+    const message = [t.wa.enquiry, "", `${t.wa.enquiryName}: ${row.name}`, `${t.wa.enquiryPhone}: ${row.phone}`, `${t.wa.enquiryPackage}: ${chosen}`, `${t.wa.enquiryTravellers}: ${data.get("travellers")}`, `${t.wa.enquiryMonth}: ${data.get("month")}`, `${t.wa.enquiryMessage}: ${data.get("message") || "—"}`].join("\n");
     const waUrl = whatsappLink(message);
     // Open WhatsApp now, inside the click (browsers block pop-ups opened later), then save a copy for the admin panel.
     const next: Attempt = { id, signature, row, waUrl, waOpened: openWhatsApp(waUrl) };

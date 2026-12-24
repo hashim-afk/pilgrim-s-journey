@@ -36,6 +36,23 @@ export const en = {
     readMore: "Read guide",
     skip: "Skip to content",
     listComma: ", ",
+    or: " / ",
+    rupees: "PKR {n}",
+  },
+  /** Ready-made WhatsApp messages, in the language the visitor is reading. */
+  wa: {
+    departure: "Assalam-o-Alaikum, please share details about the \"{name}\" ({month}).",
+    package: "Assalam-o-Alaikum, I would like a current quote for the {name} package.",
+    priceList: "Assalam-o-Alaikum, I would like to book or ask about an Umrah package: {title}.",
+    hajj: "Assalam-o-Alaikum, I would like guidance on Hajj registration.",
+    payment: "Assalam-o-Alaikum, please share your verified payment details.",
+    enquiry: "Assalam-o-Alaikum, I would like to enquire about Umrah travel.",
+    enquiryName: "Name",
+    enquiryPhone: "Phone/WhatsApp",
+    enquiryPackage: "Package",
+    enquiryTravellers: "Travellers",
+    enquiryMonth: "Preferred month",
+    enquiryMessage: "Message",
   },
   footer: {
     about: "Umrah and Hajj travel agency on 6th Road, Rawalpindi, for more than 15 years. Government licence LHR/7826.",
