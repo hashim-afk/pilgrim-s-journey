@@ -108,7 +108,7 @@ export const hotelDetails: HotelDetail[] = [
     photos: ["lobby", "exterior", "lobby", "room", "room", "dining", "prayer", "shop", "bathroom"],
   },
   {
-    slug: "blora-moazan", city: "makkah", match: ["BLORA MOAZAN"], name: { en: "Blora Moazan", ur: "بلورہ موذن" },
+    slug: "blora-moazan", city: "makkah", match: ["BLORA MOAZAN"], name: { en: "Blora Moazan", ur: "بلورہ مؤذن" },
     about: {
       en: "Modern rooms with soft lighting, including larger rooms with four or more beds, and a long sitting area by the lifts.",
       ur: "ہلکی روشنی والے جدید کمرے، جن میں چار یا زیادہ بستروں والے بڑے کمرے بھی ہیں، اور لفٹوں کے پاس بیٹھنے کی لمبی جگہ۔",

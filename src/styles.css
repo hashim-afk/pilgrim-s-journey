@@ -160,10 +160,21 @@ html[lang="ur"] :is(.font-mono, .keycap) .ltr-text, html[lang="ur"] .ltr-text.fo
 [data-admin-ui] .ltr-text { font-family: var(--font-sans); }
 [data-admin-ui] :is(.font-mono, .kh-big, .kh-c-hero, .kh-stat-value) .ltr-text { font-family: var(--font-mono); }
 html[lang="ur"] body { font-family: var(--font-urdu), var(--font-sans); }
-html[lang="ur"] body * { line-height: 2; letter-spacing: 0; text-transform: none; }
-html[lang="ur"] .font-display { font-family: var(--font-urdu); }
-html[lang="ur"] h1 { font-size: clamp(1.9rem, 5vw, 3.3rem); line-height: 1.9; }
-html[lang="ur"] h2 { line-height: 1.9; }
+/* Noto Nastaliq's own space is very narrow and words run together; open it a little on the public pages. */
+html[lang="ur"]:not(:has([data-admin-ui])) body { word-spacing: .12em; }
+html[lang="ur"] body * { line-height: 2.1; letter-spacing: 0; text-transform: none; }
+/* The headings' own Latin face has no Urdu letters: without this each phone picks its own Arabic font for them. */
+html[lang="ur"] :is(.font-display, .display-xl, .display-lg) { font-family: var(--font-urdu); }
+/* Figures keep the mono face; Urdu words beside them ("15 یا 21 دن") are set in Nastaliq, not a system font. */
+html[lang="ur"]:not(:has([data-admin-ui])) .font-mono:not(.mono-latin) { font-family: "IBM Plex Mono", var(--font-urdu); }
+html[lang="ur"] .brand-lines > * { line-height: 1.75; }
+/* Nastaliq hangs deep below and rises high above the line, so headings need more room than Latin ones. */
+html[lang="ur"] h1 { font-size: clamp(1.8rem, 4.2vw, 2.9rem); line-height: 2.3; text-wrap: balance; }
+html[lang="ur"] h2 { line-height: 2.2; text-wrap: balance; }
+/* Small Nastaliq reads about two sizes smaller than Latin: raise the small labels on the public pages. */
+html[lang="ur"]:not(:has([data-admin-ui])) .text-xs { font-size: .875rem; }
+html[lang="ur"]:not(:has([data-admin-ui])) .text-\[13px\]:not(.font-mono) { font-size: .9375rem; }
+html[lang="ur"]:not(:has([data-admin-ui])) .text-sm:not(.font-mono) { font-size: 1rem; }
 [dir="rtl"] .hero-shade { background: linear-gradient(270deg, color-mix(in oklab, var(--color-primary) 93%, transparent) 0%, color-mix(in oklab, var(--color-primary) 72%, transparent) 38%, color-mix(in oklab, var(--color-primary) 20%, transparent) 100%); }
 @media (max-width: 640px) { .section-space { padding-block: 3.5rem; } }
 

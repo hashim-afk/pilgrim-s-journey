@@ -14,8 +14,9 @@ export function currentPriceLists(now?: Date): PriceList[] {
   return priceLists.filter((list) => today <= list.showUntil);
 }
 
-export function pkr(amount: number): string {
-  return `PKR ${amount.toLocaleString("en-US")}`;
+/** An amount in rupees, written the way each language writes it: "PKR 245,000", "245,000 روپے". */
+export function pkr(amount: number, t: Dict): string {
+  return fmt(t.common.rupees, { n: amount.toLocaleString("en-US") });
 }
 
 /** Lowest price in a list for a trip length, or null when nothing is priced. */
@@ -36,8 +37,8 @@ export function faqsWithPrices(t: Dict, lang: SiteLang, now?: Date): Faq[] {
     return [
       fmt(list.ticketIncluded ? p.costWith : p.costWithout, {
         season: list.short[lang],
-        d15: pkr(d15),
-        d21: pkr(d21),
+        d15: pkr(d15, t),
+        d21: pkr(d21, t),
       }),
     ];
   });

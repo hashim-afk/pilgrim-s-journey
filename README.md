@@ -20,7 +20,7 @@ Use high-resolution, photographic, full-quality images throughout. Generate them
 - Email: karwanehasnattravel@gmail.com
 - Office: Flat #2, 1st Floor, Al-Mustafa Plaza, Near Midway Centrum, 6th Road, Rawalpindi
 - Airlines booked: Saudia (Saudi Arabian Airlines), PIA, airblue, SereneAir
-- Services: Umrah visa & insurance, flights, hotels near the Haram in Makkah and Madinah, Jeddah-Makkah-Madinah transport, guided ziyarat, group departures through the year, Hajj registration guidance.
+- Services: Umrah visa, flights, hotels near the Haram in Makkah and Madinah, Jeddah-Makkah-Madinah transport, guided ziyarat, group departures through the year, Hajj registration guidance.
 
 ## Header
 Logo + "Karwan-e-Hasnat / Travel & Tours" wordmark, nav links (Home, About, Packages, Contact Us) with active state, and a gold "WhatsApp Us" button linking to https://wa.me/923005003232. Sticky, collapses to a hamburger menu on mobile.
@@ -42,8 +42,8 @@ Hero with the Madinah photo. Our story: a licensed Umrah and Hajj agency on 6th 
 ## Packages
 Intro: prices vary by season, airline and hotel distance; send your month and group size for a current quote.
 Three package cards (data in a single editable array/file so prices can be added later):
-- Standard Umrah, 15 days: visa & insurance, return flights, shared hotel rooms in Makkah and Madinah, group transport and ziyarat. Price: "Price on enquiry".
-- Extended Umrah, 21 days (badge "Most requested", highlighted): visa & insurance, return flights, hotel near the Haram, longer stay in Madinah, group transport and ziyarat. Price on enquiry.
+- Standard Umrah, 15 days: visa, return flights, shared hotel rooms in Makkah and Madinah, group transport and ziyarat. Price: "Price on enquiry".
+- Extended Umrah, 21 days (badge "Most requested", highlighted): visa, return flights, hotel near the Haram, longer stay in Madinah, group transport and ziyarat. Price on enquiry.
 - Family or private group, flexible dates: dates that suit your family, hotel category of your choice, private transport option, help for elderly travellers. Price on enquiry.
 Each card has an "Enquire on WhatsApp" button that opens https://wa.me/923005003232 with a pre-filled message naming that package.
 Below: a "Typical 21-day itinerary" timeline (Islamabad/Lahore flight to Jeddah -> Makkah ~12 nights near the Haram -> Madinah ~8 nights with ziyarat -> return flight) and a "Hotel distance" guide (Close: under 5 minutes walk; Walking: 10-15 minutes, lower price; Shuttle: hotel bus, lowest price) with the hotel photo. A note on Hajj: places are allocated each year under the government scheme, contact early for registration.

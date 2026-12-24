@@ -30,7 +30,7 @@ function LocalPage() {
         <div className="page-container">
           <div className="max-w-3xl">
             <GuideSections sections={p.sections} />
-            {from && <p className="mb-8 text-lg leading-8">{fmt(t.packages.prices.localLine, { d15: pkr(from.d15), d21: pkr(from.d21) })}</p>}
+            {from && <p className="mb-8 text-lg leading-8">{fmt(t.packages.prices.localLine, { d15: pkr(from.d15, t), d21: pkr(from.d21, t) })}</p>}
             <address className="border-t border-border pt-8 not-italic leading-8">
               {l(business.office)}
             </address>

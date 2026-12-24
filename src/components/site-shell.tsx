@@ -52,7 +52,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <div className="page-container flex h-16 items-center justify-between gap-4">
           <Link to="/" className="flex min-w-0 items-center gap-3">
             <img src={logo} alt={t.brand.logoAlt} width={384} height={384} className="h-10 w-10 shrink-0 object-contain" />
-            <span className="min-w-0 leading-tight">
+            <span className="brand-lines min-w-0 leading-tight">
               <strong className="block truncate text-[17px] font-semibold text-foreground">{t.brand.name}</strong>
               <span className="block text-xs text-muted-foreground">{t.brand.tagline}</span>
             </span>
@@ -91,7 +91,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <p className="mt-4 text-sm text-muted-foreground">{t.common.licence} <Ltr className="font-mono text-foreground">{business.licence}</Ltr></p>
             <SocialLinks className="mt-5" />
           </div>
-          <div><h2 className="text-sm font-semibold">{t.footer.contact}</h2><address className="mt-4 space-y-2 text-sm not-italic leading-6 text-muted-foreground"><p>{l(business.office)}</p><p><a className="hover:text-foreground" href={`tel:${business.phone.replaceAll("-", "")}`}><Ltr>{business.phone}</Ltr></a></p>{business.whatsapp.map((n) => <p key={n}>WhatsApp <Ltr>{n}</Ltr></p>)}<a className="break-all hover:text-foreground" href={`mailto:${business.email}`}><Ltr>{business.email}</Ltr></a></address></div>
+          <div><h2 className="text-sm font-semibold">{t.footer.contact}</h2><address className="mt-4 space-y-2 text-sm not-italic leading-6 text-muted-foreground"><p>{l(business.office)}</p><p><a className="hover:text-foreground" href={`tel:${business.phone.replaceAll("-", "")}`}><Ltr>{business.phone}</Ltr></a></p>{business.whatsapp.map((n) => <p key={n}>{t.contact.whatsapp} <Ltr>{n}</Ltr></p>)}<a className="break-all hover:text-foreground" href={`mailto:${business.email}`}><Ltr>{business.email}</Ltr></a></address></div>
           <div><h2 className="text-sm font-semibold">{t.footer.quickLinks}</h2><div className="mt-3 grid text-sm text-muted-foreground">{[...navItems, ...(gallery.length > 0 ? [{ key: "gallery" as const, to: "/gallery" as const }] : [])].map((item) => <Link key={item.to} to={item.to} className="flex min-h-10 w-fit items-center hover:text-foreground">{t.nav[item.key]}</Link>)}<Link to="/umrah-rawalpindi-islamabad" className="flex min-h-10 w-fit items-center hover:text-foreground">{t.local.link}</Link></div></div>
           <div><h2 className="text-sm font-semibold">{t.footer.guides}</h2><div className="mt-3 grid text-sm text-muted-foreground">
             <Link to="/guides/umrah-step-by-step" className="flex min-h-10 items-center hover:text-foreground">{t.guides.items.stepByStep.title}</Link>

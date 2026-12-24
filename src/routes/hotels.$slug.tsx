@@ -75,7 +75,7 @@ function HotelPage() {
               <ul className="mt-5 border-t border-border">
                 {lists.map(({ list, from }) => (
                   <li key={list.id}><Link to="/packages" hash={`prices-${list.id}`} className="group flex min-h-16 items-center justify-between gap-4 border-b border-border py-3">
-                    <span><span className="block font-medium text-primary underline-offset-4 group-hover:underline">{l(list.title)}</span><span className="mt-1 block text-[15px] text-muted-foreground">{from === null ? t.packages.prices.onRequest : fmt(h.packagesFrom, { price: pkr(from), ticket: l(list.ticket) })}</span></span>
+                    <span><span className="block font-medium text-primary underline-offset-4 group-hover:underline">{l(list.title)}</span><span className="mt-1 block text-[15px] text-muted-foreground">{from === null ? t.packages.prices.onRequest : fmt(h.packagesFrom, { price: pkr(from, t), ticket: l(list.ticket) })}</span></span>
                     <ArrowRight className="h-4 w-4 shrink-0 text-primary rtl:-scale-x-100" aria-hidden="true" />
                   </Link></li>
                 ))}

@@ -28,7 +28,7 @@ function Home() {
   return <>
     <section className="page-container grid items-center gap-x-12 gap-y-16 pb-24 pt-12 md:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
       <div className="min-w-0">
-        <h1 className="display-xl max-w-[12ch]">{h.title}</h1>
+        <h1 className="display-xl max-w-[12ch] whitespace-pre-line rtl:max-w-none">{h.title}</h1>
         <p className="mt-6 max-w-md text-lg leading-8 text-muted-foreground md:text-xl md:leading-8">{h.subtitle}</p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button asChild variant="navy" size="lg"><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /> {t.cta.whatsapp}</a></Button>

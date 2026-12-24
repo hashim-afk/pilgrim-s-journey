@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { whatsappLink, type Departure, type DepartureStatus } from "@/lib/site-data";
 import { useContent } from "@/lib/content";
@@ -27,8 +28,15 @@ export function cityCodes(d: Departure): string[] {
   return CITY_CODES.filter(([re]) => re.test(text)).map(([, code]) => code);
 }
 
-function askLink(d: Departure) {
-  return whatsappLink(`Assalam-o-Alaikum, please share details about the "${d.name.en}" (${d.approxMonth.en}).`);
+function useAskLink() {
+  const { t, l } = useI18n();
+  return (d: Departure) => whatsappLink(fmt(t.wa.departure, { name: l(d.name), month: l(d.approxMonth) }));
+}
+
+/** "15 / 21 days", "15 یا 21 دن": kept on one line. */
+function Days({ d }: { d: Departure }) {
+  const { t } = useI18n();
+  return <span className="whitespace-nowrap">{d.durations.map((n, i) => <Fragment key={n}>{i > 0 && t.common.or}<Ltr>{n}</Ltr></Fragment>)} {t.common.days}</span>;
 }
 
 function Route({ d }: { d: Departure }) {
@@ -52,6 +60,7 @@ function When({ d }: { d: Departure }) {
 export function DeparturesList({ limit }: { limit?: number }) {
   const { t, l } = useI18n();
   const { departures } = useContent();
+  const askLink = useAskLink();
   const items = limit ? departures.slice(0, limit) : departures;
   if (!items.length) return <p className="card-surface p-6 text-muted-foreground">{t.departures.empty}</p>;
 
@@ -69,7 +78,7 @@ export function DeparturesList({ limit }: { limit?: number }) {
             </div>
             <dl className="contents text-[15px]">
               <div><dt className="sr-only md:hidden">{t.departures.when}</dt><dd><When d={d} /></dd></div>
-              <div><dt className="sr-only">{t.departures.duration}</dt><dd className="font-mono text-sm"><Ltr>{d.durations.join(" / ")}</Ltr> {t.common.days}</dd></div>
+              <div><dt className="sr-only">{t.departures.duration}</dt><dd className="font-mono text-sm"><Days d={d} /></dd></div>
               <div><dt className="sr-only">{t.departures.from}</dt><dd><Route d={d} /></dd></div>
               <div><dt className="sr-only">{t.departures.statusLabel}</dt><dd className={`font-medium ${statusTone[d.status] ?? statusTone["Dates to be announced"]}`}>{t.departures.status[d.status] ?? d.status}{typeof d.seatsLeft === "number" && d.status !== "Full" && <span className="block text-sm font-normal text-muted-foreground">{fmt(t.departures.seatsLeft, { n: d.seatsLeft })}</span>}</dd></div>
             </dl>
@@ -87,6 +96,7 @@ export function DeparturesList({ limit }: { limit?: number }) {
 export function NextGroupPass({ className = "" }: { className?: string }) {
   const { t, l } = useI18n();
   const { departures } = useContent();
+  const askLink = useAskLink();
   const d = departures.find((x) => x.status !== "Full");
   if (!d) return null;
   const codes = cityCodes(d);
@@ -102,7 +112,7 @@ export function NextGroupPass({ className = "" }: { className?: string }) {
             <span className="keycap"><Ltr>JED</Ltr></span>
           </p>
         )}
-        <p className="mt-3 text-sm text-muted-foreground"><When d={d} />{t.common.listComma}<Ltr>{d.durations.join(" / ")}</Ltr> {t.common.days}</p>
+        <p className="mt-3 text-sm text-muted-foreground"><When d={d} />{t.common.listComma}<Days d={d} /></p>
       </div>
       <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 border-s-2 border-dashed border-border bg-muted/70 p-3 text-center">
         <span className="text-xs text-muted-foreground">{t.departures.statusLabel}</span>
