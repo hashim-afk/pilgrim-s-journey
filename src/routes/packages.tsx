@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { halfSizes, hotelSrcSet } from "@/lib/photos";
-import { ArrowRight, Check, Clock3, CreditCard, Hotel, Plane } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Clock3, CreditCard, Hotel, Plane } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CtaBand, PageHeader, SectionHeading } from "@/components/site-shell";
 import { PackageRows } from "@/components/package-rows";
@@ -19,6 +19,7 @@ export const Route = createFileRoute("/packages")({
   component: Packages,
 });
 
+const guideLink = "inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline";
 const itineraryIcons = [Plane, Clock3, Hotel, Plane];
 
 function Packages() {
@@ -47,7 +48,7 @@ function Packages() {
 
     <section className="section-space"><div className="page-container grid items-center gap-10 lg:grid-cols-2"><div><SectionHeading eyebrow={p.hotelEyebrow} title={p.hotelTitle} text={p.hotelText} /><div className="mt-8 space-y-5">{p.hotels.map((d) => <div key={d.title} className="border-t border-border pt-4"><h3 className="text-lg font-medium">{d.title}</h3><p className="mt-1 text-muted-foreground">{d.text}</p></div>)}</div></div><img src={hotel} srcSet={hotelSrcSet} sizes={halfSizes} alt={t.alt.hotel} width={1600} height={1008} loading="lazy" className="aspect-[4/3] w-full rounded-2xl object-cover" /></div></section>
 
-    <section className="section-space border-t border-border"><div className="page-container grid gap-12 lg:grid-cols-2"><div><h2 className="display-lg">{p.docsTitle}</h2><ul className="mt-6 space-y-4">{p.docs.map((d) => <li key={d} className="flex items-center gap-3"><Check className="h-[18px] w-[18px] shrink-0 text-muted-foreground" />{d}</li>)}</ul></div><div className="border-t border-border pt-8 lg:border-s lg:border-t-0 lg:ps-12 lg:pt-0"><h2 className="display-lg">{p.hajjEyebrow}</h2><p className="mt-2 text-lg font-medium">{p.hajjTitle}</p><p className="mt-5 leading-8 text-muted-foreground">{p.hajjText}</p><Button asChild variant="quiet" className="mt-6"><a href={whatsappLink("Assalam-o-Alaikum, I would like guidance on Hajj registration.")} target="_blank" rel="noreferrer">{p.hajjButton} <ArrowRight className="rtl:-scale-x-100" /></a></Button></div></div></section>
+    <section className="section-space border-t border-border"><div className="page-container grid gap-12 lg:grid-cols-2"><div><h2 className="display-lg">{p.docsTitle}</h2><ul className="mt-6 space-y-4">{p.docs.map((d) => <li key={d} className="flex items-center gap-3"><Check className="h-[18px] w-[18px] shrink-0 text-muted-foreground" />{d}</li>)}</ul><ul className="mt-6"><li><Link to="/guides/umrah-packing-list" className={guideLink}><BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" /> {t.guides.items.packing.title}</Link></li><li><Link to="/guides/umrah-step-by-step" className={guideLink}><BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" /> {t.guides.items.stepByStep.title}</Link></li></ul></div><div className="border-t border-border pt-8 lg:border-s lg:border-t-0 lg:ps-12 lg:pt-0"><h2 className="display-lg">{p.hajjEyebrow}</h2><p className="mt-2 text-lg font-medium">{p.hajjTitle}</p><p className="mt-5 leading-8 text-muted-foreground">{p.hajjText}</p><Button asChild variant="quiet" className="mt-6"><a href={whatsappLink("Assalam-o-Alaikum, I would like guidance on Hajj registration.")} target="_blank" rel="noreferrer">{p.hajjButton} <ArrowRight className="rtl:-scale-x-100" /></a></Button></div></div></section>
     <CtaBand />
   </>;
 }

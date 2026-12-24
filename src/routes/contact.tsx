@@ -1,7 +1,7 @@
 import { PageHeader, SocialLinks } from "@/components/site-shell";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
+import { ArrowRight, Mail, MapPin, MessageCircle, Phone, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   classifySave,
@@ -150,6 +150,7 @@ function Contact() {
       <div className="card-surface h-fit p-6 md:p-8"><h2 className="font-display text-2xl">{c.reachTitle}</h2><p className="mt-2 text-sm leading-7 text-muted-foreground">{c.reachText}</p>
         <div className="mt-6 divide-y divide-border">{contacts.map(({ icon: Icon, label: lab, value, href, ltr }) => <div key={lab} className="flex min-w-0 items-start gap-3 py-4"><Icon className="mt-1 h-[18px] w-[18px] shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1"><p className="text-[13px] text-muted-foreground">{lab}</p><a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel={href.startsWith("http") ? "noreferrer" : undefined} className="mt-1 block break-words font-medium leading-6 underline-offset-4 hover:underline">{ltr ? <Ltr>{value}</Ltr> : value}</a></div><CopyButton value={value} label={lab} /></div>)}</div>
         <Button asChild variant="outline" className="mt-5"><a href={business.directions} target="_blank" rel="noreferrer"><MapPin /> {c.directions}</a></Button>
+        <p className="mt-3"><Link to="/umrah-rawalpindi-islamabad" className=" inline-flex min-h-11 items-center gap-2 font-medium text-primary underline-offset-4 hover:underline">{t.local.title} <ArrowRight className="h-4 w-4 shrink-0 rtl:-scale-x-100" /></Link></p>
         <h3 className="mt-7 text-sm font-medium">{t.common.followUs}</h3><SocialLinks className="mt-3" />
       </div>
       <div className="card-surface p-6 md:p-8"><h2 className="font-display text-2xl">{c.formTitle}</h2><p className="mt-2 text-sm leading-7 text-muted-foreground">{c.formText}</p>

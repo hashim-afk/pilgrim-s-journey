@@ -3,15 +3,73 @@
  * under `guides.items`) checked by a qualified scholar before relying on it.
  */
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Info, MessageCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, Info, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { business } from "@/lib/site-data";
 import { absUrl, pageHead, SITE_NAME } from "@/lib/seo";
 import type { SiteLang } from "@/lib/site-paths";
+import { HotelNames } from "@/components/price-lists";
+import { closestHotels } from "@/lib/related";
 import { dicts, useI18n } from "@/i18n/context";
 
-export function GuideLayout({ title, intro, toc, children }: { title: string; intro: string; toc: { id: string; title: string }[]; children: ReactNode }) {
+type GuideKey = "stepByStep" | "packing" | "elderly";
+const guidePaths = { stepByStep: "/guides/umrah-step-by-step", packing: "/guides/umrah-packing-list", elderly: "/guides/umrah-with-elderly-parents" } as const;
+
+/** Official pages only. Each was opened and checked on 23 December 2026; replace the health link when a newer edition comes out. */
+const officialPages = {
+  health: "https://www.moh.gov.sa/en/HealthAwareness/Pilgrims-Health/Documents/Health-Regulations-Umrah-EN.pdf",
+  nusuk: "https://www.nusuk.sa/",
+  ministry: "https://www.haj.gov.sa/",
+} as const;
+const sourcesFor: Record<GuideKey, (keyof typeof officialPages)[]> = { stepByStep: ["nusuk", "ministry"], packing: ["health", "ministry"], elderly: ["health", "nusuk"] };
+
+function GuideSources({ guide }: { guide: GuideKey }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="official" className="mt-12">
+      <h2 id="official" className="font-display text-2xl">{t.guides.officialTitle}</h2>
+      <ul className="mt-3">{sourcesFor[guide].map((k) => <li key={k}><a href={officialPages[k]} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-2 py-1 text-primary underline-offset-4 hover:underline">{t.guides.official[k]} <ExternalLink className="h-4 w-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" /></a></li>)}</ul>
+    </section>
+  );
+}
+
+function GuideNext({ guide }: { guide: GuideKey }) {
+  const { t } = useI18n();
+  const row = "flex min-h-14 items-center justify-between gap-4 border-b border-border py-3 font-medium text-primary underline-offset-4 hover:underline";
+  const arrow = <ArrowRight className="h-4 w-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />;
+  const others = (Object.keys(guidePaths) as GuideKey[]).filter((k) => k !== guide);
+  return (
+    <section aria-labelledby="next" className="mt-12">
+      <h2 id="next" className="font-display text-2xl">{t.guides.nextTitle}</h2>
+      <ul className="mt-4 border-t border-border">
+        <li><Link to="/packages" className={row}>{t.guides.nextPackages} {arrow}</Link></li>
+        <li><Link to="/hotels" className={row}>{t.guides.nextHotels} {arrow}</Link></li>
+        {others.map((k) => <li key={k}><Link to={guidePaths[k]} className={row}>{t.guides.items[k].title} {arrow}</Link></li>)}
+        <li><Link to="/contact" className={row}>{t.guides.nextContact} {arrow}</Link></li>
+      </ul>
+    </section>
+  );
+}
+
+/** Hotels nearest the Haram on the current price lists. Shows nothing once every list has expired. */
+export function ClosestHotels() {
+  const { t } = useI18n();
+  const p = t.packages.prices;
+  const makkah = closestHotels("makkah", 3);
+  const madinah = closestHotels("madina", 3);
+  if (!makkah.length || !madinah.length) return null;
+  return (
+    <div className="mt-6 rounded-xl border border-border p-5 leading-8">
+      <h3 className="text-lg font-medium">{t.guides.closestTitle}</h3>
+      <p className="mt-2"><span className="text-muted-foreground">{p.makkah}:</span> <HotelNames hotels={makkah} city="makkah" /></p>
+      <p className="mt-1"><span className="text-muted-foreground">{p.madinah}:</span> <HotelNames hotels={madinah} city="madina" /></p>
+      <p className="mt-2 text-sm text-muted-foreground">{t.guides.closestNote}</p>
+    </div>
+  );
+}
+
+export function GuideLayout({ guide, title, intro, toc, children }: { guide: GuideKey; title: string; intro: string; toc: { id: string; title: string }[]; children: ReactNode }) {
   const { t } = useI18n();
   return (
     <>
@@ -34,12 +92,14 @@ export function GuideLayout({ title, intro, toc, children }: { title: string; in
           </aside>
           <article className="guide-prose min-w-0 max-w-3xl">
             {children}
+            <GuideSources guide={guide} />
             <p className="mt-12 flex gap-3 rounded-xl bg-muted p-4 text-sm leading-6 text-foreground"><Info className="mt-0.5 h-5 w-5 shrink-0 text-secondary" />{t.guides.disclaimer}</p>
             <div className="mt-8 rounded-2xl border border-border bg-muted/60 p-6 md:p-8">
               <h2 className="font-display text-2xl">{t.guides.ctaTitle}</h2>
               <p className="mt-2 text-muted-foreground">{t.guides.ctaText}</p>
               <Button asChild variant="navy" size="lg" className="mt-5"><a href={business.whatsappUrl} target="_blank" rel="noreferrer"><MessageCircle /> {t.common.whatsappUs}</a></Button>
             </div>
+            <GuideNext guide={guide} />
           </article>
         </div>
       </section>
@@ -49,12 +109,14 @@ export function GuideLayout({ title, intro, toc, children }: { title: string; in
 
 type Section = { id: string; title: string; body: string[]; points?: string[] };
 
-export function GuideSections({ sections }: { sections: Section[] }) {
+/** `extra` adds something at the end of a section, by its id. */
+export function GuideSections({ sections, extra }: { sections: Section[]; extra?: Record<string, ReactNode> }) {
   return <>{sections.map((s) => (
     <section key={s.id} id={s.id} className="scroll-mt-28 border-b border-border py-8 first:pt-0 last:border-0">
       <h2 className="font-display text-2xl md:text-3xl">{s.title}</h2>
       {s.body.map((p) => <p key={p} className="mt-4 leading-8 text-foreground/85">{p}</p>)}
       {s.points && <ul className="mt-4 list-disc space-y-2 ps-6 leading-7 marker:text-accent">{s.points.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {extra?.[s.id]}
     </section>
   ))}</>;
 }

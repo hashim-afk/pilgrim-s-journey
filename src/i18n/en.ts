@@ -272,6 +272,8 @@ export const en = {
     about: "About this hotel",
     facilities: "What the photos show",
     facilitiesNote: "Rooms differ, so please confirm anything you need before booking.",
+    packagesTitle: "Packages with this hotel",
+    packagesFrom: "15 days from {price} per person. {ticket}",
     allPhotos: "All {n} photos",
     photosTitle: "Photos",
     openPhoto: "Open photo {i}: {what}",
@@ -389,6 +391,18 @@ export const en = {
     back: "All guides",
     packedProgress: "{done} of {total} packed",
     reset: "Clear ticks",
+    officialTitle: "Official information",
+    official: {
+      health: "Vaccination rules for Umrah, 1447H (2026) edition: Saudi Ministry of Health, PDF",
+      nusuk: "Nusuk: the official site for Umrah permits and Rawdah visits",
+      ministry: "Saudi Ministry of Hajj and Umrah",
+    },
+    nextTitle: "Plan your trip",
+    nextPackages: "Umrah packages and prices",
+    nextHotels: "Hotels in Makkah and Madinah, with photos",
+    nextContact: "Contact us or visit our office",
+    closestTitle: "Closest hotels in our current packages",
+    closestNote: "Distances are approximate. Tell us if someone in your family cannot walk far, and we will confirm the hotel before you book.",
     items: {
       stepByStep: {
         title: "How to perform Umrah: a step-by-step guide",

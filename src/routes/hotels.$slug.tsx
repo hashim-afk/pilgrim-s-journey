@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ArrowLeft, Images, MapPin } from "lucide-react";
+import { ArrowLeft, ArrowRight, Images, MapPin } from "lucide-react";
 import { useRef, useState } from "react";
 import { Lightbox, type Photo } from "@/components/gallery";
 import { AskButton, facilityIcons, HotelCard, HotelFacts, useHotelText } from "@/components/hotels";
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { dicts, fmt, useI18n } from "@/i18n/context";
 import { detailOf, hotelAt, hotelDetails, loadHotels, photosOf, type HotelPhoto } from "@/lib/hotel-details";
 import { hotelsIn, type SiteHotel } from "@/lib/hotels";
+import { pkr } from "@/lib/price-lists";
+import { listsWithHotel } from "@/lib/related";
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/hotels/$slug")({
@@ -40,6 +42,7 @@ function HotelPage() {
   const photos = photosOf(hotel, detail);
   const city = text.cityName(hotel.city);
   const area = text.areaOf(hotel);
+  const lists = listsWithHotel(detail.slug, hotel.city);
 
   return (
     <>
@@ -66,6 +69,17 @@ function HotelPage() {
                 ); })}
               </ul>
               <p className="mt-5 max-w-2xl text-sm leading-6 text-muted-foreground">{h.facilitiesNote}</p>
+            </>}
+            {lists.length > 0 && <>
+              <h2 className="mt-12 font-display text-2xl">{h.packagesTitle}</h2>
+              <ul className="mt-5 border-t border-border">
+                {lists.map(({ list, from }) => (
+                  <li key={list.id}><Link to="/packages" hash={`prices-${list.id}`} className="group flex min-h-16 items-center justify-between gap-4 border-b border-border py-3">
+                    <span><span className="block font-medium text-primary underline-offset-4 group-hover:underline">{l(list.title)}</span><span className="mt-1 block text-[15px] text-muted-foreground">{from === null ? t.packages.prices.onRequest : fmt(h.packagesFrom, { price: pkr(from), ticket: l(list.ticket) })}</span></span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-primary rtl:-scale-x-100" aria-hidden="true" />
+                  </Link></li>
+                ))}
+              </ul>
             </>}
           </div>
           <aside className="card-surface p-6 lg:sticky lg:top-24">

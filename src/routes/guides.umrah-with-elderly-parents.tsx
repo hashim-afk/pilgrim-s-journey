@@ -1,6 +1,6 @@
 // OWNER: have this guide's content (src/i18n/en.ts + ur.ts → guides.items.elderly) checked before relying on it.
 import { createFileRoute } from "@tanstack/react-router";
-import { GuideLayout, GuideSections, guideHead } from "@/components/guide-layout";
+import { ClosestHotels, GuideLayout, GuideSections, guideHead } from "@/components/guide-layout";
 import { dicts, useI18n } from "@/i18n/context";
 
 export const Route = createFileRoute("/guides/umrah-with-elderly-parents")({
@@ -14,5 +14,5 @@ export const Route = createFileRoute("/guides/umrah-with-elderly-parents")({
 
 function Page() {
   const g = useI18n().t.guides.items.elderly;
-  return <GuideLayout title={g.title} intro={g.intro} toc={g.sections}><GuideSections sections={g.sections} /></GuideLayout>;
+  return <GuideLayout guide="elderly" title={g.title} intro={g.intro} toc={g.sections}><GuideSections sections={g.sections} extra={{ hotel: <ClosestHotels /> }} /></GuideLayout>;
 }
