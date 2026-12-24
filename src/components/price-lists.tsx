@@ -10,7 +10,7 @@ import { fmt, Ltr, useI18n } from "@/i18n/context";
 const ROOMS = ["sharing", "quad", "triple", "double"] as const;
 
 /** Hotels under the names the Hotels page uses, each leading to its own page when it has one. */
-function HotelNames({ hotels, city }: { hotels: PriceHotel[]; city: HotelCity }) {
+export function HotelNames({ hotels, city }: { hotels: PriceHotel[]; city: HotelCity }) {
   const { t, l } = useI18n();
   const p = t.packages.prices;
   return hotels.map((h, i) => {
