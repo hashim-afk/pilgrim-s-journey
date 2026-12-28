@@ -2,10 +2,11 @@ import { expect, test } from "./test";
 
 // The pages should lead to each other: a guide to the packages, a hotel to its packages, and so on, in both languages.
 const wanted: Record<string, string[]> = {
-  "/guides/umrah-with-elderly-parents": ["/packages", "/hotels", "/contact", "/guides/umrah-packing-list", "/guides/umrah-step-by-step"],
-  "/guides/umrah-packing-list": ["/packages", "/hotels", "/contact", "/guides/umrah-step-by-step", "/guides/umrah-with-elderly-parents"],
-  "/guides/umrah-step-by-step": ["/packages", "/hotels", "/contact", "/guides/umrah-packing-list", "/guides/umrah-with-elderly-parents"],
-  "/packages": ["/guides/umrah-packing-list", "/guides/umrah-step-by-step"],
+  "/guides/umrah-visa-from-pakistan": ["/packages", "/hotels", "/contact", "/guides/umrah-packing-list", "/guides/umrah-step-by-step", "/guides/umrah-with-elderly-parents"],
+  "/guides/umrah-with-elderly-parents": ["/packages", "/hotels", "/contact", "/guides/umrah-visa-from-pakistan", "/guides/umrah-packing-list", "/guides/umrah-step-by-step"],
+  "/guides/umrah-packing-list": ["/packages", "/hotels", "/contact", "/guides/umrah-visa-from-pakistan", "/guides/umrah-step-by-step", "/guides/umrah-with-elderly-parents"],
+  "/guides/umrah-step-by-step": ["/packages", "/hotels", "/contact", "/guides/umrah-visa-from-pakistan", "/guides/umrah-packing-list", "/guides/umrah-with-elderly-parents"],
+  "/packages": ["/guides/umrah-visa-from-pakistan", "/guides/umrah-packing-list", "/guides/umrah-step-by-step"],
   "/": ["/umrah-rawalpindi-islamabad"],
   "/about": ["/umrah-rawalpindi-islamabad"],
   "/contact": ["/umrah-rawalpindi-islamabad"],

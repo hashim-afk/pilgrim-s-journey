@@ -222,6 +222,13 @@ export const priceLists: PriceList[] = [
 ];
 
 /* ------------------------------------------------------------------ */
+/* Umrah season dates, set by the Saudi Ministry of Hajj and Umrah      */
+/* (announcement for 1448 AH). Used by the visa guide. For a new season */
+/* change these and the guide's text in src/i18n/en.ts and ur.ts.       */
+/* ------------------------------------------------------------------ */
+export const umrahSeason = { lastVisa: "2027-03-09", lastEntry: "2027-03-23", lastExit: "2027-04-07" };
+
+/* ------------------------------------------------------------------ */
 /* Upcoming departures                                                 */
 /* HOW TO EDIT AN ENTRY:                                               */
 /*  - Change `status` to one of the four allowed values below.         */
