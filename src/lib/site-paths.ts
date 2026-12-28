@@ -22,6 +22,7 @@ export const publicPaths = [
   "/gallery",
   "/privacy",
   "/guides",
+  "/guides/umrah-visa-from-pakistan",
   "/guides/umrah-step-by-step",
   "/guides/umrah-packing-list",
   "/guides/umrah-with-elderly-parents",

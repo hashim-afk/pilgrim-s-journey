@@ -13,16 +13,20 @@ import { HotelNames } from "@/components/price-lists";
 import { closestHotels } from "@/lib/related";
 import { dicts, useI18n } from "@/i18n/context";
 
-type GuideKey = "stepByStep" | "packing" | "elderly";
-const guidePaths = { stepByStep: "/guides/umrah-step-by-step", packing: "/guides/umrah-packing-list", elderly: "/guides/umrah-with-elderly-parents" } as const;
+type GuideKey = "visa" | "stepByStep" | "packing" | "elderly";
+const guidePaths = { visa: "/guides/umrah-visa-from-pakistan", stepByStep: "/guides/umrah-step-by-step", packing: "/guides/umrah-packing-list", elderly: "/guides/umrah-with-elderly-parents" } as const;
 
-/** Official pages only. Each was opened and checked on 23 December 2026; replace the health link when a newer edition comes out. */
+/** Official pages only. Checked on 23 December 2026, the visa ones on 28 December 2026; replace the health link when a newer edition comes out. */
 const officialPages = {
   health: "https://www.moh.gov.sa/en/HealthAwareness/Pilgrims-Health/Documents/Health-Regulations-Umrah-EN.pdf",
   nusuk: "https://www.nusuk.sa/",
   ministry: "https://www.haj.gov.sa/",
+  season: "https://haj.gov.sa/en/Media-Center/Ministry-News/2026/Ministry-of-Hajj-and-Umrah-Announces-the-Umrah-Season-Calendar-for-1448-AH",
+  housing: "https://www.spa.gov.sa/en/N2338406",
+  yearVisa: "https://www.spa.gov.sa/en/N2637600",
+  allVisas: "https://www.spa.gov.sa/en/N2414747",
 } as const;
-const sourcesFor: Record<GuideKey, (keyof typeof officialPages)[]> = { stepByStep: ["nusuk", "ministry"], packing: ["health", "ministry"], elderly: ["health", "nusuk"] };
+const sourcesFor: Record<GuideKey, (keyof typeof officialPages)[]> = { visa: ["season", "housing", "yearVisa", "allVisas", "nusuk", "health"], stepByStep: ["nusuk", "ministry"], packing: ["health", "ministry"], elderly: ["health", "nusuk"] };
 
 function GuideSources({ guide }: { guide: GuideKey }) {
   const { t } = useI18n();
@@ -69,7 +73,8 @@ export function ClosestHotels() {
   );
 }
 
-export function GuideLayout({ guide, title, intro, toc, children }: { guide: GuideKey; title: string; intro: string; toc: { id: string; title: string }[]; children: ReactNode }) {
+/** `note` replaces the general note about religious rulings, for a guide on another subject. */
+export function GuideLayout({ guide, title, intro, note, toc, children }: { guide: GuideKey; title: string; intro: string; note?: string; toc: { id: string; title: string }[]; children: ReactNode }) {
   const { t } = useI18n();
   return (
     <>
@@ -93,7 +98,7 @@ export function GuideLayout({ guide, title, intro, toc, children }: { guide: Gui
           <article className="guide-prose min-w-0 max-w-3xl">
             {children}
             <GuideSources guide={guide} />
-            <p className="mt-12 flex gap-3 rounded-xl bg-muted p-4 text-sm leading-6 text-foreground"><Info className="mt-0.5 h-5 w-5 shrink-0 text-secondary" />{t.guides.disclaimer}</p>
+            <p className="mt-12 flex gap-3 rounded-xl bg-muted p-4 text-sm leading-6 text-foreground"><Info className="mt-0.5 h-5 w-5 shrink-0 text-secondary" />{note ?? t.guides.disclaimer}</p>
             <div className="mt-8 rounded-2xl border border-border bg-muted/60 p-6 md:p-8">
               <h2 className="font-display text-2xl">{t.guides.ctaTitle}</h2>
               <p className="mt-2 text-muted-foreground">{t.guides.ctaText}</p>
@@ -107,7 +112,7 @@ export function GuideLayout({ guide, title, intro, toc, children }: { guide: Gui
   );
 }
 
-type Section = { id: string; title: string; body: string[]; points?: string[] };
+type Section = { id: string; title: string; body: string[]; points?: string[]; after?: string[] };
 
 /** `extra` adds something at the end of a section, by its id. */
 export function GuideSections({ sections, extra }: { sections: Section[]; extra?: Record<string, ReactNode> }) {
@@ -116,6 +121,7 @@ export function GuideSections({ sections, extra }: { sections: Section[]; extra?
       <h2 className="font-display text-2xl md:text-3xl">{s.title}</h2>
       {s.body.map((p) => <p key={p} className="mt-4 leading-8 text-foreground/85">{p}</p>)}
       {s.points && <ul className="mt-4 list-disc space-y-2 ps-6 leading-7 marker:text-accent">{s.points.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {s.after?.map((p) => <p key={p} className="mt-4 leading-8 text-foreground/85">{p}</p>)}
       {extra?.[s.id]}
     </section>
   ))}</>;

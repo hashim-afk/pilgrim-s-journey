@@ -21,6 +21,7 @@ import { Route as UmrahRawalpindiIslamabadRouteImport } from './routes/umrah-raw
 import { Route as GuidesIndexRouteImport } from './routes/guides.index'
 import { Route as GuidesUmrahPackingListRouteImport } from './routes/guides.umrah-packing-list'
 import { Route as GuidesUmrahStepByStepRouteImport } from './routes/guides.umrah-step-by-step'
+import { Route as GuidesUmrahVisaFromPakistanRouteImport } from './routes/guides.umrah-visa-from-pakistan'
 import { Route as GuidesUmrahWithElderlyParentsRouteImport } from './routes/guides.umrah-with-elderly-parents'
 import { Route as HotelsIndexRouteImport } from './routes/hotels.index'
 import { Route as HotelsSlugRouteImport } from './routes/hotels.$slug'
@@ -86,6 +87,12 @@ const GuidesUmrahStepByStepRoute = GuidesUmrahStepByStepRouteImport.update({
   path: '/guides/umrah-step-by-step',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuidesUmrahVisaFromPakistanRoute =
+  GuidesUmrahVisaFromPakistanRouteImport.update({
+    id: '/guides/umrah-visa-from-pakistan',
+    path: '/guides/umrah-visa-from-pakistan',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const GuidesUmrahWithElderlyParentsRoute =
   GuidesUmrahWithElderlyParentsRouteImport.update({
     id: '/guides/umrah-with-elderly-parents',
@@ -115,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/umrah-rawalpindi-islamabad': typeof UmrahRawalpindiIslamabadRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
+  '/guides/umrah-visa-from-pakistan': typeof GuidesUmrahVisaFromPakistanRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
   '/hotels/$slug': typeof HotelsSlugRoute
   '/guides/': typeof GuidesIndexRoute
@@ -132,6 +140,7 @@ export interface FileRoutesByTo {
   '/umrah-rawalpindi-islamabad': typeof UmrahRawalpindiIslamabadRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
+  '/guides/umrah-visa-from-pakistan': typeof GuidesUmrahVisaFromPakistanRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
   '/hotels/$slug': typeof HotelsSlugRoute
   '/guides': typeof GuidesIndexRoute
@@ -150,6 +159,7 @@ export interface FileRoutesById {
   '/umrah-rawalpindi-islamabad': typeof UmrahRawalpindiIslamabadRoute
   '/guides/umrah-packing-list': typeof GuidesUmrahPackingListRoute
   '/guides/umrah-step-by-step': typeof GuidesUmrahStepByStepRoute
+  '/guides/umrah-visa-from-pakistan': typeof GuidesUmrahVisaFromPakistanRoute
   '/guides/umrah-with-elderly-parents': typeof GuidesUmrahWithElderlyParentsRoute
   '/hotels/$slug': typeof HotelsSlugRoute
   '/guides/': typeof GuidesIndexRoute
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/umrah-rawalpindi-islamabad'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
+    | '/guides/umrah-visa-from-pakistan'
     | '/guides/umrah-with-elderly-parents'
     | '/hotels/$slug'
     | '/guides/'
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/umrah-rawalpindi-islamabad'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
+    | '/guides/umrah-visa-from-pakistan'
     | '/guides/umrah-with-elderly-parents'
     | '/hotels/$slug'
     | '/guides'
@@ -203,6 +215,7 @@ export interface FileRouteTypes {
     | '/umrah-rawalpindi-islamabad'
     | '/guides/umrah-packing-list'
     | '/guides/umrah-step-by-step'
+    | '/guides/umrah-visa-from-pakistan'
     | '/guides/umrah-with-elderly-parents'
     | '/hotels/$slug'
     | '/guides/'
@@ -221,6 +234,7 @@ export interface RootRouteChildren {
   UmrahRawalpindiIslamabadRoute: typeof UmrahRawalpindiIslamabadRoute
   GuidesUmrahPackingListRoute: typeof GuidesUmrahPackingListRoute
   GuidesUmrahStepByStepRoute: typeof GuidesUmrahStepByStepRoute
+  GuidesUmrahVisaFromPakistanRoute: typeof GuidesUmrahVisaFromPakistanRoute
   GuidesUmrahWithElderlyParentsRoute: typeof GuidesUmrahWithElderlyParentsRoute
   HotelsSlugRoute: typeof HotelsSlugRoute
   GuidesIndexRoute: typeof GuidesIndexRoute
@@ -313,6 +327,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuidesUmrahStepByStepRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guides/umrah-visa-from-pakistan': {
+      id: '/guides/umrah-visa-from-pakistan'
+      path: '/guides/umrah-visa-from-pakistan'
+      fullPath: '/guides/umrah-visa-from-pakistan'
+      preLoaderRoute: typeof GuidesUmrahVisaFromPakistanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/guides/umrah-with-elderly-parents': {
       id: '/guides/umrah-with-elderly-parents'
       path: '/guides/umrah-with-elderly-parents'
@@ -349,6 +370,7 @@ const rootRouteChildren: RootRouteChildren = {
   UmrahRawalpindiIslamabadRoute: UmrahRawalpindiIslamabadRoute,
   GuidesUmrahPackingListRoute: GuidesUmrahPackingListRoute,
   GuidesUmrahStepByStepRoute: GuidesUmrahStepByStepRoute,
+  GuidesUmrahVisaFromPakistanRoute: GuidesUmrahVisaFromPakistanRoute,
   GuidesUmrahWithElderlyParentsRoute: GuidesUmrahWithElderlyParentsRoute,
   HotelsSlugRoute: HotelsSlugRoute,
   GuidesIndexRoute: GuidesIndexRoute,

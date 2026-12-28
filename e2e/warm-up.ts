@@ -32,6 +32,7 @@ const PUBLIC_PAGES = [
   "/umrah-rawalpindi-islamabad",
   "/privacy",
   "/guides",
+  "/guides/umrah-visa-from-pakistan",
   "/guides/umrah-step-by-step",
   "/guides/umrah-packing-list",
   "/guides/umrah-with-elderly-parents",
